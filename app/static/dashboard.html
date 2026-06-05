@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enebula Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --g:    #1a7a4a;
+      --gl:   #2ecc71;
+      --gbg:  #e8f5ee;
+      --red:  #c0392b;
+      --amb:  #d97706;
+      --blue: #2563eb;
+      --bg:   #f4f5f7;
+      --bdr:  #e0e0e6;
+      --txt:  #111827;
+      --mut:  #6b7280;
+      --card: #ffffff;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--txt);
+      min-height: 100vh;
+    }
+
+    /* ── Top bar ──────────────────────────────────────────────────── */
+    .topbar {
+      background: var(--g);
+      color: #fff;
+      padding: 0 24px;
+      height: 54px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      box-shadow: 0 1px 4px rgba(0,0,0,.2);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+    .logo { font-size: 1.15rem; font-weight: 800; letter-spacing: -.5px; }
+    .logo b { color: var(--gl); font-weight: inherit; }
+    .prop-name {
+      font-size: .82rem; opacity: .75;
+      border-left: 1px solid rgba(255,255,255,.3);
+      padding-left: 14px;
+    }
+    .topbar-right {
+      display: flex; align-items: center; gap: 12px;
+      font-size: .8rem; opacity: .85;
+    }
+    .countdown { font-variant-numeric: tabular-nums; }
+    .btn-refresh {
+      background: rgba(255,255,255,.18);
+      border: 1px solid rgba(255,255,255,.3);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 6px;
+      font-size: .8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .btn-refresh:hover { background: rgba(255,255,255,.28); }
+
+    /* ── Page body ────────────────────────────────────────────────── */
+    .page { max-width: 1200px; margin: 0 auto; padding: 22px 20px 40px; }
+
+    /* ── Section headers ──────────────────────────────────────────── */
+    .sec-hdr {
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .08em; color: var(--mut);
+      margin: 24px 0 10px;
+    }
+    .sec-hdr:first-child { margin-top: 0; }
+
+    /* ── Summary strip ────────────────────────────────────────────── */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .summary-grid { grid-template-columns: 1fr; }
+    }
+
+    .sum-card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+    }
+    .sum-period {
+      font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .07em; color: var(--mut); margin-bottom: 12px;
+    }
+    .sum-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--bg);
+    }
+    .sum-row:last-child { border-bottom: none; }
+    .sum-lbl { font-size: .82rem; color: var(--mut); }
+    .sum-val {
+      font-size: 1.1rem; font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--txt);
+    }
+    .sum-val.green { color: var(--g); }
+    .sum-unit { font-size: .7rem; font-weight: 400; color: var(--mut); margin-left: 2px; }
+
+    /* ── Charger cards ────────────────────────────────────────────── */
+    .charger-grid {
+      display: flex; gap: 12px; flex-wrap: wrap;
+    }
+    .charger-card {
+      flex: 1; min-width: 220px;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+      border-top: 3px solid var(--bdr);
+    }
+    .charger-card.available  { border-top-color: var(--gl); }
+    .charger-card.occupied   { border-top-color: var(--g); }
+    .charger-card.faulted    { border-top-color: var(--red); }
+    .charger-card.unavailable{ border-top-color: var(--mut); }
+
+    .ch-header {
+      display: flex; justify-content: space-between;
+      align-items: flex-start; margin-bottom: 12px;
+    }
+    .ch-name { font-weight: 700; font-size: .95rem; }
+    .ch-code { font-size: .75rem; color: var(--mut); margin-top: 1px; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 20px;
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .04em; white-space: nowrap;
+    }
+    .b-available  { background: var(--gbg); color: var(--g); }
+    .b-occupied   { background: var(--g);   color: #fff; }
+    .b-faulted    { background: #fdecea;    color: var(--red); }
+    .b-unavailable{ background: var(--bg);  color: var(--mut); }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .pulse-dot { animation: pl 1.8s ease-in-out infinite; }
+    @keyframes pl { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .ch-meta { font-size: .78rem; color: var(--mut); margin-bottom: 10px; }
+
+    .ch-session {
+      background: var(--gbg); border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .ch-sess-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 3px 0;
+    }
+    .ch-sess-lbl { font-size: .75rem; color: var(--g); opacity: .75; }
+    .ch-sess-val { font-size: .82rem; font-weight: 600; color: var(--g);
+                   font-variant-numeric: tabular-nums; }
+    .ch-elapsed  { font-size: .7rem; color: var(--g); opacity: .6;
+                   margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+    .ch-last-seen { font-size: .72rem; color: var(--mut); margin-top: 10px; }
+
+    /* ── Sessions table ───────────────────────────────────────────── */
+    .table-wrap {
+      background: var(--card);
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06), 0 0 0 1px rgba(0,0,0,.04);
+      overflow-x: auto;
+    }
+    table {
+      width: 100%; border-collapse: collapse;
+      font-size: .82rem;
+    }
+    thead th {
+      text-align: left; padding: 11px 14px;
+      font-size: .65rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .07em; color: var(--mut);
+      border-bottom: 1px solid var(--bdr);
+      white-space: nowrap;
+      background: #fafafa;
+    }
+    thead th:first-child { border-radius: 12px 0 0 0; }
+    thead th:last-child  { border-radius: 0 12px 0 0; }
+
+    tbody tr { border-bottom: 1px solid var(--bg); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #f9f9fb; }
+    tbody tr.row-active { background: var(--gbg); }
+    tbody tr.row-active:hover { background: #d8eee3; }
+    tbody tr.row-failed { opacity: .55; }
+
+    td { padding: 10px 14px; vertical-align: middle; white-space: nowrap; }
+    td.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+    .status-pill {
+      display: inline-block; padding: 2px 8px; border-radius: 12px;
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .sp-completed  { background: var(--gbg); color: var(--g); }
+    .sp-active     { background: var(--g);   color: #fff; }
+    .sp-failed     { background: #fdecea;    color: var(--red); }
+    .sp-stopping   { background: #fff3e0;    color: var(--amb); }
+
+    .stop-reason {
+      font-size: .72rem; color: var(--mut); margin-top: 2px;
+    }
+
+    .guest-phone { font-family: 'SF Mono', 'Consolas', monospace;
+                   font-size: .78rem; }
+    .guest-name  { font-size: .72rem; color: var(--mut); }
+
+    /* ── Empty / loading states ───────────────────────────────────── */
+    .loading-row td {
+      text-align: center; color: var(--mut); padding: 32px;
+      font-style: italic;
+    }
+
+    /* ── Error banner ─────────────────────────────────────────────── */
+    .err-banner {
+      background: #fdecea; color: var(--red);
+      border-radius: 8px; padding: 10px 14px;
+      font-size: .85rem; margin-bottom: 12px;
+      display: none;
+    }
+    .err-banner.show { display: block; }
+
+    /* ── Totals footer inside sessions table ──────────────────────── */
+    tfoot td {
+      padding: 9px 14px; background: var(--bg);
+      font-size: .78rem; font-weight: 700; color: var(--mut);
+      border-top: 1px solid var(--bdr);
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">ene<b>bula</b></div>
+    <div class="prop-name" id="prop-name">Dashboard</div>
+  </div>
+  <div class="topbar-right">
+    <span>Updated <span id="last-upd">—</span></span>
+    <span>· auto-refresh in <span class="countdown" id="countdown">30s</span></span>
+    <button class="btn-refresh" id="btn-refresh">Refresh now</button>
+  </div>
+</div>
+
+<div class="page">
+  <div class="err-banner" id="err-banner">
+    Could not load data — is the server running?
+  </div>
+
+  <!-- Summary -->
+  <div class="sec-hdr">Overview</div>
+  <div class="summary-grid">
+    <div class="sum-card">
+      <div class="sum-period">Today</div>
+      <div class="sum-row">
+        <span class="sum-lbl">Revenue</span>
+        <span class="sum-val green" id="rev-today">—<span class="sum-unit">RWF</span></span>
+      </div>
+      <div class="sum-row">
+        <span class="sum-lbl">Sessions</span>
+        <span class="sum-val" id="sess-today">—</span>
+      </div>
+      <div class="sum-row">
+        <span class="sum-lbl">Energy</span>
+        <span class="sum-val" id="kwh-today">—<span class="sum-unit">kWh</span></span>
+      </div>
+    </div>
+
+    <div class="sum-card">
+      <div class="sum-period">This month</div>
+      <div class="sum-row">
+        <span class="sum-lbl">Revenue</span>
+        <span class="sum-val green" id="rev-month">—<span class="sum-unit">RWF</span></span>
+      </div>
+      <div class="sum-row">
+        <span class="sum-lbl">Sessions</span>
+        <span class="sum-val" id="sess-month">—</span>
+      </div>
+      <div class="sum-row">
+        <span class="sum-lbl">Energy</span>
+        <span class="sum-val" id="kwh-month">—<span class="sum-unit">kWh</span></span>
+      </div>
+    </div>
+
+    <div class="sum-card">
+      <div class="sum-period">All time</div>
+      <div class="sum-row">
+        <span class="sum-lbl">Revenue</span>
+        <span class="sum-val green" id="rev-total">—<span class="sum-unit">RWF</span></span>
+      </div>
+      <div class="sum-row">
+        <span class="sum-lbl">Sessions</span>
+        <span class="sum-val" id="sess-total">—</span>
+      </div>
+      <div class="sum-row">
+        <span class="sum-lbl">Guests</span>
+        <span class="sum-val" id="guests-total">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chargers -->
+  <div class="sec-hdr">Chargers</div>
+  <div class="charger-grid" id="charger-grid">
+    <div class="charger-card" style="color:var(--mut);font-size:.85rem;padding:20px;">Loading…</div>
+  </div>
+
+  <!-- Sessions -->
+  <div class="sec-hdr" style="display:flex;justify-content:space-between;align-items:baseline;">
+    Recent sessions
+    <span id="sess-count" style="font-weight:400;text-transform:none;letter-spacing:0;"></span>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Started</th>
+          <th>Guest</th>
+          <th>Charger</th>
+          <th class="num">Energy&nbsp;(kWh)</th>
+          <th class="num">Cost&nbsp;(RWF)</th>
+          <th class="num">Duration</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="sess-body">
+        <tr class="loading-row"><td colspan="8">Loading sessions…</td></tr>
+      </tbody>
+      <tfoot id="sess-foot"></tfoot>
+    </table>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── Auto-refresh ───────────────────────────────────────────────────────────
+let cdTimer = null;
+let cdValue = 30;
+
+function startCountdown() {
+  clearInterval(cdTimer);
+  cdValue = 30;
+  el('countdown').textContent = '30s';
+  cdTimer = setInterval(() => {
+    cdValue--;
+    el('countdown').textContent = cdValue + 's';
+    if (cdValue <= 0) fetchAll();
+  }, 1000);
+}
+
+document.getElementById('btn-refresh').addEventListener('click', fetchAll);
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function el(id) { return document.getElementById(id); }
+function fmt(n)  { return Number(n).toLocaleString('en-US'); }
+
+function fmtMoney(n) {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + 'M';
+  return fmt(Math.round(n));
+}
+
+function fmtKwh(n) { return Number(n).toFixed(2); }
+
+function fmtDur(mins) {
+  if (mins === null || mins === undefined) return '—';
+  if (mins === 0) return '< 1m';
+  if (mins < 60) return mins + 'm';
+  const h = Math.floor(mins / 60), m = mins % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z');
+  return d.toLocaleString('en-GB', {
+    day: '2-digit', month: 'short',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).replace(',', '');
+}
+
+function elapsedStr(iso) {
+  if (!iso) return '';
+  const d = new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z');
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return [h, m, sec].map(v => String(v).padStart(2, '0')).join(':');
+}
+
+function stopReasonLabel(r) {
+  return ({
+    guest_request:       'Stopped by guest',
+    low_balance:         'Low balance',
+    cable_unplugged:     'Cable unplugged',
+    charger_fault:       'Charger fault',
+    charger_offline:     'Charger offline',
+    charger_start_failed:'Failed to start',
+  })[r] || r || '';
+}
+
+// Keep a reference to active-session rows so we can update elapsed in place.
+let activeRows = []; // [{el, started_at}]
+let elapsedTicker = null;
+
+function startElapsedTicker() {
+  clearInterval(elapsedTicker);
+  elapsedTicker = setInterval(() => {
+    activeRows.forEach(({ el, started_at }) => {
+      if (el) el.textContent = elapsedStr(started_at);
+    });
+    // Also update charger card elapsed spans
+    document.querySelectorAll('.ch-elapsed[data-started]').forEach(span => {
+      span.textContent = 'Elapsed: ' + elapsedStr(span.dataset.started);
+    });
+  }, 1000);
+}
+
+// ── Fetch ──────────────────────────────────────────────────────────────────
+async function fetchAll() {
+  startCountdown();
+  try {
+    const [summary, chargers, sessions] = await Promise.all([
+      fetch('/api/dashboard/summary').then(r => r.json()),
+      fetch('/api/dashboard/chargers').then(r => r.json()),
+      fetch('/api/dashboard/sessions?limit=50').then(r => r.json()),
+    ]);
+    el('err-banner').classList.remove('show');
+    renderSummary(summary);
+    renderChargers(chargers);
+    renderSessions(sessions);
+    el('last-upd').textContent = new Date().toLocaleTimeString('en-GB', {hour12: false});
+  } catch(e) {
+    el('err-banner').classList.add('show');
+  }
+}
+
+// ── Render: summary ────────────────────────────────────────────────────────
+function renderSummary(s) {
+  el('rev-today').innerHTML   = fmtMoney(s.today_revenue)   + '<span class="sum-unit"> RWF</span>';
+  el('sess-today').textContent = s.today_sessions;
+  el('kwh-today').innerHTML   = fmtKwh(s.today_energy_kwh)  + '<span class="sum-unit"> kWh</span>';
+
+  el('rev-month').innerHTML   = fmtMoney(s.month_revenue)   + '<span class="sum-unit"> RWF</span>';
+  el('sess-month').textContent = s.month_sessions;
+  el('kwh-month').innerHTML   = fmtKwh(s.month_energy_kwh)  + '<span class="sum-unit"> kWh</span>';
+
+  el('rev-total').innerHTML   = fmtMoney(s.total_revenue)   + '<span class="sum-unit"> RWF</span>';
+  el('sess-total').textContent = s.total_sessions;
+  el('guests-total').textContent = s.total_guests;
+}
+
+// ── Render: charger cards ──────────────────────────────────────────────────
+function renderChargers(chargers) {
+  if (chargers.length > 0 && chargers[0].property_name) {
+    el('prop-name').textContent = chargers[0].property_name;
+    document.title = `Enebula · ${chargers[0].property_name}`;
+  }
+
+  const grid = el('charger-grid');
+  grid.innerHTML = '';
+
+  chargers.forEach(c => {
+    const isOccupied = c.status === 'occupied';
+    const badgeCls   = { available:'b-available', occupied:'b-occupied',
+                         faulted:'b-faulted', unavailable:'b-unavailable' }[c.status]
+                       || 'b-unavailable';
+    const badgeLbl   = { available:'Available', occupied:'Charging',
+                         faulted:'Fault', unavailable:'Offline' }[c.status] || c.status;
+
+    let sessionHtml = '';
+    if (isOccupied && c.active_session_id) {
+      const phone = c.active_guest_phone || '—';
+      const name  = c.active_guest_name  || '';
+      sessionHtml = `
+        <div class="ch-session">
+          <div class="ch-sess-row">
+            <span class="ch-sess-lbl">Guest</span>
+            <span class="ch-sess-val">${escHtml(phone)}</span>
+          </div>
+          ${name ? `<div class="ch-sess-row">
+            <span class="ch-sess-lbl">Name</span>
+            <span class="ch-sess-val">${escHtml(name)}</span>
+          </div>` : ''}
+          <div class="ch-sess-row">
+            <span class="ch-sess-lbl">Energy</span>
+            <span class="ch-sess-val">${Number(c.active_energy_kwh || 0).toFixed(3)} kWh</span>
+          </div>
+          <div class="ch-sess-row">
+            <span class="ch-sess-lbl">Cost so far</span>
+            <span class="ch-sess-val">${fmt(c.active_cost || 0)} RWF</span>
+          </div>
+          <div class="ch-elapsed" data-started="${c.active_started_at || ''}">
+            Elapsed: ${elapsedStr(c.active_started_at)}
+          </div>
+        </div>`;
+    }
+
+    const lastSeen = c.last_seen_at
+      ? `<div class="ch-last-seen">Last seen: ${fmtDate(c.last_seen_at)}</div>`
+      : '';
+
+    const card = document.createElement('div');
+    card.className = `charger-card ${c.status}`;
+    card.innerHTML = `
+      <div class="ch-header">
+        <div>
+          <div class="ch-name">${escHtml(c.name || c.code)}</div>
+          <div class="ch-code">${escHtml(c.code)}</div>
+        </div>
+        <div class="badge ${badgeCls}">
+          <span class="dot${isOccupied ? ' pulse-dot' : ''}"></span>
+          ${badgeLbl}
+        </div>
+      </div>
+      <div class="ch-meta">${c.power_kw} kW · ${c.connector_type}</div>
+      ${sessionHtml}
+      ${lastSeen}`;
+    grid.appendChild(card);
+  });
+}
+
+// ── Render: sessions table ─────────────────────────────────────────────────
+function renderSessions(sessions) {
+  activeRows = [];
+  const tbody = el('sess-body');
+  const tfoot = el('sess-foot');
+
+  if (!sessions.length) {
+    tbody.innerHTML = '<tr class="loading-row"><td colspan="8">No sessions yet.</td></tr>';
+    tfoot.innerHTML = '';
+    el('sess-count').textContent = '';
+    return;
+  }
+
+  el('sess-count').textContent = `${sessions.length} shown`;
+
+  let totalRev = 0, totalKwh = 0, activeCount = 0;
+  const rows = [];
+
+  sessions.forEach(s => {
+    const isActive  = s.state === 'active' || s.state === 'stopping';
+    const isFailed  = s.state === 'failed';
+
+    totalRev  += s.cost;
+    totalKwh  += s.energy_kwh;
+    if (isActive) activeCount++;
+
+    const statusPill = {
+      completed: `<span class="status-pill sp-completed">Done</span>`,
+      active:    `<span class="status-pill sp-active">Charging</span>`,
+      stopping:  `<span class="status-pill sp-stopping">Stopping</span>`,
+      failed:    `<span class="status-pill sp-failed">Failed</span>`,
+    }[s.state] || `<span class="status-pill">${s.state}</span>`;
+
+    const reasonHtml = s.stop_reason && !isActive
+      ? `<div class="stop-reason">${stopReasonLabel(s.stop_reason)}</div>`
+      : '';
+
+    const durCell = isActive
+      ? `<span class="sess-elapsed" data-id="${s.id}">—</span>`
+      : fmtDur(s.duration_minutes);
+
+    const guestLine = s.guest_name
+      ? `<div class="guest-phone">${escHtml(s.guest_phone)}</div>
+         <div class="guest-name">${escHtml(s.guest_name)}</div>`
+      : `<div class="guest-phone">${escHtml(s.guest_phone)}</div>`;
+
+    const tr = document.createElement('tr');
+    tr.className = isActive ? 'row-active' : isFailed ? 'row-failed' : '';
+    tr.innerHTML = `
+      <td style="color:var(--mut);font-size:.75rem;">#${s.id}</td>
+      <td>${fmtDate(s.started_at)}</td>
+      <td>${guestLine}</td>
+      <td>
+        <div style="font-weight:600;">${escHtml(s.charger_code)}</div>
+        ${s.charger_name ? `<div style="font-size:.72rem;color:var(--mut);">${escHtml(s.charger_name)}</div>` : ''}
+      </td>
+      <td class="num">${Number(s.energy_kwh).toFixed(3)}</td>
+      <td class="num">${fmt(s.cost)}</td>
+      <td class="num">${durCell}</td>
+      <td>${statusPill}${reasonHtml}</td>`;
+
+    rows.push(tr);
+
+    if (isActive && s.started_at) {
+      activeRows.push({
+        el: tr.querySelector('.sess-elapsed'),
+        started_at: s.started_at,
+      });
+    }
+  });
+
+  tbody.innerHTML = '';
+  rows.forEach(r => tbody.appendChild(r));
+
+  // Footer totals
+  tfoot.innerHTML = `<tr>
+    <td colspan="4" style="color:var(--txt);">
+      ${activeCount ? `<span style="color:var(--g);font-weight:700;">${activeCount} active</span> · ` : ''}
+      Total shown
+    </td>
+    <td class="num" style="color:var(--txt);">${fmtKwh(totalKwh)}</td>
+    <td class="num" style="color:var(--txt);">${fmt(Math.round(totalRev))}</td>
+    <td colspan="2"></td>
+  </tr>`;
+
+  startElapsedTicker();
+}
+
+// ── XSS guard ──────────────────────────────────────────────────────────────
+function escHtml(str) {
+  return String(str || '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+fetchAll();
+</script>
+</body>
+</html>

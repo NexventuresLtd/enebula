@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enebula Partner Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --g:    #1a7a4a;
+      --gl:   #2ecc71;
+      --gbg:  #e8f5ee;
+      --red:  #c0392b;
+      --amb:  #d97706;
+      --bg:   #f4f5f7;
+      --bdr:  #e2e8f0;
+      --txt:  #111827;
+      --mut:  #6b7280;
+      --card: #ffffff;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--txt);
+      min-height: 100vh;
+    }
+
+    /* ── Login screen ─────────────────────────────────────────────── */
+    #login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .login-box {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 36px 32px;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 4px 24px rgba(0,0,0,.1);
+    }
+    .login-logo { font-size: 1.4rem; font-weight: 800; color: var(--g);
+                  margin-bottom: 4px; }
+    .login-logo b { color: var(--gl); font-weight: inherit; }
+    .login-sub { font-size: .82rem; color: var(--mut); margin-bottom: 24px; }
+    .login-field { margin-bottom: 14px; }
+    .login-field label { display: block; font-size: .8rem; font-weight: 600;
+                         margin-bottom: 5px; }
+    .login-field input {
+      width: 100%; padding: 11px 13px;
+      border: 1.5px solid var(--bdr); border-radius: 8px;
+      font-size: .95rem; outline: none;
+      transition: border-color .15s;
+    }
+    .login-field input:focus { border-color: var(--g); }
+    .login-err { color: var(--red); font-size: .82rem; margin: 8px 0; min-height: 1.2em; }
+    .btn-login {
+      width: 100%; padding: 13px; background: var(--g); color: #fff;
+      border: none; border-radius: 9px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; margin-top: 6px; transition: filter .15s;
+    }
+    .btn-login:hover { filter: brightness(1.08); }
+    .btn-login:disabled { opacity: .5; cursor: default; }
+
+    /* ── Dashboard (hidden until logged in) ──────────────────────── */
+    #dashboard { display: none; }
+
+    /* ── Top bar ──────────────────────────────────────────────────── */
+    .topbar {
+      background: var(--g); color: #fff;
+      padding: 0 24px; height: 52px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .topbar-l { display: flex; align-items: center; gap: 14px; }
+    .logo { font-size: 1.1rem; font-weight: 800; }
+    .logo b { color: var(--gl); font-weight: inherit; }
+    .prop-tag {
+      font-size: .8rem; opacity: .8;
+      border-left: 1px solid rgba(255,255,255,.3); padding-left: 14px;
+    }
+    .topbar-r { display: flex; align-items: center; gap: 12px; font-size: .78rem; opacity: .85; }
+    .upd { }
+    .btn-signout {
+      background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3);
+      color: #fff; padding: 5px 12px; border-radius: 6px;
+      font-size: .78rem; font-weight: 600; cursor: pointer;
+    }
+
+    /* ── Page body ────────────────────────────────────────────────── */
+    .page { max-width: 1100px; margin: 0 auto; padding: 20px 20px 40px; }
+
+    /* ── Section header ───────────────────────────────────────────── */
+    .sh {
+      font-size: .65rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .09em; color: var(--mut); margin: 22px 0 10px;
+    }
+    .sh:first-child { margin-top: 0; }
+
+    /* ── Period tabs ──────────────────────────────────────────────── */
+    .period-tabs {
+      display: flex; gap: 6px; margin-bottom: 14px;
+    }
+    .ptab {
+      padding: 6px 16px; border-radius: 20px; font-size: .8rem; font-weight: 600;
+      cursor: pointer; background: var(--card); border: 1.5px solid var(--bdr);
+      color: var(--mut); transition: all .15s;
+    }
+    .ptab.active { background: var(--g); border-color: var(--g); color: #fff; }
+
+    /* ── Summary cards ────────────────────────────────────────────── */
+    .sum-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    @media (max-width: 700px) { .sum-grid { grid-template-columns: 1fr 1fr; } }
+
+    .sum-card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+    }
+    .sum-lbl { font-size: .65rem; font-weight: 700; text-transform: uppercase;
+               letter-spacing: .07em; color: var(--mut); margin-bottom: 5px; }
+    .sum-val { font-size: 1.5rem; font-weight: 800; line-height: 1;
+               letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+    .sum-val.green { color: var(--g); }
+    .sum-unit { font-size: .75rem; font-weight: 400; color: var(--mut); }
+
+    /* ── Earnings breakdown box ───────────────────────────────────── */
+    .earnings-box {
+      background: var(--gbg);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+    .eb-title { font-size: .68rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: .07em; color: var(--g); margin-bottom: 10px; }
+    .eb-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 5px 0; border-bottom: 1px solid rgba(26,122,74,.12);
+      font-size: .85rem;
+    }
+    .eb-row:last-child { border-bottom: none; font-weight: 700; }
+    .eb-key { color: var(--g); }
+    .eb-val { font-weight: 600; color: var(--g); font-variant-numeric: tabular-nums; }
+    .eb-total { font-size: 1rem; color: var(--g); }
+
+    /* ── Charger status ───────────────────────────────────────────── */
+    .ch-grid { display: flex; gap: 10px; flex-wrap: wrap; }
+    .ch-card {
+      flex: 1; min-width: 180px;
+      background: var(--card); border-radius: 10px; padding: 14px 16px;
+      border-top: 3px solid var(--bdr);
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+    }
+    .ch-card.available  { border-top-color: var(--gl); }
+    .ch-card.occupied   { border-top-color: var(--g); }
+    .ch-card.faulted    { border-top-color: var(--red); }
+    .ch-card.unavailable{ border-top-color: var(--mut); }
+    .ch-hdr { display: flex; justify-content: space-between; margin-bottom: 8px; }
+    .ch-name { font-weight: 700; font-size: .9rem; }
+    .ch-code { font-size: .72rem; color: var(--mut); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 12px;
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+    }
+    .b-ok  { background: var(--gbg); color: var(--g); }
+    .b-chg { background: var(--g);   color: #fff; }
+    .b-bad { background: #fdecea;    color: var(--red); }
+    .b-off { background: var(--bg);  color: var(--mut); }
+    .ch-active { background: var(--gbg); border-radius: 7px;
+                 padding: 8px 10px; margin-top: 8px; font-size: .78rem; }
+    .ch-active .row { display: flex; justify-content: space-between;
+                      color: var(--g); padding: 2px 0; }
+    .ch-elapsed { font-size: .72rem; color: var(--mut); margin-top: 4px; }
+
+    /* ── Sessions table ───────────────────────────────────────────── */
+    .tw {
+      background: var(--card); border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    thead th {
+      text-align: left; padding: 10px 14px;
+      font-size: .62rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .07em; color: var(--mut);
+      border-bottom: 1px solid var(--bdr); background: #f8fafc; white-space: nowrap;
+    }
+    tbody tr { border-bottom: 1px solid var(--bg); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #f9fafb; }
+    tbody tr.active-row { background: var(--gbg); }
+    td { padding: 9px 14px; vertical-align: middle; white-space: nowrap; }
+    td.num { font-variant-numeric: tabular-nums; text-align: right; }
+    tfoot td { padding: 9px 14px; background: var(--bg);
+               font-weight: 700; font-size: .78rem; color: var(--mut);
+               border-top: 1px solid var(--bdr); }
+    .sp { display: inline-block; padding: 2px 7px; border-radius: 10px;
+          font-size: .65rem; font-weight: 700; text-transform: uppercase; }
+    .sp-done { background: var(--gbg); color: var(--g); }
+    .sp-live { background: var(--g);   color: #fff; }
+    .sp-fail { background: #fdecea;    color: var(--red); }
+
+    /* ── Error / empty ────────────────────────────────────────────── */
+    .empty { text-align: center; color: var(--mut); padding: 28px;
+             font-size: .85rem; }
+    .alert { background: #fdecea; color: var(--red); border-radius: 8px;
+             padding: 10px 14px; font-size: .84rem; margin-bottom: 12px;
+             display: none; }
+    .alert.show { display: block; }
+  </style>
+</head>
+<body>
+
+<!-- ── Login screen ──────────────────────────────────────────────── -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">ene<b>bula</b></div>
+    <div class="login-sub">Partner dashboard — sign in to continue</div>
+    <div class="login-field">
+      <label for="l-email">Email</label>
+      <input id="l-email" type="email" placeholder="you@hotel.rw" autocomplete="username">
+    </div>
+    <div class="login-field">
+      <label for="l-pass">Password</label>
+      <input id="l-pass" type="password" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <div class="login-err" id="login-err"></div>
+    <button class="btn-login" id="btn-login">Sign in</button>
+  </div>
+</div>
+
+<!-- ── Dashboard ─────────────────────────────────────────────────── -->
+<div id="dashboard">
+  <div class="topbar">
+    <div class="topbar-l">
+      <div class="logo">ene<b>bula</b></div>
+      <div class="prop-tag" id="prop-tag">—</div>
+    </div>
+    <div class="topbar-r">
+      <span class="upd">Updated <span id="last-upd">—</span></span>
+      <button class="btn-signout" id="btn-signout">Sign out</button>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="alert" id="err-banner">Could not load data.</div>
+
+    <!-- Period selector -->
+    <div class="sh">Summary</div>
+    <div class="period-tabs">
+      <div class="ptab active" data-period="today">Today</div>
+      <div class="ptab" data-period="week">This week</div>
+      <div class="ptab" data-period="month">This month</div>
+      <div class="ptab" data-period="year">This year</div>
+    </div>
+
+    <!-- KPI cards (no sell price) -->
+    <div class="sum-grid">
+      <div class="sum-card">
+        <div class="sum-lbl">Sessions</div>
+        <div class="sum-val" id="s-sessions">—</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-lbl">Energy delivered</div>
+        <div class="sum-val" id="s-energy">—</div>
+        <div class="sum-unit">kWh</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-lbl">Utility cost (incl. VAT)</div>
+        <div class="sum-val" id="s-utility">—</div>
+        <div class="sum-unit">RWF</div>
+      </div>
+    </div>
+
+    <!-- Earnings breakdown -->
+    <div class="earnings-box">
+      <div class="eb-title">What Enebula owes you — <span id="eb-period">today</span></div>
+      <div class="eb-row">
+        <span class="eb-key">Utility reimbursement (energy × REG tariff + 18% VAT)</span>
+        <span class="eb-val" id="eb-utility">0 RWF</span>
+      </div>
+      <div class="eb-row">
+        <span class="eb-key">Host fee</span>
+        <span class="eb-val" id="eb-host">0 RWF</span>
+      </div>
+      <div class="eb-row">
+        <span class="eb-key">Revenue share</span>
+        <span class="eb-val" id="eb-share">0 RWF</span>
+      </div>
+      <div class="eb-row">
+        <span class="eb-key eb-total">Total owed to you</span>
+        <span class="eb-val eb-total" id="eb-total">0 RWF</span>
+      </div>
+    </div>
+
+    <!-- Charger status -->
+    <div class="sh">Chargers</div>
+    <div class="ch-grid" id="ch-grid">
+      <div style="color:var(--mut);font-size:.85rem;">Loading…</div>
+    </div>
+
+    <!-- Sessions table -->
+    <div class="sh" style="display:flex;justify-content:space-between;align-items:baseline;margin-top:22px;">
+      Recent sessions
+      <span id="sess-count" style="font-weight:400;text-transform:none;letter-spacing:0;font-size:.72rem;"></span>
+    </div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>Charger</th>
+            <th class="num">Energy (kWh)</th>
+            <th class="num">Utility cost (RWF)</th>
+            <th class="num">Host fee (RWF)</th>
+            <th class="num">Revenue share (RWF)</th>
+            <th class="num">Total owed (RWF)</th>
+            <th class="num">Duration</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="sess-body">
+          <tr><td colspan="9" class="empty">Loading…</td></tr>
+        </tbody>
+        <tfoot id="sess-foot"></tfoot>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── State ──────────────────────────────────────────────────────────────────
+let TOKEN    = localStorage.getItem('hotel_token') || '';
+let activePeriod = 'today';
+let summaryData  = null;
+let elTicker     = null;
+let activeSessions = []; // [{el, started_at}]
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function el(id) { return document.getElementById(id); }
+function fmt(n)  { return Number(n).toLocaleString('en-US'); }
+function esc(s)  {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso.endsWith('Z')||iso.includes('+') ? iso : iso+'Z');
+  return d.toLocaleString('en-GB', {
+    day:'2-digit', month:'short',
+    hour:'2-digit', minute:'2-digit', hour12:false
+  }).replace(',','');
+}
+
+function fmtDur(m) {
+  if (m===null||m===undefined) return '—';
+  if (m===0) return '<1m';
+  if (m<60)  return m+'m';
+  return Math.floor(m/60)+'h '+(m%60?m%60+'m':'');
+}
+
+function elapsedStr(iso) {
+  if (!iso) return '';
+  const d = new Date(iso.endsWith('Z')||iso.includes('+') ? iso : iso+'Z');
+  const s = Math.max(0, Math.floor((Date.now()-d.getTime())/1000));
+  return [Math.floor(s/3600),Math.floor((s%3600)/60),s%60]
+    .map(v=>String(v).padStart(2,'0')).join(':');
+}
+
+function startElTicker() {
+  clearInterval(elTicker);
+  elTicker = setInterval(() => {
+    activeSessions.forEach(({elEl, started_at}) => {
+      if (elEl) elEl.textContent = 'Elapsed ' + elapsedStr(started_at);
+    });
+  }, 1000);
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${TOKEN}`,
+  }};
+  if (body) opts.body = JSON.stringify(body);
+  const res  = await fetch('/api' + path, opts);
+  const data = await res.json().catch(()=>({}));
+  if (res.status === 401) { signOut(); throw new Error('Session expired'); }
+  if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+  return data;
+}
+
+// ── Login ──────────────────────────────────────────────────────────────────
+async function tryLogin() {
+  const email = el('l-email').value.trim();
+  const pass  = el('l-pass').value;
+  el('login-err').textContent = '';
+  if (!email || !pass) { el('login-err').textContent = 'Enter email and password.'; return; }
+
+  const btn = el('btn-login');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const data = await (await fetch('/api/auth/manager/login', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({email, password: pass}),
+    })).json();
+    if (data.token) {
+      TOKEN = data.token;
+      localStorage.setItem('hotel_token', TOKEN);
+      showDashboard(data.property_name, data.manager_name);
+      fetchAll();
+    } else {
+      el('login-err').textContent = data.detail || 'Invalid credentials.';
+    }
+  } catch(e) {
+    el('login-err').textContent = 'Could not reach the server.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign in';
+  }
+}
+
+el('btn-login').addEventListener('click', tryLogin);
+el('l-pass').addEventListener('keydown', e => { if(e.key==='Enter') tryLogin(); });
+
+function showDashboard(propName, managerName) {
+  el('login-screen').style.display = 'none';
+  el('dashboard').style.display = 'block';
+  el('prop-tag').textContent = propName || 'Dashboard';
+  document.title = `Enebula · ${propName || 'Dashboard'}`;
+}
+
+function signOut() {
+  TOKEN = '';
+  localStorage.removeItem('hotel_token');
+  el('dashboard').style.display = 'none';
+  el('login-screen').style.display = 'flex';
+  el('l-pass').value = '';
+}
+el('btn-signout').addEventListener('click', signOut);
+
+// ── Period tabs ────────────────────────────────────────────────────────────
+document.querySelectorAll('.ptab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.ptab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    activePeriod = tab.dataset.period;
+    if (summaryData) renderSummary(summaryData);
+  });
+});
+
+// ── Fetch ──────────────────────────────────────────────────────────────────
+async function fetchAll() {
+  try {
+    const [summary, chargers, sessions] = await Promise.all([
+      api('GET', '/hotel/summary'),
+      api('GET', '/hotel/chargers'),
+      api('GET', '/hotel/sessions?limit=100'),
+    ]);
+    el('err-banner').classList.remove('show');
+    summaryData = summary;
+    renderSummary(summary);
+    renderChargers(chargers);
+    renderSessions(sessions);
+    el('last-upd').textContent = new Date().toLocaleTimeString('en-GB',{hour12:false});
+    startElTicker();
+  } catch(e) {
+    if (e.message !== 'Session expired')
+      el('err-banner').classList.add('show');
+  }
+}
+
+// ── Summary ────────────────────────────────────────────────────────────────
+function renderSummary(data) {
+  const p = data[activePeriod];
+  const periodLabels = {
+    today: 'today', week: 'this week',
+    month: 'this month', year: 'this year',
+  };
+
+  el('s-sessions').textContent = p.sessions;
+  el('s-energy').textContent   = Number(p.energy_kwh).toFixed(2);
+  el('s-utility').textContent  = fmt(p.utility_cost);
+
+  el('eb-period').textContent  = periodLabels[activePeriod];
+  el('eb-utility').textContent = fmt(p.utility_cost)  + ' RWF';
+  el('eb-host').textContent    = fmt(p.host_fees)     + ' RWF';
+  el('eb-share').textContent   = fmt(p.revenue_share) + ' RWF';
+  el('eb-total').textContent   = fmt(p.total_owed)    + ' RWF';
+}
+
+// ── Chargers ───────────────────────────────────────────────────────────────
+function renderChargers(chargers) {
+  activeSessions = [];
+  const grid = el('ch-grid');
+  grid.innerHTML = '';
+  chargers.forEach(c => {
+    const stCls = {available:'b-ok', occupied:'b-chg',
+                   faulted:'b-bad', unavailable:'b-off'}[c.status]||'b-off';
+    const stLbl = {available:'Available', occupied:'Charging',
+                   faulted:'Fault', unavailable:'Offline'}[c.status]||c.status;
+    let activeHtml = '';
+    if (c.status==='occupied' && c.active_started_at) {
+      const elId = `ch-el-${c.code.replace(/[^a-z0-9]/gi,'_')}`;
+      activeHtml = `
+        <div class="ch-active">
+          <div class="row"><span>Energy</span><span>${Number(c.active_energy_kwh||0).toFixed(3)} kWh</span></div>
+          <div class="ch-elapsed" id="${elId}">Elapsed ${elapsedStr(c.active_started_at)}</div>
+        </div>`;
+      activeSessions.push({
+        elEl: null,  // filled after DOM insert
+        started_at: c.active_started_at,
+        elId,
+      });
+    }
+    const card = document.createElement('div');
+    card.className = `ch-card ${c.status}`;
+    card.innerHTML = `
+      <div class="ch-hdr">
+        <div><div class="ch-name">${esc(c.name||c.code)}</div>
+             <div class="ch-code">${esc(c.code)} · ${c.power_kw}kW</div></div>
+        <span class="badge ${stCls}">${stLbl}</span>
+      </div>${activeHtml}`;
+    grid.appendChild(card);
+  });
+  // Connect elapsed el refs after DOM insert
+  activeSessions.forEach(s => {
+    if (s.elId) s.elEl = document.getElementById(s.elId);
+  });
+}
+
+// ── Sessions ───────────────────────────────────────────────────────────────
+function renderSessions(sessions) {
+  const tbody = el('sess-body');
+  const tfoot = el('sess-foot');
+  el('sess-count').textContent = sessions.length + ' shown';
+
+  if (!sessions.length) {
+    tbody.innerHTML = '<tr><td colspan="9" class="empty">No sessions yet.</td></tr>';
+    tfoot.innerHTML = ''; return;
+  }
+
+  let totEnergy=0, totUtility=0, totHost=0, totShare=0, totOwed=0;
+  tbody.innerHTML = '';
+
+  sessions.forEach(s => {
+    const isActive = s.state==='active';
+    totEnergy  += s.energy_kwh;
+    totUtility += s.utility_cost;
+    totHost    += s.host_fee;
+    totShare   += s.revenue_share;
+    totOwed    += s.total_owed;
+
+    const pill = isActive
+      ? '<span class="sp sp-live">Live</span>'
+      : s.state==='failed'
+        ? '<span class="sp sp-fail">Failed</span>'
+        : '<span class="sp sp-done">Done</span>';
+
+    const tr = document.createElement('tr');
+    if (isActive) tr.className = 'active-row';
+    tr.innerHTML = `
+      <td>${fmtDate(s.started_at)}</td>
+      <td>
+        <div style="font-weight:600;">${esc(s.charger_code)}</div>
+        ${s.charger_name ? `<div style="font-size:.72rem;color:var(--mut);">${esc(s.charger_name)}</div>` : ''}
+      </td>
+      <td class="num">${Number(s.energy_kwh).toFixed(3)}</td>
+      <td class="num">${fmt(s.utility_cost)}</td>
+      <td class="num">${fmt(s.host_fee)}</td>
+      <td class="num">${fmt(s.revenue_share)}</td>
+      <td class="num" style="font-weight:700;color:var(--g);">${fmt(s.total_owed)}</td>
+      <td class="num">${fmtDur(s.duration_minutes)}</td>
+      <td>${pill}</td>`;
+    tbody.appendChild(tr);
+  });
+
+  tfoot.innerHTML = `<tr>
+    <td colspan="2">Total (${sessions.length} sessions)</td>
+    <td class="num">${totEnergy.toFixed(3)}</td>
+    <td class="num">${fmt(Math.round(totUtility))}</td>
+    <td class="num">${fmt(Math.round(totHost))}</td>
+    <td class="num">${fmt(Math.round(totShare))}</td>
+    <td class="num" style="color:var(--g);">${fmt(Math.round(totOwed))}</td>
+    <td colspan="2"></td>
+  </tr>`;
+}
+
+// ── Auto-start if token already in localStorage ────────────────────────────
+if (TOKEN) {
+  // Verify the token is still valid by calling /me
+  fetch('/api/auth/manager/me', {
+    headers: {'Authorization': `Bearer ${TOKEN}`}
+  }).then(r => r.json()).then(data => {
+    if (data.property_name) {
+      showDashboard(data.property_name, data.manager_name);
+      fetchAll();
+    } else {
+      signOut();
+    }
+  }).catch(() => signOut());
+}
+</script>
+</body>
+</html>

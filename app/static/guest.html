@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Enebula</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --g:   #1a7a4a;
+      --gl:  #2ecc71;
+      --gbg: #e8f5ee;
+      --red: #c0392b;
+      --amb: #d97706;
+      --bg:  #f0f0f2;
+      --bdr: #d8d8de;
+      --txt: #111;
+      --mut: #6b7280;
+      --r:   14px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--txt);
+      min-height: 100dvh;
+      padding-bottom: max(32px, env(safe-area-inset-bottom));
+    }
+
+    #app { max-width: 400px; margin: 0 auto; padding: 0 16px 16px; }
+
+    header { padding: 18px 0 8px; text-align: center; }
+    .logo  { font-size: 1.3rem; font-weight: 800; color: var(--g); letter-spacing: -.5px; }
+    .logo b { color: var(--gl); font-weight: inherit; }
+
+    /* screens */
+    section { display: none; }
+    section.active { display: block; animation: up .18s ease; }
+    @keyframes up { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:none; } }
+
+    /* card */
+    .card {
+      background: #fff;
+      border-radius: var(--r);
+      padding: 20px;
+      margin: 10px 0;
+      box-shadow: 0 1px 3px rgba(0,0,0,.07), 0 0 0 1px rgba(0,0,0,.04);
+    }
+
+    /* typography */
+    .lbl { font-size: .68rem; font-weight: 700; text-transform: uppercase;
+           letter-spacing: .07em; color: var(--mut); margin-bottom: 6px; }
+    .big { font-size: 2.8rem; font-weight: 800; line-height: 1;
+           letter-spacing: -1.5px; font-variant-numeric: tabular-nums; }
+    .big .u { font-size: .9rem; font-weight: 400; color: var(--mut); letter-spacing: 0; }
+    .sub { color: var(--mut); font-size: .83rem; margin-top: 3px; }
+    .hr  { height: 1px; background: var(--bg); margin: 14px 0; }
+    .row { display: flex; justify-content: space-between; align-items: baseline;
+           padding: 4px 0; }
+    .rk  { color: var(--mut); font-size: .85rem; }
+    .rv  { font-weight: 600; font-size: .85rem; }
+
+    /* forms */
+    .field { margin-bottom: 12px; }
+    label  { display: block; font-size: .8rem; font-weight: 600;
+             margin-bottom: 4px; color: var(--txt); }
+    label .opt { font-weight: 400; color: var(--mut); }
+
+    input[type=tel], input[type=text], input[type=number] {
+      width: 100%; padding: 12px 13px;
+      border: 1.5px solid var(--bdr); border-radius: 9px;
+      font-size: 1rem; background: #fff; color: var(--txt);
+      outline: none; -webkit-appearance: none;
+      transition: border-color .15s;
+    }
+    input:focus { border-color: var(--g); }
+
+    /* buttons */
+    .btn {
+      display: block; width: 100%; padding: 14px;
+      border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 700;
+      cursor: pointer; text-align: center;
+      margin-top: 10px;
+      transition: filter .12s, opacity .12s;
+    }
+    .btn:active:not(:disabled) { filter: brightness(.88); }
+    .btn:disabled { opacity: .42; cursor: default; }
+    .btn-g  { background: var(--g);   color: #fff; }
+    .btn-s  { background: var(--gbg); color: var(--g); }
+    .btn-d  { background: var(--red); color: #fff; }
+    .btn-lk { background: #fdecea;    color: var(--red); }
+    .btn-gh {
+      background: none; color: var(--g); font-weight: 600;
+      padding: 9px; text-decoration: underline; text-underline-offset: 3px;
+    }
+
+    /* top-up presets */
+    .presets { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
+    .preset  {
+      padding: 5px 13px; border: 1.5px solid var(--bdr); border-radius: 20px;
+      font-size: .83rem; font-weight: 600; cursor: pointer; background: #fff;
+      transition: all .13s;
+    }
+    .preset:hover { border-color: var(--g); color: var(--g); }
+
+    /* channel toggle */
+    .chs    { display: flex; gap: 9px; margin-top: 6px; }
+    .ch-btn {
+      flex: 1; padding: 11px 8px; border: 2px solid var(--bdr);
+      border-radius: 9px; background: #fff; cursor: pointer;
+      text-align: center; font-size: .88rem; font-weight: 700; color: var(--mut);
+      transition: all .13s;
+    }
+    .ch-btn.sel { border-color: var(--g); background: var(--gbg); color: var(--g); }
+
+    /* alerts */
+    .err  { background: #fdecea; color: var(--red); border-radius: 8px;
+            padding: 10px 13px; font-size: .85rem; margin: 8px 0; }
+    .info { background: var(--gbg); color: var(--g); border-radius: 8px;
+            padding: 10px 13px; font-size: .85rem; margin: 8px 0; }
+    [hidden] { display: none !important; }
+
+    /* spinner */
+    .spin {
+      width: 36px; height: 36px;
+      border: 3px solid var(--gbg); border-top-color: var(--g);
+      border-radius: 50%; animation: rot 1s linear infinite; margin: 14px auto;
+    }
+    @keyframes rot { to { transform: rotate(360deg); } }
+
+    /* charger status badges */
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 20px;
+             font-size: .7rem; font-weight: 700; text-transform: uppercase;
+             letter-spacing: .04em; }
+    .b-ok  { background: var(--gbg); color: var(--g); }
+    .b-use { background: #fff3e0; color: #c05000; }
+    .b-bad { background: #fdecea; color: var(--red); }
+    .b-off { background: var(--bg); color: var(--mut); }
+    .b-chg { background: var(--g); color: #fff; }
+    .pulse { animation: pl 2s ease-in-out infinite; }
+    @keyframes pl { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+    /* ── PIN boxes ───────────────────────────────────────────────── */
+    .pin-row {
+      display: flex; gap: 10px; justify-content: center; margin: 18px 0 4px;
+    }
+    .pin-box {
+      width: 62px; height: 70px;
+      border: 2px solid var(--bdr); border-radius: 12px;
+      font-size: 1.6rem; font-weight: 700; text-align: center;
+      background: #fff; color: var(--txt);
+      outline: none; -webkit-appearance: none;
+      transition: border-color .12s, background .12s;
+      caret-color: transparent;
+    }
+    .pin-box:focus { border-color: var(--g); }
+    .pin-box.ok    { border-color: var(--g); background: var(--gbg); }
+    .pin-box.bad   { border-color: var(--red); background: #fdecea; }
+
+    .pin-hint { text-align: center; font-size: .8rem; color: var(--mut);
+                min-height: 1.2em; margin-bottom: 2px; }
+    .pin-hint.warn { color: var(--amb); font-weight: 600; }
+    .pin-hint.err  { color: var(--red); font-weight: 600; }
+
+    /* centre icon screens */
+    .icon-scr { text-align: center; padding: 8px 0 14px; }
+    .icon-scr .ico  { font-size: 2.4rem; margin-bottom: 8px; }
+    .icon-scr h2    { font-size: 1.15rem; font-weight: 800; margin-bottom: 4px; }
+    .icon-scr .note { font-size: .85rem; color: var(--mut); line-height: 1.5; }
+
+    /* session 2-col tiles */
+    .tiles { display: flex; gap: 10px; margin: 14px 0; }
+    .tile  { flex: 1; background: var(--gbg); border-radius: 11px; padding: 14px; }
+    .tile .lbl { margin-bottom: 4px; }
+
+    /* session wallet balance block */
+    .bal-box {
+      background: var(--gbg); border-radius: 10px;
+      padding: 11px 14px; margin: 2px 0 8px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .bal-box .lbl { margin-bottom: 0; }
+    .bal-num { font-size: 1.35rem; font-weight: 800; color: var(--g);
+               font-variant-numeric: tabular-nums; }
+
+    /* receipt big number */
+    .r-energy { font-size: 3.2rem; font-weight: 800; letter-spacing: -2px;
+                line-height: 1; text-align: center; margin: 8px 0 0; }
+    .r-cost   { font-size: 1.5rem; font-weight: 700; text-align: center;
+                color: var(--mut); margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header><div class="logo">ene<b>bula</b></div></header>
+
+  <!-- Loading -->
+  <section id="s-loading">
+    <div class="card" style="text-align:center;padding:40px 0;">
+      <div class="spin"></div>
+    </div>
+  </section>
+
+  <!-- Fatal error -->
+  <section id="s-error">
+    <div class="card">
+      <div class="err" id="fatal-msg">Something went wrong.</div>
+      <button class="btn btn-gh" onclick="location.reload()">Try again</button>
+    </div>
+  </section>
+
+  <!-- 1. Charger + phone -->
+  <section id="s-charger">
+    <div class="card">
+      <div id="c-name" style="font-size:1.25rem;font-weight:800;margin-bottom:2px;"></div>
+      <div id="c-prop" class="sub" style="margin-bottom:10px;"></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+        <span id="c-badge" class="badge"></span>
+        <span id="c-meta" class="sub" style="margin:0;"></span>
+      </div>
+      <div class="info"><strong id="c-price"></strong> / kWh · prepaid</div>
+    </div>
+    <div class="card">
+      <div class="field">
+        <label for="inp-phone">Mobile money number</label>
+        <input id="inp-phone" type="tel" placeholder="e.g. 0788 123 456"
+               inputmode="tel" autocomplete="tel">
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label for="inp-name">Name <span class="opt">(optional)</span></label>
+        <input id="inp-name" type="text" placeholder="e.g. Amina K." autocomplete="name">
+      </div>
+      <div id="err-charger" class="err" hidden></div>
+      <button class="btn btn-g" id="btn-check">Continue</button>
+    </div>
+  </section>
+
+  <!-- 2. PIN entry (returning guest) -->
+  <section id="s-pin-entry">
+    <div class="card">
+      <div class="icon-scr">
+        <div class="ico">&#128274;</div>
+        <h2>Wallet PIN</h2>
+        <div class="note" id="pe-phone"></div>
+      </div>
+      <div class="pin-row" id="pe-boxes">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="pe-1">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="pe-2">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="pe-3">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="pe-4">
+      </div>
+      <div class="pin-hint" id="pe-hint"></div>
+      <button class="btn btn-g" id="btn-unlock">Unlock</button>
+      <button class="btn btn-gh" id="btn-forgot">Forgot PIN? Top up to reset</button>
+      <button class="btn btn-gh" onclick="show('s-charger')">&#8592; Change number</button>
+    </div>
+  </section>
+
+  <!-- 3. Wallet locked -->
+  <section id="s-pin-locked">
+    <div class="card">
+      <div class="icon-scr">
+        <div class="ico" style="color:var(--red);">&#128274;</div>
+        <h2>Wallet locked</h2>
+        <div class="note">3 wrong attempts. Top up to unlock.</div>
+      </div>
+      <button class="btn btn-lk" onclick="goTopup()">Top up to unlock</button>
+      <button class="btn btn-gh" onclick="show('s-charger')">&#8592; Change number</button>
+    </div>
+  </section>
+
+  <!-- 4. Set / reset PIN -->
+  <section id="s-pin-set">
+    <div class="card">
+      <div class="icon-scr">
+        <div class="ico">&#128275;</div>
+        <h2 id="ps-title">Set a PIN</h2>
+        <div class="note">4 digits to protect your wallet on future visits.</div>
+      </div>
+      <div class="lbl" style="text-align:center;margin-top:4px;">New PIN</div>
+      <div class="pin-row" id="ps-new-boxes">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-n1">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-n2">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-n3">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-n4">
+      </div>
+      <div class="lbl" style="text-align:center;margin-top:10px;">Confirm</div>
+      <div class="pin-row" id="ps-c-boxes">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-c1">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-c2">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-c3">
+        <input class="pin-box" type="password" inputmode="numeric" maxlength="1" id="ps-c4">
+      </div>
+      <div class="pin-hint" id="ps-hint"></div>
+      <button class="btn btn-g" id="btn-save-pin">Save PIN</button>
+    </div>
+  </section>
+
+  <!-- 5. Wallet -->
+  <section id="s-wallet">
+    <div class="card">
+      <div class="lbl">Your wallet</div>
+      <div class="big"><span id="w-bal">0</span> <span class="u">RWF</span></div>
+      <div class="sub" id="w-sub"></div>
+    </div>
+    <div id="err-wallet" class="err" hidden></div>
+    <button class="btn btn-g"  id="btn-start" hidden>Start charging</button>
+    <button class="btn btn-s"  id="btn-topup-w">Top up</button>
+    <button class="btn btn-gh" onclick="show('s-charger')">&#8592; Change number</button>
+  </section>
+
+  <!-- 6. Top-up form -->
+  <section id="s-topup">
+    <div class="card">
+      <div class="lbl">Top up</div>
+      <div class="field" style="margin-bottom:8px;">
+        <input id="inp-amount" type="number" min="5000" step="500"
+               placeholder="5000 RWF" inputmode="numeric">
+        <div class="presets">
+          <button class="preset" onclick="setAmt(5000)">5,000</button>
+          <button class="preset" onclick="setAmt(10000)">10,000</button>
+          <button class="preset" onclick="setAmt(20000)">20,000</button>
+          <button class="preset" onclick="setAmt(50000)">50,000</button>
+        </div>
+      </div>
+      <div class="chs">
+        <div class="ch-btn sel" id="ch-mtn"    onclick="selCh('mtn')">MTN MoMo</div>
+        <div class="ch-btn"     id="ch-airtel" onclick="selCh('airtel')">Airtel Money</div>
+      </div>
+      <div id="err-topup" class="err" hidden></div>
+      <button class="btn btn-g" id="btn-pay">Pay</button>
+      <button class="btn btn-gh" id="btn-tu-back">&#8592; Back</button>
+    </div>
+  </section>
+
+  <!-- 7. Waiting for MoMo PIN -->
+  <section id="s-topup-wait">
+    <div class="card" style="text-align:center;padding:32px 20px;">
+      <div class="spin"></div>
+      <p style="font-weight:700;margin-bottom:6px;">Check your phone</p>
+      <p id="wait-hint" class="sub"></p>
+    </div>
+    <div id="err-wait" class="err" hidden></div>
+    <button class="btn btn-gh" id="btn-cancel-tu">Cancel</button>
+  </section>
+
+  <!-- 8. Live session -->
+  <section id="s-session">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div>
+          <div id="se-name" style="font-weight:700;font-size:.95rem;"></div>
+          <div id="se-code" class="sub"></div>
+        </div>
+        <span class="badge b-chg pulse">&#9679; Charging</span>
+      </div>
+
+      <div class="tiles">
+        <div class="tile">
+          <div style="font-size:1.3rem;margin-bottom:4px;">&#9889;</div>
+          <div class="big" id="se-energy" style="font-size:2.1rem;">0.000</div>
+          <div class="sub">kWh charged</div>
+        </div>
+        <div class="tile">
+          <div style="font-size:1.3rem;margin-bottom:4px;">&#128176;</div>
+          <div class="big" id="se-cost" style="font-size:2.1rem;">0</div>
+          <div class="sub">RWF this session</div>
+        </div>
+      </div>
+
+      <!-- Wallet balance — prominent green block -->
+      <div class="bal-box">
+        <span class="lbl">Wallet balance</span>
+        <span class="bal-num"><span id="se-bal">—</span> RWF</span>
+      </div>
+
+      <div class="hr"></div>
+      <div class="row"><span class="rk">Elapsed</span>
+                       <span class="rv" id="elapsed" style="font-variant-numeric:tabular-nums;">00:00:00</span></div>
+      <div class="row"><span class="rk">Rate</span>
+                       <span class="rv"><span id="se-rate">350</span> RWF/kWh</span></div>
+    </div>
+    <div id="err-session" class="err" hidden></div>
+    <button class="btn btn-d" id="btn-stop">Stop charging</button>
+    <button class="btn btn-s" id="btn-topup-session">Top up wallet</button>
+  </section>
+
+  <!-- 9. Receipt -->
+  <section id="s-receipt">
+    <div class="card">
+      <div class="icon-scr">
+        <div class="ico" id="r-ico">&#10003;</div>
+        <h2 id="r-title">Session complete</h2>
+      </div>
+      <div class="r-energy"><span id="r-energy">0.000</span><span style="font-size:1.3rem;font-weight:400;color:var(--mut);"> kWh</span></div>
+      <div class="r-cost"><span id="r-cost">0</span> RWF</div>
+      <div class="hr"></div>
+      <div class="row"><span class="rk">Balance</span>
+                       <span class="rv"><span id="r-bal">—</span> RWF</span></div>
+      <div class="row"><span class="rk">Stopped</span>
+                       <span class="rv" id="r-reason">—</span></div>
+    </div>
+    <button class="btn btn-g"  id="btn-again">Charge again</button>
+    <button class="btn btn-s"  onclick="goTopup()">Top up</button>
+  </section>
+</div>
+
+<script>
+'use strict';
+
+const MIN_DEP  = 5000;
+const LOW_STOP = 100;
+const MAX_ATTEMPTS = 3;
+
+const st = {
+  code: null, charger: null,
+  phone: '', name: '', balance: 0,
+  hasPin: false, pinLocked: false,
+  channel: 'mtn',
+  paymentId: null,
+  tuBack: null,        // where Cancel returns during top-up
+  postTopupDest: null, // where to go after the full top-up+PIN flow completes
+  sessionId: null, sessionStart: null,
+  poll: null, ticker: null,
+};
+
+// ── helpers ──────────────────────────────────────────────────────────────
+
+function show(id) {
+  document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function setErr(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+
+function fmt(n) { return Number(n).toLocaleString('en-US'); }
+
+function stopPolls() {
+  if (st.poll)   { clearInterval(st.poll);   st.poll   = null; }
+  if (st.ticker) { clearInterval(st.ticker); st.ticker = null; }
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const res  = await fetch('/api' + path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.detail || `Error ${res.status}`), { status: res.status });
+  return data;
+}
+
+function parseUTC(s) {
+  if (!s) return null;
+  return new Date(s.endsWith('Z') || s.includes('+') ? s : s + 'Z');
+}
+
+function elapsed(d) {
+  if (!d) return '00:00:00';
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  return [Math.floor(s/3600), Math.floor((s%3600)/60), s%60]
+    .map(v => String(v).padStart(2,'0')).join(':');
+}
+
+function normPhone(raw) {
+  let p = raw.replace(/[\s\-().]/g, '');
+  if      (p.startsWith('0'))                            p = '+250' + p.slice(1);
+  else if (p.startsWith('250') && !p.startsWith('+250')) p = '+' + p;
+  else if (!p.startsWith('+'))                           p = '+250' + p;
+  return p;
+}
+
+function chargerBadge(s) {
+  return ({available:['Available','b-ok'], occupied:['In use','b-use'],
+           faulted:['Fault','b-bad'], unavailable:['Offline','b-off']})[s]
+         || [s, 'b-off'];
+}
+
+function stopLabel(r) {
+  return ({guest_request:'Stopped by you', low_balance:'Wallet ran low',
+           cable_unplugged:'Cable unplugged', charger_fault:'Charger fault',
+           charger_offline:'Charger offline', charger_start_failed:'Could not start'})[r]
+         || r || '—';
+}
+
+// ── PIN boxes factory ─────────────────────────────────────────────────────
+// Returns { getPin, clear, shake, hint(msg, cls) }
+
+function pinBoxes(ids, onFull) {
+  const boxes = ids.map(id => document.getElementById(id));
+
+  function getPin()  { return boxes.map(b => b.value).join(''); }
+  function clear()   { boxes.forEach(b => { b.value = ''; b.className = 'pin-box'; }); boxes[0].focus(); }
+  function shake()   {
+    boxes.forEach(b => b.classList.add('bad'));
+    setTimeout(() => boxes.forEach(b => b.classList.remove('bad')), 600);
+  }
+
+  boxes.forEach((box, i) => {
+    box.addEventListener('input', () => {
+      box.value = box.value.replace(/\D/g, '').slice(-1);
+      box.classList.toggle('ok', !!box.value);
+      if (box.value && i < boxes.length - 1) boxes[i+1].focus();
+      if (getPin().length === boxes.length) onFull(getPin());
+    });
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Backspace' && !box.value && i > 0) {
+        boxes[i-1].value = '';
+        boxes[i-1].classList.remove('ok');
+        boxes[i-1].focus();
+      }
+    });
+  });
+
+  return { getPin, clear, shake };
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+
+async function boot() {
+  show('s-loading');
+  const parts = location.pathname.split('/').filter(Boolean);
+  st.code = parts[parts.length-1] || '';
+  if (!st.code) {
+    document.getElementById('fatal-msg').textContent = 'Scan a valid Enebula QR code.';
+    show('s-error'); return;
+  }
+  try {
+    st.charger = await api('GET', `/chargers/${st.code}`);
+  } catch (e) {
+    document.getElementById('fatal-msg').textContent = e.message;
+    show('s-error'); return;
+  }
+  renderCharger();
+  show('s-charger');
+}
+
+function renderCharger() {
+  const c = st.charger;
+  document.title = `Enebula — ${c.name || c.code}`;
+  document.getElementById('c-name').textContent  = c.name || c.code;
+  document.getElementById('c-prop').textContent  = c.property_name;
+  document.getElementById('c-price').textContent = fmt(c.price_per_kwh) + ' ' + c.currency;
+  document.getElementById('c-meta').textContent  = `${c.power_kw} kW · ${c.connector_type}`;
+  const [lbl, cls] = chargerBadge(c.status);
+  const b = document.getElementById('c-badge');
+  b.textContent = lbl; b.className = 'badge ' + cls;
+}
+
+// ── Step 1: phone → wallet check ──────────────────────────────────────────
+
+document.getElementById('btn-check').addEventListener('click', async () => {
+  const raw = document.getElementById('inp-phone').value.trim();
+  if (!raw) { setErr('err-charger', 'Enter your mobile number.'); return; }
+  st.phone = normPhone(raw);
+  st.name  = document.getElementById('inp-name').value.trim();
+  setErr('err-charger', '');
+
+  const btn = document.getElementById('btn-check');
+  btn.disabled = true; btn.textContent = 'Checking…';
+  try {
+    const w = await api('GET', `/wallet/${encodeURIComponent(st.phone)}`);
+    st.balance   = w.balance;
+    st.hasPin    = w.has_pin;
+    st.pinLocked = w.pin_locked;
+    if (w.name && !st.name) st.name = w.name;
+
+    if (st.pinLocked) {
+      show('s-pin-locked');
+    } else if (st.hasPin && st.balance > LOW_STOP) {
+      peBoxes.clear();
+      document.getElementById('pe-hint').textContent = '';
+      document.getElementById('pe-phone').textContent = st.phone;
+      show('s-pin-entry');
+    } else {
+      renderWallet();
+      show('s-wallet');
+    }
+  } catch (e) {
+    setErr('err-charger', e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Continue';
+  }
+});
+
+// ── Step 2: PIN entry ─────────────────────────────────────────────────────
+
+const peBoxes = pinBoxes(['pe-1','pe-2','pe-3','pe-4'], async (pin) => {
+  const hintEl = document.getElementById('pe-hint');
+  hintEl.textContent = '';
+  hintEl.className   = 'pin-hint';
+  const btn = document.getElementById('btn-unlock');
+  btn.disabled = true;
+  try {
+    const w = await api('POST', '/wallet/pin/verify', { phone: st.phone, pin });
+    st.balance   = w.balance;
+    st.hasPin    = true;
+    st.pinLocked = false;
+    renderWallet();
+    show('s-wallet');
+  } catch (e) {
+    peBoxes.shake();
+    peBoxes.clear();
+    if (e.status === 423) {
+      show('s-pin-locked');
+    } else {
+      hintEl.textContent = e.message;
+      hintEl.className   = 'pin-hint err';
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('btn-unlock').addEventListener('click', () => {
+  const pin = peBoxes.getPin();
+  if (pin.length === 4) peBoxes.clear(), document.getElementById('pe-1').focus();
+});
+
+document.getElementById('btn-forgot').addEventListener('click', () => {
+  st.tuBack = 's-pin-entry';
+  goTopup();
+});
+
+// ── Step 3: Set / reset PIN ───────────────────────────────────────────────
+
+let psNewDone = false;
+
+const psNewBoxes = pinBoxes(['ps-n1','ps-n2','ps-n3','ps-n4'], () => {
+  psNewDone = true;
+  psConfBoxes.clear();
+  document.getElementById('ps-c1').focus();
+});
+
+const psConfBoxes = pinBoxes(['ps-c1','ps-c2','ps-c3','ps-c4'], async (confirm) => {
+  const newPin = psNewBoxes.getPin();
+  const hintEl = document.getElementById('ps-hint');
+  if (newPin.length !== 4) {
+    hintEl.textContent = 'Enter your new PIN first.';
+    hintEl.className   = 'pin-hint err';
+    psNewBoxes.clear(); psNewDone = false; return;
+  }
+  if (newPin !== confirm) {
+    hintEl.textContent = 'PINs don\'t match.';
+    hintEl.className   = 'pin-hint err';
+    psNewBoxes.shake(); psConfBoxes.shake();
+    setTimeout(() => { psNewBoxes.clear(); psConfBoxes.clear(); psNewDone = false; }, 600);
+    return;
+  }
+  hintEl.textContent = '';
+  const btn = document.getElementById('btn-save-pin');
+  btn.disabled = true;
+  try {
+    const w = await api('POST', '/wallet/pin/set', {
+      phone: st.phone, pin: newPin, payment_id: st.paymentId,
+    });
+    st.balance   = w.balance;
+    st.hasPin    = true;
+    st.pinLocked = false;
+    psNewBoxes.clear(); psConfBoxes.clear(); psNewDone = false;
+    const dest = st.postTopupDest;
+    st.postTopupDest = null;
+    if (dest === 's-session') {
+      document.getElementById('se-bal').textContent = fmt(st.balance);
+      show('s-session');
+      startPoll();
+    } else {
+      renderWallet();
+      show('s-wallet');
+    }
+  } catch (e) {
+    hintEl.textContent = e.message;
+    hintEl.className   = 'pin-hint err';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById('btn-save-pin').addEventListener('click', () => {
+  // Manual trigger if user presses button instead of 4th digit
+  const pin = psConfBoxes.getPin();
+  if (pin.length === 4) psConfBoxes.clear();
+});
+
+// ── Step 4: Wallet screen ─────────────────────────────────────────────────
+
+function renderWallet() {
+  const c = st.charger;
+  document.getElementById('w-bal').textContent = fmt(st.balance);
+  const canCharge = st.balance > LOW_STOP;
+  document.getElementById('btn-start').hidden = !canCharge;
+  const sub = canCharge
+    ? `Ready · ${(st.balance / c.price_per_kwh).toFixed(1)} kWh available`
+    : 'Top up to start charging';
+  document.getElementById('w-sub').textContent = sub;
+  setErr('err-wallet', '');
+}
+
+document.getElementById('btn-start').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-start');
+  btn.disabled = true; btn.textContent = 'Starting…';
+  setErr('err-wallet', '');
+  try {
+    const s = await api('POST', '/sessions/start', {
+      charger_code: st.code, phone: st.phone, name: st.name,
+    });
+    st.sessionId    = s.session_id;
+    st.sessionStart = parseUTC(s.started_at);
+    st.balance      = s.wallet_balance ?? st.balance;
+    renderSession(s);
+    show('s-session');
+    startPoll();
+  } catch (e) {
+    setErr('err-wallet', e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Start charging';
+  }
+});
+
+// ── Top-up flow ───────────────────────────────────────────────────────────
+
+function goTopup() {
+  document.getElementById('inp-amount').value = String(MIN_DEP);
+  setErr('err-topup', '');
+  if (!st.tuBack) st.tuBack = 's-wallet';
+  document.getElementById('btn-tu-back').onclick = () => { show(st.tuBack); st.tuBack = null; };
+  show('s-topup');
+}
+
+document.getElementById('btn-topup-w').addEventListener('click', () => {
+  st.tuBack = 's-wallet'; st.postTopupDest = null; goTopup();
+});
+
+document.getElementById('btn-topup-session').addEventListener('click', () => {
+  stopPolls(); // pause session polling while in top-up flow
+  st.tuBack = 's-session';
+  st.postTopupDest = 's-session';
+  goTopup();
+});
+
+function setAmt(v) { document.getElementById('inp-amount').value = String(v); }
+
+function selCh(ch) {
+  st.channel = ch;
+  document.getElementById('ch-mtn').classList.toggle('sel', ch === 'mtn');
+  document.getElementById('ch-airtel').classList.toggle('sel', ch === 'airtel');
+}
+
+document.getElementById('btn-pay').addEventListener('click', async () => {
+  const amount = parseInt(document.getElementById('inp-amount').value, 10) || 0;
+  if (amount < MIN_DEP) { setErr('err-topup', `Minimum ${fmt(MIN_DEP)} RWF.`); return; }
+  setErr('err-topup', '');
+  const btn = document.getElementById('btn-pay');
+  btn.disabled = true; btn.textContent = 'Requesting…';
+  try {
+    const p = await api('POST', '/topup/start', {
+      phone: st.phone, name: st.name, amount, channel: st.channel,
+    });
+    st.paymentId = p.payment_id;
+    document.getElementById('wait-hint').textContent =
+      `${st.channel === 'mtn' ? 'MTN MoMo' : 'Airtel Money'} prompt sent to ${st.phone}.`;
+    setErr('err-wait', '');
+    document.getElementById('btn-cancel-tu').textContent = 'Cancel';
+    show('s-topup-wait');
+    startTopupPoll();
+  } catch (e) {
+    setErr('err-topup', e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Pay';
+  }
+});
+
+function startTopupPoll() {
+  stopPolls();
+  let n = 0;
+  st.poll = setInterval(async () => {
+    n++;
+    if (n > 30) {
+      stopPolls();
+      setErr('err-wait', 'Timed out — no PIN entered. Try again.');
+      document.getElementById('btn-cancel-tu').textContent = 'Try again';
+      return;
+    }
+    try {
+      const p = await api('POST', `/topup/${st.paymentId}/confirm`);
+      if (p.status === 'successful') {
+        stopPolls();
+        const w = await api('GET', `/wallet/${encodeURIComponent(st.phone)}`);
+        st.balance = w.balance;
+        st.tuBack  = null;
+
+        if (st.hasPin && st.postTopupDest === 's-session') {
+          // Guest already has a PIN and topped up mid-session → no PIN prompt,
+          // just update the balance display and return to the session screen.
+          document.getElementById('se-bal').textContent = fmt(st.balance);
+          st.postTopupDest = null;
+          show('s-session');
+          startPoll();
+        } else {
+          // First top-up (no PIN yet) or forgot-PIN reset → must set a new PIN.
+          document.getElementById('ps-title').textContent =
+            st.hasPin ? 'Reset your PIN' : 'Set a PIN';
+          psNewBoxes.clear(); psConfBoxes.clear(); psNewDone = false;
+          document.getElementById('ps-hint').textContent = '';
+          show('s-pin-set');
+        }
+      } else if (p.status === 'failed') {
+        stopPolls();
+        setErr('err-wait', 'Payment declined. Try again.');
+        document.getElementById('btn-cancel-tu').textContent = 'Try again';
+      }
+    } catch (_) {}
+  }, 3000);
+}
+
+document.getElementById('btn-cancel-tu').addEventListener('click', () => {
+  stopPolls();
+  const dest = st.tuBack || 's-wallet';
+  st.tuBack = null; st.postTopupDest = null;
+  show(dest);
+  if (dest === 's-session') startPoll(); // resume session polling
+});
+
+// ── Live session ──────────────────────────────────────────────────────────
+
+function renderSession(s) {
+  const c = st.charger;
+  document.getElementById('se-name').textContent   = c ? (c.name || c.code) : st.code;
+  document.getElementById('se-code').textContent   = st.code;
+  document.getElementById('se-energy').textContent = Number(s.energy_kwh).toFixed(3);
+  document.getElementById('se-cost').textContent   = fmt(s.cost);
+  document.getElementById('se-bal').textContent    = fmt(s.wallet_balance ?? st.balance);
+  document.getElementById('se-rate').textContent   = fmt(s.price_per_kwh);
+}
+
+function startPoll() {
+  stopPolls();
+  st.ticker = setInterval(() => {
+    document.getElementById('elapsed').textContent = elapsed(st.sessionStart);
+  }, 1000);
+  st.poll = setInterval(async () => {
+    try {
+      const s = await api('GET', `/sessions/${st.sessionId}`);
+      renderSession(s);
+      if (s.wallet_balance !== null) st.balance = s.wallet_balance;
+      if (s.started_at && !st.sessionStart) st.sessionStart = parseUTC(s.started_at);
+      if (s.state !== 'active') { stopPolls(); renderReceipt(s); show('s-receipt'); }
+    } catch (_) {}
+  }, 3000);
+}
+
+document.getElementById('btn-stop').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-stop');
+  btn.disabled = true; btn.textContent = 'Stopping…';
+  setErr('err-session', '');
+  try {
+    const s = await api('POST', `/sessions/${st.sessionId}/stop`);
+    stopPolls(); renderReceipt(s); show('s-receipt');
+  } catch (e) {
+    setErr('err-session', e.message);
+    btn.disabled = false; btn.textContent = 'Stop charging';
+  }
+});
+
+// ── Receipt ───────────────────────────────────────────────────────────────
+
+function renderReceipt(s) {
+  if (s.wallet_balance != null) st.balance = s.wallet_balance;
+  const ok   = s.state === 'completed';
+  const auto = s.stop_reason && s.stop_reason !== 'guest_request';
+  document.getElementById('r-ico').textContent   = ok ? '✓' : '⚠';
+  document.getElementById('r-ico').style.color   = ok ? 'var(--g)' : 'var(--amb)';
+  document.getElementById('r-title').textContent =
+    !ok ? 'Session failed' : auto ? 'Session ended' : 'Session complete';
+  document.getElementById('r-energy').textContent = Number(s.energy_kwh).toFixed(3);
+  document.getElementById('r-cost').textContent   = fmt(s.cost);
+  document.getElementById('r-bal').textContent    = fmt(s.wallet_balance ?? st.balance);
+  const rel = document.getElementById('r-reason');
+  rel.textContent = stopLabel(s.stop_reason);
+  rel.style.color = auto ? 'var(--amb)' : '';
+}
+
+document.getElementById('btn-again').addEventListener('click', () => {
+  st.sessionId = null; st.sessionStart = null;
+  renderWallet(); show('s-wallet');
+});
+
+boot();
+</script>
+</body>
+</html>

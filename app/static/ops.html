@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enebula Ops</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --g:     #1a7a4a;
+      --gl:    #2ecc71;
+      --gbg:   #e8f5ee;
+      --red:   #dc2626;
+      --redbg: #fef2f2;
+      --amb:   #d97706;
+      --ambbg: #fffbeb;
+      --ok:    #16a34a;
+      --bg:    #f1f5f9;
+      --bdr:   #e2e8f0;
+      --txt:   #0f172a;
+      --mut:   #64748b;
+      --card:  #ffffff;
+      --hdr:   #0f172a;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--txt);
+      min-height: 100vh;
+    }
+
+    /* ── Top bar ──────────────────────────────────────────────────── */
+    .topbar {
+      background: var(--hdr);
+      color: #e2e8f0;
+      padding: 0 24px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-l { display: flex; align-items: center; gap: 16px; }
+    .logo     { font-size: 1.1rem; font-weight: 800; color: #fff; letter-spacing: -.5px; }
+    .logo b   { color: var(--gl); font-weight: inherit; }
+    .ops-tag  {
+      font-size: .7rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .1em; color: #94a3b8;
+      border-left: 1px solid #334155;
+      padding-left: 16px;
+    }
+    .topbar-r { display: flex; align-items: center; gap: 10px; font-size: .78rem; color: #94a3b8; }
+    .upd      { color: #cbd5e1; }
+    .cd       { font-variant-numeric: tabular-nums; }
+    .btn-ref  {
+      background: #1e293b; border: 1px solid #334155;
+      color: #e2e8f0; padding: 5px 12px;
+      border-radius: 6px; font-size: .78rem; font-weight: 600;
+      cursor: pointer; transition: background .15s;
+    }
+    .btn-ref:hover { background: #334155; }
+
+    /* ── Page ─────────────────────────────────────────────────────── */
+    .page { max-width: 1280px; margin: 0 auto; padding: 20px 20px 40px; }
+
+    /* ── Section header ───────────────────────────────────────────── */
+    .sh {
+      display: flex; align-items: baseline; gap: 10px;
+      font-size: .65rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .09em; color: var(--mut);
+      margin: 22px 0 10px;
+    }
+    .sh:first-child { margin-top: 0; }
+    .sh-count {
+      font-weight: 400; text-transform: none; letter-spacing: 0;
+      font-size: .72rem;
+    }
+
+    /* ── KPI strip ────────────────────────────────────────────────── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 560px) { .kpi-grid { grid-template-columns: 1fr 1fr; } }
+
+    .kpi {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+    }
+    .kpi-lbl  { font-size: .65rem; font-weight: 700; text-transform: uppercase;
+                letter-spacing: .07em; color: var(--mut); margin-bottom: 6px; }
+    .kpi-val  { font-size: 1.6rem; font-weight: 800; line-height: 1;
+                letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+    .kpi-sub  { font-size: .72rem; color: var(--mut); margin-top: 4px; }
+    .kpi-sub b{ color: var(--g); }
+
+    /* ── Active sessions ──────────────────────────────────────────── */
+    .live-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+    }
+    .live-card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 14px 16px;
+      border-left: 3px solid var(--g);
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+    }
+    .live-hdr {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      margin-bottom: 10px;
+    }
+    .live-charger { font-weight: 700; font-size: .9rem; }
+    .live-prop    { font-size: .72rem; color: var(--mut); }
+    .live-badge   {
+      background: var(--g); color: #fff;
+      font-size: .65rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .04em; padding: 2px 8px; border-radius: 20px;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .ldot { width: 5px; height: 5px; border-radius: 50%;
+            background: #fff; animation: pl 1.6s ease-in-out infinite; }
+    @keyframes pl { 0%,100%{opacity:1} 50%{opacity:.25} }
+
+    .live-metrics {
+      display: grid; grid-template-columns: 1fr 1fr;
+      gap: 6px; margin-bottom: 10px;
+    }
+    .lm { background: var(--gbg); border-radius: 7px; padding: 8px 10px; }
+    .lm-lbl { font-size: .62rem; font-weight: 700; text-transform: uppercase;
+               letter-spacing: .06em; color: var(--g); opacity: .7; margin-bottom: 2px; }
+    .lm-val { font-size: 1.05rem; font-weight: 800; color: var(--g);
+               font-variant-numeric: tabular-nums; }
+    .lm-unit{ font-size: .65rem; font-weight: 400; }
+
+    .live-guest { font-size: .78rem; color: var(--mut); }
+    .live-guest span { color: var(--txt); font-weight: 600; }
+    .live-elapsed {
+      font-size: .72rem; color: var(--mut); margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+    .live-balance { font-size: .75rem; color: var(--mut); margin-top: 2px; }
+    .live-balance span { color: var(--txt); font-weight: 600; }
+
+    .no-sessions {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 28px;
+      text-align: center;
+      color: var(--mut);
+      font-size: .85rem;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+    }
+    .no-sessions .ico { font-size: 1.6rem; margin-bottom: 6px; }
+
+    /* ── Charger health table ─────────────────────────────────────── */
+    .tw {
+      background: var(--card); border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+    thead th {
+      text-align: left; padding: 10px 14px;
+      font-size: .63rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .07em; color: var(--mut);
+      border-bottom: 1px solid var(--bdr);
+      background: #f8fafc; white-space: nowrap;
+    }
+    tbody tr { border-bottom: 1px solid var(--bg); }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.h-critical { background: var(--redbg); }
+    tbody tr.h-critical:hover { background: #fee2e2; }
+    tbody tr.h-warn     { background: var(--ambbg); }
+    tbody tr.h-warn:hover{ background: #fef3c7; }
+    td { padding: 10px 14px; vertical-align: middle; white-space: nowrap; }
+    td.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+    /* health dot */
+    .hdot {
+      display: inline-block; width: 10px; height: 10px;
+      border-radius: 50%; margin-right: 6px; vertical-align: middle;
+      flex-shrink: 0;
+    }
+    .hdot-ok       { background: var(--ok); }
+    .hdot-warn     { background: var(--amb); }
+    .hdot-critical { background: var(--red);
+                     box-shadow: 0 0 0 3px rgba(220,38,38,.2); }
+
+    /* status badge */
+    .sbadge {
+      display: inline-block; padding: 2px 8px; border-radius: 12px;
+      font-size: .68rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .s-available  { background: var(--gbg); color: var(--g); }
+    .s-occupied   { background: var(--g);   color: #fff; }
+    .s-faulted    { background: var(--redbg); color: var(--red); }
+    .s-unavailable{ background: var(--bg);    color: var(--mut); }
+
+    /* adapter badge */
+    .abadge {
+      display: inline-block; padding: 2px 8px; border-radius: 12px;
+      font-size: .65rem; font-weight: 700; text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+    .a-simulator { background: #eff6ff; color: #2563eb; }
+    .a-ocpp      { background: var(--gbg); color: var(--g); }
+    .a-other     { background: var(--bg);  color: var(--mut); }
+
+    /* last-seen cell */
+    .ls-now  { color: var(--ok);  font-weight: 600; }
+    .ls-ok   { color: var(--txt); }
+    .ls-warn { color: var(--amb); font-weight: 600; }
+    .ls-bad  { color: var(--red); font-weight: 600; }
+
+    /* code mono */
+    .mono { font-family: 'SF Mono', 'Consolas', monospace; font-size: .8rem; }
+
+    /* ── Properties grid ──────────────────────────────────────────── */
+    .prop-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 10px;
+    }
+    .prop-card {
+      background: var(--card);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04);
+      border-top: 3px solid var(--g);
+    }
+    .prop-card.inactive { border-top-color: var(--mut); opacity: .65; }
+    .prop-name  { font-size: 1rem; font-weight: 700; margin-bottom: 2px; }
+    .prop-city  { font-size: .78rem; color: var(--mut); margin-bottom: 10px; }
+    .prop-row   {
+      display: flex; justify-content: space-between; align-items: baseline;
+      padding: 4px 0; border-bottom: 1px solid var(--bg);
+      font-size: .82rem;
+    }
+    .prop-row:last-child { border-bottom: none; }
+    .prop-key { color: var(--mut); }
+    .prop-val { font-weight: 600; font-variant-numeric: tabular-nums; }
+    .prop-val.green { color: var(--g); }
+
+    .charger-mini {
+      display: flex; gap: 5px; flex-wrap: wrap; margin: 8px 0;
+    }
+    .cmin {
+      display: flex; align-items: center; gap: 4px;
+      font-size: .72rem; font-weight: 600;
+      padding: 2px 8px; border-radius: 8px;
+    }
+    .cmin-ok  { background: var(--gbg); color: var(--g); }
+    .cmin-chg { background: var(--g);   color: #fff; }
+    .cmin-bad { background: var(--redbg); color: var(--red); }
+    .cmin-off { background: var(--bg);    color: var(--mut); }
+
+    /* ── Error banner ─────────────────────────────────────────────── */
+    .err { background: var(--redbg); color: var(--red); border-radius: 8px;
+           padding: 10px 14px; font-size: .84rem;
+           margin-bottom: 12px; display: none; }
+    .err.show { display: block; }
+
+    /* ── Modal overlay ────────────────────────────────────────────── */
+    .modal-bg {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15,23,42,.55); z-index: 100;
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: #fff; border-radius: 14px; padding: 26px 28px 22px;
+      width: 100%; max-width: 580px; max-height: 90vh; overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0,0,0,.25);
+    }
+    .modal-hdr { display: flex; justify-content: space-between; align-items: center;
+                 margin-bottom: 18px; }
+    .modal-title { font-size: 1rem; font-weight: 700; color: var(--txt); }
+    .modal-close { background: none; border: none; font-size: 1.4rem;
+                   cursor: pointer; color: var(--mut); line-height: 1; }
+    .msec { font-size: .63rem; font-weight: 700; text-transform: uppercase;
+            letter-spacing: .08em; color: var(--mut);
+            margin: 16px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+    .msec:first-of-type { margin-top: 0; }
+    .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .ff { display: flex; flex-direction: column; gap: 3px; }
+    .ff label { font-size: .73rem; font-weight: 600; color: var(--txt); }
+    .ff input {
+      padding: 9px 11px; border: 1.5px solid #d1d5db; border-radius: 7px;
+      font-size: .88rem; outline: none; transition: border-color .15s;
+    }
+    .ff input:focus { border-color: var(--g); }
+    .ff .hint { font-size: .67rem; color: var(--mut); }
+    .modal-err  { color: var(--red); font-size: .82rem; margin: 8px 0; }
+    .modal-ok   { color: var(--g);   font-size: .82rem; font-weight: 600; margin: 8px 0; }
+    .btn-add-prop {
+      background: #1e293b; border: 1px solid #334155; color: #e2e8f0;
+      padding: 5px 14px; border-radius: 6px; font-size: .78rem;
+      font-weight: 600; cursor: pointer;
+    }
+    .btn-submit-prop {
+      width: 100%; padding: 12px; margin-top: 14px;
+      background: var(--g); color: #fff; border: none;
+      border-radius: 8px; font-size: .95rem; font-weight: 700;
+      cursor: pointer; transition: filter .15s;
+    }
+    .btn-submit-prop:disabled { opacity: .45; cursor: default; }
+
+    /* ── Revenue split note ───────────────────────────────────────── */
+    .split-note {
+      font-size: .72rem; color: var(--mut);
+      background: var(--bg); border-radius: 6px;
+      padding: 8px 12px; margin-top: 8px;
+    }
+    .split-note b { color: var(--txt); }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-l">
+    <div class="logo">ene<b>bula</b></div>
+    <div class="ops-tag">Fleet ops</div>
+  </div>
+  <div class="topbar-r">
+    <span class="upd">Updated <span id="last-upd">—</span></span>
+    <span>· <span class="cd" id="countdown">30s</span></span>
+    <button class="btn-add-prop" id="btn-open-modal">+ Add property</button>
+    <button class="btn-ref" id="btn-ref">Refresh</button>
+  </div>
+</div>
+
+<div class="page">
+  <div class="err" id="err">Cannot reach the API — is the server running?</div>
+
+  <!-- KPIs -->
+  <div class="sh">Platform</div>
+  <div class="kpi-grid">
+    <div class="kpi">
+      <div class="kpi-lbl">Properties</div>
+      <div class="kpi-val" id="k-props">—</div>
+      <div class="kpi-sub" id="k-props-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Chargers</div>
+      <div class="kpi-val" id="k-chargers">—</div>
+      <div class="kpi-sub" id="k-chargers-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Active now</div>
+      <div class="kpi-val" id="k-active">—</div>
+      <div class="kpi-sub" id="k-active-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Revenue today</div>
+      <div class="kpi-val" id="k-rev-today">—</div>
+      <div class="kpi-sub" id="k-rev-today-sub"></div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-lbl">Revenue all time</div>
+      <div class="kpi-val" id="k-rev-total">—</div>
+      <div class="kpi-sub" id="k-rev-total-sub"></div>
+    </div>
+  </div>
+
+  <!-- Live sessions -->
+  <div class="sh">
+    Live sessions
+    <span class="sh-count" id="live-count"></span>
+  </div>
+  <div class="live-grid" id="live-grid">
+    <div class="no-sessions">
+      <div class="ico">&#9679;</div>
+      Loading…
+    </div>
+  </div>
+
+  <!-- Charger health -->
+  <div class="sh">
+    Charger health
+    <span class="sh-count" id="health-count"></span>
+  </div>
+  <div class="tw">
+    <table>
+      <thead>
+        <tr>
+          <th>Health</th>
+          <th>Charger</th>
+          <th>Property</th>
+          <th>Status</th>
+          <th>Adapter</th>
+          <th>Last seen</th>
+          <th>Active session</th>
+        </tr>
+      </thead>
+      <tbody id="health-body">
+        <tr><td colspan="7" style="padding:20px;text-align:center;color:var(--mut);">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Properties -->
+  <div class="sh">Properties</div>
+  <div class="prop-grid" id="prop-grid">
+    <div style="color:var(--mut);font-size:.85rem;padding:16px;">Loading…</div>
+  </div>
+</div>
+
+<!-- ── Add Property modal ────────────────────────────────────────── -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title">Register new property &amp; manager</div>
+      <button class="modal-close" id="btn-close-modal">&times;</button>
+    </div>
+
+    <div class="msec">Property details</div>
+    <div class="fgrid">
+      <div class="ff">
+        <label>Property name *</label>
+        <input id="m-name" type="text" placeholder="Grand Hotel Kigali">
+      </div>
+      <div class="ff">
+        <label>City</label>
+        <input id="m-city" type="text" placeholder="Kigali">
+      </div>
+      <div class="ff">
+        <label>Contact name</label>
+        <input id="m-contact-name" type="text" placeholder="Jean-Pierre K.">
+      </div>
+      <div class="ff">
+        <label>Contact phone</label>
+        <input id="m-contact-phone" type="tel" placeholder="250788...">
+      </div>
+    </div>
+
+    <div class="msec">Pricing &amp; fees (set at onboarding, editable by ops)</div>
+    <div class="fgrid">
+      <div class="ff">
+        <label>REG buy price (RWF/kWh)</label>
+        <input id="m-buy" type="number" value="150" min="0">
+        <span class="hint">What Enebula pays REG for electricity</span>
+      </div>
+      <div class="ff">
+        <label>Guest sell price (RWF/kWh)</label>
+        <input id="m-sell" type="number" value="350" min="0">
+        <span class="hint">What guests pay — NOT shown to the hotel</span>
+      </div>
+      <div class="ff" style="grid-column:1/-1;">
+        <label>Host fee per session (RWF) <span style="font-weight:400;color:var(--mut);">— covers hosting &amp; parking</span></label>
+        <input id="m-host" type="number" value="0" min="0">
+      </div>
+      <div class="ff">
+        <label>Revenue share % (hotel keeps)</label>
+        <input id="m-share" type="number" value="0" min="0" max="100" step="0.5">
+      </div>
+      <div class="ff">
+        <label>VAT rate %</label>
+        <input id="m-vat" type="number" value="18" min="0" max="100" step="0.1">
+      </div>
+    </div>
+
+    <div class="msec">Manager account (login credentials for the hotel dashboard)</div>
+    <div class="fgrid">
+      <div class="ff">
+        <label>Manager name</label>
+        <input id="m-mgr-name" type="text" placeholder="Amina K.">
+      </div>
+      <div class="ff">
+        <label>Manager email *</label>
+        <input id="m-mgr-email" type="email" placeholder="manager@hotel.rw">
+      </div>
+      <div class="ff" style="grid-column:1/-1;">
+        <label>Temporary password (min 8 chars) *</label>
+        <input id="m-mgr-pass" type="password" placeholder="••••••••">
+        <span class="hint">Manager should change this on first login.</span>
+      </div>
+    </div>
+
+    <div class="modal-err" id="modal-err"></div>
+    <div class="modal-ok"  id="modal-ok"></div>
+    <button class="btn-submit-prop" id="btn-submit-prop">Create property &amp; manager</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ── Auto-refresh ───────────────────────────────────────────────────────────
+let cdTimer = null, cdVal = 30;
+
+function startCountdown() {
+  clearInterval(cdTimer); cdVal = 30;
+  el('countdown').textContent = '30s';
+  cdTimer = setInterval(() => {
+    cdVal--;
+    el('countdown').textContent = cdVal + 's';
+    if (cdVal <= 0) fetchAll();
+  }, 1000);
+}
+document.getElementById('btn-ref').addEventListener('click', fetchAll);
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function el(id) { return document.getElementById(id); }
+function fmt(n)  { return Number(n).toLocaleString('en-US'); }
+function fmtM(n) {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + 'M';
+  return fmt(Math.round(n));
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function parseUTC(iso) {
+  if (!iso) return null;
+  return new Date(iso.endsWith('Z') || iso.includes('+') ? iso : iso + 'Z');
+}
+
+function elapsedStr(iso) {
+  const d = parseUTC(iso);
+  if (!d) return '—';
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  return [Math.floor(s/3600), Math.floor((s%3600)/60), s%60]
+    .map(v => String(v).padStart(2,'0')).join(':');
+}
+
+function relTime(iso) {
+  const d = parseUTC(iso);
+  if (!d) return { text: 'Never', cls: 'ls-warn' };
+  const mins = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (mins < 2)  return { text: 'Just now', cls: 'ls-now' };
+  if (mins < 10) return { text: mins + 'm ago', cls: 'ls-ok' };
+  if (mins < 30) return { text: mins + 'm ago', cls: 'ls-warn' };
+  if (mins < 60) return { text: mins + 'm ago', cls: 'ls-bad' };
+  const hrs = Math.floor(mins / 60);
+  return { text: hrs + 'h ago', cls: 'ls-bad' };
+}
+
+function statusBadge(s) {
+  const map = {
+    available:   ['Available',  's-available'],
+    occupied:    ['Charging',   's-occupied'],
+    faulted:     ['Fault',      's-faulted'],
+    unavailable: ['Offline',    's-unavailable'],
+  };
+  const [lbl, cls] = map[s] || [s, 's-unavailable'];
+  return `<span class="sbadge ${cls}">${lbl}</span>`;
+}
+
+function adapterBadge(a) {
+  const map = {
+    simulator: ['DEV',  'a-simulator'],
+    ocpp:      ['OCPP', 'a-ocpp'],
+  };
+  const [lbl, cls] = map[a] || [a.toUpperCase(), 'a-other'];
+  return `<span class="abadge ${cls}">${lbl}</span>`;
+}
+
+// Live elapsed tickers
+let activeCards = []; // [{elEl, started_at}]
+let elTicker = null;
+
+function startElTicker() {
+  clearInterval(elTicker);
+  elTicker = setInterval(() => {
+    activeCards.forEach(({ elEl, started_at }) => {
+      if (elEl) elEl.textContent = 'Elapsed ' + elapsedStr(started_at);
+    });
+    document.querySelectorAll('[data-rel-time]').forEach(el => {
+      const { text, cls } = relTime(el.dataset.relTime);
+      el.textContent = text;
+      el.className   = cls;
+    });
+  }, 1000);
+}
+
+// ── Fetch ──────────────────────────────────────────────────────────────────
+async function fetchAll() {
+  startCountdown();
+  try {
+    const [fleet, health, active] = await Promise.all([
+      fetch('/api/ops/fleet').then(r => r.json()),
+      fetch('/api/ops/chargers/health').then(r => r.json()),
+      fetch('/api/ops/sessions/active').then(r => r.json()),
+    ]);
+    el('err').classList.remove('show');
+    renderKPIs(fleet, health, active);
+    renderLive(active);
+    renderHealth(health);
+    renderProperties(fleet, health);
+    el('last-upd').textContent = new Date().toLocaleTimeString('en-GB', {hour12:false});
+    startElTicker();
+  } catch(e) {
+    el('err').classList.add('show');
+  }
+}
+
+// ── KPIs ───────────────────────────────────────────────────────────────────
+function renderKPIs(fleet, health, active) {
+  const totalProps    = fleet.length;
+  const activePropCt  = fleet.filter(p => p.is_active).length;
+  const totalChargers = health.length;
+  const critCt        = health.filter(h => h.health === 'critical').length;
+  const warnCt        = health.filter(h => h.health === 'warn').length;
+  const todayRev      = fleet.reduce((s, p) => s + p.today_revenue, 0);
+  const totalRev      = fleet.reduce((s, p) => s + p.total_revenue, 0);
+  const todaySess     = fleet.reduce((s, p) => s + p.today_sessions, 0);
+
+  // Enebula's share = 100% - avg hotel share (for pilot, 70%)
+  const avgHotelShare = fleet.length
+    ? fleet.reduce((s, p) => s + p.revenue_share_percent, 0) / fleet.length
+    : 30;
+  const enebulaPct    = 100 - avgHotelShare;
+  const eneToday      = Math.round(todayRev * enebulaPct / 100);
+  const eneTotal      = Math.round(totalRev * enebulaPct / 100);
+
+  el('k-props').textContent     = totalProps;
+  el('k-props-sub').textContent = activePropCt + ' active';
+
+  el('k-chargers').textContent  = totalChargers;
+  const problems = critCt + warnCt;
+  el('k-chargers-sub').innerHTML = problems
+    ? `<span style="color:var(--amb)">${problems} need attention</span>`
+    : '<span style="color:var(--ok)">All healthy</span>';
+
+  el('k-active').textContent    = active.length;
+  el('k-active-sub').textContent = todaySess + ' sessions today';
+
+  el('k-rev-today').textContent = fmtM(todayRev) + ' RWF';
+  el('k-rev-today-sub').innerHTML = `Enebula: <b>${fmtM(eneToday)} RWF</b>`;
+
+  el('k-rev-total').textContent = fmtM(totalRev) + ' RWF';
+  el('k-rev-total-sub').innerHTML = `Enebula: <b>${fmtM(eneTotal)} RWF</b>`;
+}
+
+// ── Live sessions ──────────────────────────────────────────────────────────
+function renderLive(active) {
+  activeCards = [];
+  const grid = el('live-grid');
+  el('live-count').textContent = active.length
+    ? `${active.length} active` : '';
+
+  if (!active.length) {
+    grid.innerHTML = `<div class="no-sessions">
+      <div class="ico">&#9711;</div>
+      No active charging sessions right now
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = '';
+  active.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'live-card';
+    const elId = `el-${s.id}`;
+    card.innerHTML = `
+      <div class="live-hdr">
+        <div>
+          <div class="live-charger">${esc(s.charger_name || s.charger_code)}</div>
+          <div class="live-prop">${esc(s.charger_code)} · ${esc(s.property_name)}</div>
+        </div>
+        <div class="live-badge"><span class="ldot"></span>Live</div>
+      </div>
+      <div class="live-metrics">
+        <div class="lm">
+          <div class="lm-lbl">Energy</div>
+          <div class="lm-val">${Number(s.energy_kwh).toFixed(3)}<span class="lm-unit"> kWh</span></div>
+        </div>
+        <div class="lm">
+          <div class="lm-lbl">Cost</div>
+          <div class="lm-val">${fmt(s.cost)}<span class="lm-unit"> RWF</span></div>
+        </div>
+      </div>
+      <div class="live-guest">Guest: <span>${esc(s.guest_phone)}</span>${s.guest_name ? ' · ' + esc(s.guest_name) : ''}</div>
+      <div class="live-balance">Wallet: <span>${fmt(s.wallet_balance)} RWF</span></div>
+      <div class="live-elapsed" id="${elId}">Elapsed ${elapsedStr(s.started_at)}</div>`;
+    grid.appendChild(card);
+    activeCards.push({ elEl: document.getElementById(elId), started_at: s.started_at });
+  });
+}
+
+// ── Charger health ─────────────────────────────────────────────────────────
+function renderHealth(chargers) {
+  el('health-count').textContent = chargers.length + ' chargers';
+  const tbody = el('health-body');
+  tbody.innerHTML = '';
+
+  chargers.forEach(c => {
+    const { text: lsText, cls: lsCls } = c.last_seen_at
+      ? relTime(c.last_seen_at) : { text: 'Never', cls: 'ls-warn' };
+
+    const dotCls = { ok:'hdot-ok', warn:'hdot-warn', critical:'hdot-critical' }[c.health];
+
+    let sessCell = '—';
+    if (c.active_session_id) {
+      sessCell = `<span style="font-size:.75rem;">#${c.active_session_id}
+        <span style="color:var(--mut)">·</span> ${esc(c.active_guest_phone || '')}
+        <br><span style="color:var(--mut);">${Number(c.active_energy_kwh || 0).toFixed(3)} kWh
+        · ${fmt(c.active_cost || 0)} RWF</span></span>`;
+    }
+
+    const tr = document.createElement('tr');
+    tr.className = `h-${c.health}`;
+    tr.innerHTML = `
+      <td><span class="hdot ${dotCls}"></span>${c.health === 'critical' ? '<b>Critical</b>' : c.health === 'warn' ? 'Warning' : 'OK'}</td>
+      <td>
+        <div class="mono" style="font-weight:700;">${esc(c.code)}</div>
+        ${c.name && c.name !== c.code ? `<div style="font-size:.72rem;color:var(--mut);">${esc(c.name)}</div>` : ''}
+      </td>
+      <td style="font-size:.8rem;">${esc(c.property_name)}</td>
+      <td>${statusBadge(c.status)}</td>
+      <td>${adapterBadge(c.adapter_type)}</td>
+      <td>
+        <span class="${lsCls}" data-rel-time="${c.last_seen_at || ''}">${lsText}</span>
+      </td>
+      <td style="font-size:.8rem;">${sessCell}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Properties ─────────────────────────────────────────────────────────────
+function renderProperties(fleet, health) {
+  const grid = el('prop-grid');
+  grid.innerHTML = '';
+
+  fleet.forEach(p => {
+    const eneShare = (100 - p.revenue_share_percent) / 100;
+    const eneRev   = Math.round(p.total_revenue * eneShare);
+    const propChargers = health.filter(h => h.property_id === p.id);
+
+    const miniChips = propChargers.map(c => {
+      const cls = { available:'cmin-ok', occupied:'cmin-chg',
+                    faulted:'cmin-bad', unavailable:'cmin-off' }[c.status] || 'cmin-off';
+      const dot = c.status === 'occupied'
+        ? '<span class="ldot" style="background:currentColor;"></span>' : '●';
+      return `<span class="cmin ${cls}">${dot} ${esc(c.code)}</span>`;
+    }).join('');
+
+    const card = document.createElement('div');
+    card.className = `prop-card${p.is_active ? '' : ' inactive'}`;
+    card.innerHTML = `
+      <div class="prop-name">${esc(p.name)}</div>
+      <div class="prop-city">&#128205; ${esc(p.city || 'Unknown')}${p.is_active ? '' : ' · Inactive'}</div>
+      <div class="charger-mini">${miniChips}</div>
+      <div class="prop-row">
+        <span class="prop-key">Today</span>
+        <span class="prop-val green">${fmt(p.today_revenue)} RWF · ${p.today_sessions} sess.</span>
+      </div>
+      <div class="prop-row">
+        <span class="prop-key">All time</span>
+        <span class="prop-val">${fmtM(p.total_revenue)} RWF · ${p.total_sessions} sess.</span>
+      </div>
+      <div class="prop-row">
+        <span class="prop-key">Hotel share</span>
+        <span class="prop-val">${p.revenue_share_percent}%</span>
+      </div>
+      <div class="prop-row">
+        <span class="prop-key">Enebula revenue</span>
+        <span class="prop-val green">${fmtM(eneRev)} RWF</span>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+fetchAll();
+
+// ── Property registration modal ────────────────────────────────────────────
+
+function openModal()  { document.getElementById('modal-bg').classList.add('open'); }
+function closeModal() {
+  document.getElementById('modal-bg').classList.remove('open');
+  document.getElementById('modal-err').textContent = '';
+  document.getElementById('modal-ok').textContent  = '';
+}
+
+document.getElementById('btn-open-modal').addEventListener('click', openModal);
+document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+document.getElementById('modal-bg').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal-bg')) closeModal();
+});
+
+document.getElementById('btn-submit-prop').addEventListener('click', async () => {
+  const name  = document.getElementById('m-name').value.trim();
+  const email = document.getElementById('m-mgr-email').value.trim();
+  const pass  = document.getElementById('m-mgr-pass').value;
+  const errEl = document.getElementById('modal-err');
+  const okEl  = document.getElementById('modal-ok');
+  errEl.textContent = ''; okEl.textContent = '';
+
+  if (!name)        { errEl.textContent = 'Property name is required.'; return; }
+  if (!email)       { errEl.textContent = 'Manager email is required.'; return; }
+  if (pass.length < 8) { errEl.textContent = 'Password must be at least 8 characters.'; return; }
+
+  const btn = document.getElementById('btn-submit-prop');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  try {
+    const body = {
+      name,
+      city:                    document.getElementById('m-city').value.trim() || null,
+      contact_name:            document.getElementById('m-contact-name').value.trim() || null,
+      contact_phone:           document.getElementById('m-contact-phone').value.trim() || null,
+      energy_buy_price:      parseInt(document.getElementById('m-buy').value)  || 150,
+      energy_sell_price:     parseInt(document.getElementById('m-sell').value) || 350,
+      host_fee_per_session:  parseInt(document.getElementById('m-host').value) || 0,
+      revenue_share_percent: parseFloat(document.getElementById('m-share').value) || 0,
+      vat_rate:                parseFloat(document.getElementById('m-vat').value)  || 18,
+      manager_name:            document.getElementById('m-mgr-name').value.trim(),
+      manager_email:           email,
+      manager_password:        pass,
+    };
+    const res  = await fetch('/api/ops/properties', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) { errEl.textContent = data.detail || 'Error creating property.'; return; }
+    okEl.textContent = `Created: ${data.property_name} (ID ${data.property_id}) · Manager: ${data.manager_email}`;
+    setTimeout(() => { closeModal(); fetchAll(); }, 1800);
+  } catch(e) {
+    errEl.textContent = 'Could not reach server.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Create property & manager';
+  }
+});
+</script>
+</body>
+</html>
