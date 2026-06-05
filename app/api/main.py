@@ -48,7 +48,8 @@ from app.models import (
     Property, Session, SessionState,
 )
 from app.api.schemas import (
-    ActiveSessionOpsInfo, ChargerDashInfo, ChargerHealthInfo, ChargerInfo,
+    ActiveSessionOpsInfo, AdminLoginRequest, AdminTokenResponse,
+    ChargerDashInfo, ChargerHealthInfo, ChargerInfo,
     DashboardSummary, HotelChargerInfo, HotelSessionInfo, HotelSummaryResponse,
     ManagerLoginRequest, ManagerTokenResponse, MessageResponse,
     PeriodSummary, PinSetRequest, PinVerifyRequest,
@@ -57,28 +58,22 @@ from app.api.schemas import (
     TopupInfo, TopupStartRequest, WalletInfo,
 )
 from app.services import payment as payment_service
+from app.services import security
 from app.services import session as session_service
 from app.services import wallet as wallet_service
 
 
 # ---------------------------------------------------------------------------
-# Password hashing — PBKDF2-HMAC-SHA256 (stdlib, no extra dependency)
-# TODO: migrate to bcrypt before production go-live.
+# Secret hashing — bcrypt, via app.services.security
+# (verify is backward-compatible with the old PBKDF2 / plaintext formats).
 # ---------------------------------------------------------------------------
 
 def _hash_password(password: str) -> str:
-    salt = os.urandom(16).hex()
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000)
-    return f"{salt}${dk.hex()}"
+    return security.hash_secret(password)
 
 
 def _verify_password(password: str, stored: str) -> bool:
-    try:
-        salt, dk_hex = stored.split("$", 1)
-        dk = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000)
-        return hmac.compare_digest(dk.hex(), dk_hex)
-    except Exception:
-        return False
+    return security.verify_secret(password, stored)
 
 
 # ---------------------------------------------------------------------------
@@ -122,10 +117,39 @@ def _get_manager(
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Authentication required.")
     data    = _verify_manager_token(authorization.removeprefix("Bearer "))
+    if data.get("role") == "admin":
+        # Admin tokens carry no manager id — not valid for manager endpoints.
+        raise HTTPException(403, "Manager access required.")
     manager = db.query(Manager).filter(Manager.id == data["mid"]).first()
     if manager is None:
         raise HTTPException(401, "Manager account not found.")
     return manager
+
+
+# ---------------------------------------------------------------------------
+# Ops admin token + dependency (fleet-wide console)
+# ---------------------------------------------------------------------------
+
+def _make_admin_token() -> str:
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"role": "admin",
+                    "exp": int(time.time()) + _TOKEN_TTL}).encode()
+    ).decode()
+    sig = hmac.new(
+        settings.secret_key.encode(), payload.encode(), hashlib.sha256
+    ).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def _get_admin(authorization: str = Header(default=None)) -> dict:
+    """Require a valid ops-admin token. Used to guard every fleet-wide and
+    property-creation endpoint."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Authentication required.")
+    data = _verify_manager_token(authorization.removeprefix("Bearer "))
+    if data.get("role") != "admin":
+        raise HTTPException(403, "Admin access required.")
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -195,6 +219,14 @@ OCPP_PORT = 9000
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start the metering loop and OCPP server on boot; stop both on shutdown."""
+    # Refuse to start in production with dev-grade secrets.
+    problems = settings.check_production_safety()
+    if problems:
+        raise RuntimeError(
+            "Unsafe production configuration:\n  - "
+            + "\n  - ".join(problems)
+            + "\nSet the required environment variables before starting.")
+
     task = asyncio.create_task(_metering_loop())
     print("[startup] metering scheduler running "
           f"(every {METERING_INTERVAL_SECONDS}s)")
@@ -295,7 +327,7 @@ def set_pin(req: PinSetRequest, db: DbSession = Depends(get_db)):
         raise HTTPException(
             403, "PIN can only be set after a successful top-up.")
 
-    guest.wallet_pin   = req.pin
+    guest.wallet_pin   = security.hash_secret(req.pin)
     guest.pin_attempts = 0
     guest.pin_locked   = False
     db.commit()
@@ -318,7 +350,7 @@ def verify_pin(req: PinVerifyRequest, db: DbSession = Depends(get_db)):
     if guest.pin_locked:
         raise HTTPException(423, "Wallet locked. Top up to unlock.")
 
-    if guest.wallet_pin != req.pin:
+    if not security.verify_secret(req.pin, guest.wallet_pin):
         guest.pin_attempts = (guest.pin_attempts or 0) + 1
         if guest.pin_attempts >= 3:
             guest.pin_locked = True
@@ -331,6 +363,9 @@ def verify_pin(req: PinVerifyRequest, db: DbSession = Depends(get_db)):
             f"Wrong PIN. {remaining} attempt{'s' if remaining != 1 else ''} left.",
         )
 
+    # Correct PIN — reset attempts; upgrade any legacy plaintext PIN to bcrypt.
+    if security.needs_rehash(guest.wallet_pin):
+        guest.wallet_pin = security.hash_secret(req.pin)
     guest.pin_attempts = 0
     db.commit()
     return WalletInfo(
@@ -447,7 +482,8 @@ def hotel_dashboard():
 
 
 @app.get("/api/dashboard/summary", response_model=DashboardSummary)
-def dashboard_summary(db: DbSession = Depends(get_db)):
+def dashboard_summary(db: DbSession = Depends(get_db),
+                      _admin: dict = Depends(_get_admin)):
     """Revenue, session counts and energy totals for today, this month, all time."""
     # Anchor all periods to UTC midnight so they align with stored datetimes.
     _now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -488,7 +524,8 @@ def dashboard_summary(db: DbSession = Depends(get_db)):
 
 
 @app.get("/api/dashboard/chargers", response_model=list[ChargerDashInfo])
-def dashboard_chargers(db: DbSession = Depends(get_db)):
+def dashboard_chargers(db: DbSession = Depends(get_db),
+                       _admin: dict = Depends(_get_admin)):
     """All chargers with live status and active-session details."""
     chargers = db.query(Charger).order_by(Charger.code).all()
     result = []
@@ -528,6 +565,7 @@ def dashboard_sessions(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: DbSession = Depends(get_db),
+    _admin: dict = Depends(_get_admin),
 ):
     """Recent sessions, newest first."""
     rows = (
@@ -581,7 +619,8 @@ def ops_console():
 
 
 @app.get("/api/ops/fleet", response_model=list[PropertyOpsInfo])
-def ops_fleet(db: DbSession = Depends(get_db)):
+def ops_fleet(db: DbSession = Depends(get_db),
+              _admin: dict = Depends(_get_admin)):
     """Per-property summary: charger counts, revenue, session counts."""
     _today_utc = datetime.now(timezone.utc).replace(
         tzinfo=None, hour=0, minute=0, second=0, microsecond=0)
@@ -628,7 +667,8 @@ def ops_fleet(db: DbSession = Depends(get_db)):
 
 
 @app.get("/api/ops/chargers/health", response_model=list[ChargerHealthInfo])
-def ops_charger_health(db: DbSession = Depends(get_db)):
+def ops_charger_health(db: DbSession = Depends(get_db),
+                       _admin: dict = Depends(_get_admin)):
     """All chargers sorted by urgency: critical → warn → ok."""
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     chargers = db.query(Charger).order_by(Charger.code).all()
@@ -679,7 +719,8 @@ def ops_charger_health(db: DbSession = Depends(get_db)):
 
 
 @app.get("/api/ops/sessions/active", response_model=list[ActiveSessionOpsInfo])
-def ops_active_sessions(db: DbSession = Depends(get_db)):
+def ops_active_sessions(db: DbSession = Depends(get_db),
+                        _admin: dict = Depends(_get_admin)):
     """All currently active (or stopping) sessions across the fleet."""
     sessions = (
         db.query(Session)
@@ -711,16 +752,18 @@ def ops_active_sessions(db: DbSession = Depends(get_db)):
 
 
 # ---------------------------------------------------------------------------
-# Property registration (ops console)
-# NOTE: Add ops admin authentication before production use.
+# Property registration (ops console) — admin only
 # ---------------------------------------------------------------------------
 
 @app.post("/api/ops/properties", response_model=PropertyCreatedResponse,
           status_code=201)
-def create_property(req: PropertyCreateRequest, db: DbSession = Depends(get_db)):
+def create_property(req: PropertyCreateRequest,
+                    db: DbSession = Depends(get_db),
+                    _admin: dict = Depends(_get_admin)):
     """Create a new property and its manager account in one transaction."""
-    if db.query(Manager).filter(Manager.email == req.manager_email).first():
-        raise HTTPException(409, f"Manager email '{req.manager_email}' already exists.")
+    email = req.manager_email.strip().lower()
+    if db.query(Manager).filter(Manager.email == email).first():
+        raise HTTPException(409, f"Manager email '{email}' already exists.")
 
     prop = Property(
         name=req.name, city=req.city,
@@ -738,7 +781,7 @@ def create_property(req: PropertyCreateRequest, db: DbSession = Depends(get_db))
     manager = Manager(
         property_id=prop.id,
         name=req.manager_name,
-        email=req.manager_email,
+        email=email,
         password_hash=_hash_password(req.manager_password),
     )
     db.add(manager)
@@ -771,6 +814,10 @@ def manager_login(req: ManagerLoginRequest, db: DbSession = Depends(get_db)):
         Manager.email == req.email.strip().lower()).first()
     if not manager or not _verify_password(req.password, manager.password_hash):
         raise HTTPException(401, "Invalid email or password.")
+    # Opportunistic upgrade: re-hash legacy (PBKDF2) passwords to bcrypt.
+    if security.needs_rehash(manager.password_hash):
+        manager.password_hash = security.hash_secret(req.password)
+        db.commit()
     prop = db.query(Property).filter(Property.id == manager.property_id).first()
     return ManagerTokenResponse(
         token=_make_manager_token(manager.id, manager.property_id),
@@ -794,6 +841,32 @@ def manager_me(
         property_name=prop.name if prop else "",
         manager_name=mgr.name,
     )
+
+
+# ---------------------------------------------------------------------------
+# Ops admin authentication
+# ---------------------------------------------------------------------------
+
+@app.post("/api/auth/admin/login", response_model=AdminTokenResponse)
+def admin_login(req: AdminLoginRequest):
+    """Sign in as the ops admin. Credentials come from config
+    (ops_admin_email / ops_admin_password, env-overridable). Login is
+    disabled when no password is configured."""
+    if not settings.ops_admin_password:
+        raise HTTPException(
+            403, "Ops admin login is disabled — no admin password configured.")
+    email_ok = (req.email.strip().lower()
+                == settings.ops_admin_email.strip().lower())
+    pw_ok = hmac.compare_digest(req.password, settings.ops_admin_password)
+    if not (email_ok and pw_ok):
+        raise HTTPException(401, "Invalid admin credentials.")
+    return AdminTokenResponse(
+        token=_make_admin_token(), email=settings.ops_admin_email)
+
+
+@app.get("/api/auth/admin/me", response_model=AdminTokenResponse)
+def admin_me(_admin: dict = Depends(_get_admin)):
+    return AdminTokenResponse(token="", email=settings.ops_admin_email)
 
 
 # ---------------------------------------------------------------------------

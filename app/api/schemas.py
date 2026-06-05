@@ -182,6 +182,16 @@ class ManagerTokenResponse(BaseModel):
     manager_name: str | None
 
 
+class AdminLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class AdminTokenResponse(BaseModel):
+    token: str
+    email: str
+
+
 # ---------------------------------------------------------------------------
 # Property registration (ops console)
 # ---------------------------------------------------------------------------
