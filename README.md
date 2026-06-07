@@ -50,13 +50,16 @@ Switch `DATABASE_URL` to a PostgreSQL URL for production (run
 
 ```
 app/
-  config.py            platform settings (prices, minimums, credentials)
-  database.py          database connection
+  config.py            platform settings + production safety checks
+  database.py          database connection (SQLite dev / PostgreSQL prod)
   init_db.py           creates tables + seeds pilot data
-  models/              the six database tables
+  migrate.py           SQLite dev schema upgrades
+  models/              tables: property, charger, guest, session, wallet
+                       ledger, payment, manager
   charger/             hardware abstraction
     base.py              the ChargerAdapter contract
     simulator.py         a fake 7 kW charger for development
+    ocpp.py              OCPP 1.6J adapter (real charger hardware)
     __init__.py          adapter registry
   services/            business logic
     wallet.py            prepaid wallet (deposits, deductions, ledger)
@@ -64,30 +67,63 @@ app/
     payment.py           wallet top-ups + async callback handling
     payment_providers.py payment provider contract + simulator
     intouchpay.py        real IntouchPay (MoMo/Airtel) provider
+    security.py          bcrypt hashing for passwords + wallet PINs
   api/
-    main.py              FastAPI endpoints + background metering scheduler
+    main.py              FastAPI endpoints + background workers
     schemas.py           request/response shapes
+  static/              the four web surfaces (guest, hotel, ops, dashboard)
+scripts/
+  generate_qr.py       printable QR stickers per charger
+docs/                  integration + deployment runbooks
+Dockerfile, docker-compose.yml   production stack (PostgreSQL + app)
 ```
 
-## Status — what is built and tested
+## Status
+
+The software platform is complete and tested (127 automated tests).
+
+**Core**
 
 - [x] Database foundation + Dove Hotel seed data
 - [x] Charger abstraction + simulator (hardware-agnostic by design)
 - [x] Wallet service — deposits, deductions, append-only ledger
 - [x] Session service — start, stop, metering loop with auto low-balance cutoff
-- [x] Payment service — MoMo/Airtel top-ups, exactly-once crediting
-- [x] API layer — guest HTTP endpoints + background metering scheduler
+- [x] Payment service — exactly-once crediting; simulator + real provider
+- [x] API layer — guest HTTP endpoints + background workers
 
-## Still to build
+**Web surfaces**
 
-- [x] Guest web app (QR scan -> top up -> charge -> live session -> receipt)
-- [x] Hotel dashboard (revenue, sessions, charger status)
-- [x] Ops console (fleet monitoring)
-- [x] Real IntouchPay adapter (`app/services/intouchpay.py`) — set
-      `payment_provider=intouchpay` and the `intouchpay_*` credentials to go
-      live; still needs sandbox verification against the real gateway
-- [x] `OcppAdapter` — one charger adapter for all OCPP hardware
-- [ ] Install the manufacturer's WiFi OCPP modules at Dove (hardware track)
+- [x] Guest web app — QR scan → top up → charge → live session → receipt,
+      with a 4-digit wallet PIN and 3-strike lockout
+- [x] Hotel partner dashboard (`/hotel`) — per-property billing (utility
+      reimbursement + host fee + revenue share); guest sell price never shown
+- [x] Ops fleet console (`/ops`) — fleet health, live sessions, revenue,
+      and property + manager registration
+
+**Platform**
+
+- [x] Multi-property model — per-property pricing/fees, manager accounts,
+      scoped data access
+- [x] `OcppAdapter` — one OCPP 1.6J adapter for all OCPP charger hardware
+- [x] Real IntouchPay adapter (`app/services/intouchpay.py`) — MoMo/Airtel
+      collections + async callback (set `payment_provider=intouchpay`)
+- [x] Security — bcrypt password/PIN hashing, ops-admin auth, env-driven
+      secrets with a production safety check
+- [x] Deployment — PostgreSQL support, Docker + Compose, QR sticker generator
+      (`scripts/generate_qr.py`); see `docs/DEPLOYMENT.md`
+
+## Remaining — real-world steps, outside the codebase
+
+- [ ] **Deploy** — provision a host + PostgreSQL, point a domain with TLS, add
+      live IntouchPay credentials, run one real top-up, print the QR stickers.
+      Runbook: `docs/DEPLOYMENT.md`.
+- [ ] **Install the WiFi OCPP modules at Dove** — buy the manufacturer's
+      modules, fit them, point them at the OCPP endpoint, flip a charger's
+      `adapter_type` to `"ocpp"`. See `docs/MANUFACTURER_INTEGRATION.md`.
+
+> The IntouchPay adapter is tested against a mocked gateway; the first live
+> top-up against the real gateway is the remaining go-live check
+> (`docs/INTOUCHPAY_INTEGRATION.md`).
 
 ## Hardware integration — the path for Dove
 
@@ -97,10 +133,11 @@ to a third-party OCPP server. The manufacturer has confirmed they support
 this integration model with platforms like Enebula.
 
 **Primary path:** buy the modules, install them, configure them via the
-WeGoodCharger app to point at the Enebula OCPP endpoint, build the
-platform's `OcppAdapter` to receive their connections. See
-`docs/MANUFACTURER_INTEGRATION.md` for the full plan, the message that needs
-to go to the manufacturer next, and the deployment sequence.
+WeGoodCharger app to point at the Enebula OCPP endpoint. The platform's
+`OcppAdapter` (already built and tested, `app/charger/ocpp.py`) receives
+their connections. See `docs/MANUFACTURER_INTEGRATION.md` for the full plan,
+the message that needs to go to the manufacturer next, and the deployment
+sequence.
 
 **Fallback** (only if a future hotel has chargers from another manufacturer
 with no OCPP path): a custom ESP32-based retrofit module scoped in
