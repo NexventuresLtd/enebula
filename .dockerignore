@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+tests/screenshots
+qr_codes
+enebula.db
+sim_chargers.json
+.env
+*.md
+docs
+.claude

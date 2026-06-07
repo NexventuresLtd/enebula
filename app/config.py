@@ -23,6 +23,13 @@ class Settings(BaseSettings):
     app_name: str = "Enebula Charging Platform"
     environment: str = "development"
 
+    # In-process background workers: the metering loop (bills active sessions)
+    # and the OCPP WebSocket server. These MUST run in exactly one process —
+    # the metering loop would double-bill if duplicated, and the OCPP server
+    # binds a single port. Run web workers with this set to false and exactly
+    # one "primary" process with it true.
+    enable_background_workers: bool = True
+
     # --- Database ---
     # SQLite for development — a single file, zero setup. Switch this one
     # line to a PostgreSQL URL for production; nothing else changes.

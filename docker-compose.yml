@@ -1,0 +1,49 @@
+# Enebula — production stack: PostgreSQL + the app (single process).
+#
+# Copy .env.example to .env and fill in the required secrets first.
+# Then:  docker compose up -d --build
+#
+# Scaling note: do NOT run multiple replicas of `app` without setting
+# ENABLE_BACKGROUND_WORKERS=false on the extra ones — the metering loop and
+# OCPP server must run in exactly one process.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: enebula
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: enebula
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U enebula -d enebula"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://enebula:${POSTGRES_PASSWORD}@db:5432/enebula
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      OPS_ADMIN_EMAIL: ${OPS_ADMIN_EMAIL:-admin@enebula.local}
+      OPS_ADMIN_PASSWORD: ${OPS_ADMIN_PASSWORD:?Set OPS_ADMIN_PASSWORD in .env}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-simulator}
+      INTOUCHPAY_USERNAME: ${INTOUCHPAY_USERNAME:-}
+      INTOUCHPAY_ACCOUNT_NO: ${INTOUCHPAY_ACCOUNT_NO:-}
+      INTOUCHPAY_PARTNER_PASSWORD: ${INTOUCHPAY_PARTNER_PASSWORD:-}
+      INTOUCHPAY_CALLBACK_URL: ${INTOUCHPAY_CALLBACK_URL:-}
+      INTOUCHPAY_CALLBACK_SECRET: ${INTOUCHPAY_CALLBACK_SECRET:-}
+    ports:
+      - "8000:8000"   # HTTP API + web surfaces
+      - "9000:9000"   # OCPP WebSocket (chargers connect here)
+    restart: unless-stopped
+
+volumes:
+  pgdata:
