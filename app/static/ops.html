@@ -324,10 +324,59 @@
       padding: 8px 12px; margin-top: 8px;
     }
     .split-note b { color: var(--txt); }
+
+    /* ── Login screen ─────────────────────────────────────────────── */
+    #login-screen {
+      min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 20px; background: var(--hdr);
+    }
+    .login-box {
+      background: var(--card); border-radius: 14px; padding: 34px 30px;
+      width: 100%; max-width: 360px; box-shadow: 0 8px 40px rgba(0,0,0,.4);
+    }
+    .login-logo { font-size: 1.3rem; font-weight: 800; color: var(--g); }
+    .login-logo b { color: var(--gl); font-weight: inherit; }
+    .login-tag { font-size: .7rem; font-weight: 700; text-transform: uppercase;
+                 letter-spacing: .1em; color: var(--mut); margin: 2px 0 22px; }
+    .login-field { margin-bottom: 13px; }
+    .login-field label { display: block; font-size: .78rem; font-weight: 600;
+                         margin-bottom: 5px; }
+    .login-field input {
+      width: 100%; padding: 11px 13px; border: 1.5px solid #d1d5db;
+      border-radius: 8px; font-size: .95rem; outline: none;
+    }
+    .login-field input:focus { border-color: var(--g); }
+    .login-err { color: var(--red); font-size: .82rem; min-height: 1.2em; margin: 6px 0; }
+    .btn-login {
+      width: 100%; padding: 12px; background: var(--g); color: #fff;
+      border: none; border-radius: 9px; font-size: 1rem; font-weight: 700;
+      cursor: pointer; margin-top: 4px;
+    }
+    .btn-login:disabled { opacity: .5; cursor: default; }
+    #console { display: none; }
   </style>
 </head>
 <body>
 
+<!-- ── Admin login ───────────────────────────────────────────────── -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">ene<b>bula</b></div>
+    <div class="login-tag">Fleet ops · admin sign-in</div>
+    <div class="login-field">
+      <label for="l-email">Admin email</label>
+      <input id="l-email" type="email" placeholder="admin@enebula.local" autocomplete="username">
+    </div>
+    <div class="login-field">
+      <label for="l-pass">Password</label>
+      <input id="l-pass" type="password" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <div class="login-err" id="login-err"></div>
+    <button class="btn-login" id="btn-login">Sign in</button>
+  </div>
+</div>
+
+<div id="console">
 <div class="topbar">
   <div class="topbar-l">
     <div class="logo">ene<b>bula</b></div>
@@ -338,6 +387,7 @@
     <span>· <span class="cd" id="countdown">30s</span></span>
     <button class="btn-add-prop" id="btn-open-modal">+ Add property</button>
     <button class="btn-ref" id="btn-ref">Refresh</button>
+    <button class="btn-ref" id="btn-signout">Sign out</button>
   </div>
 </div>
 
@@ -416,6 +466,7 @@
     <div style="color:var(--mut);font-size:.85rem;padding:16px;">Loading…</div>
   </div>
 </div>
+</div><!-- #console -->
 
 <!-- ── Add Property modal ────────────────────────────────────────── -->
 <div class="modal-bg" id="modal-bg">
@@ -496,6 +547,71 @@
 
 <script>
 'use strict';
+
+// ── Admin auth ──────────────────────────────────────────────────────────────
+const TOKEN_KEY = 'enebula_admin_token';
+let TOKEN = localStorage.getItem(TOKEN_KEY) || '';
+
+function authHeaders() {
+  return TOKEN ? { 'Authorization': `Bearer ${TOKEN}` } : {};
+}
+
+// Authenticated fetch that returns parsed JSON, or throws {status} on error.
+async function authGet(path) {
+  const res = await fetch('/api' + path, { headers: authHeaders() });
+  if (res.status === 401 || res.status === 403) { signOut(); throw { status: res.status }; }
+  return res.json();
+}
+
+function showConsole() {
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('console').style.display = 'block';
+}
+function showLogin() {
+  document.getElementById('console').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
+function signOut() {
+  TOKEN = '';
+  localStorage.removeItem(TOKEN_KEY);
+  if (cdTimer) clearInterval(cdTimer);
+  if (elTicker) clearInterval(elTicker);
+  showLogin();
+}
+
+async function tryLogin() {
+  const email = document.getElementById('l-email').value.trim();
+  const pass  = document.getElementById('l-pass').value;
+  const errEl = document.getElementById('login-err');
+  errEl.textContent = '';
+  if (!email || !pass) { errEl.textContent = 'Enter email and password.'; return; }
+  const btn = document.getElementById('btn-login');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const res  = await fetch('/api/auth/admin/login', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ email, password: pass }),
+    });
+    const data = await res.json();
+    if (res.ok && data.token) {
+      TOKEN = data.token;
+      localStorage.setItem(TOKEN_KEY, TOKEN);
+      showConsole();
+      fetchAll();
+    } else {
+      errEl.textContent = data.detail || 'Invalid credentials.';
+    }
+  } catch (e) {
+    errEl.textContent = 'Could not reach the server.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign in';
+  }
+}
+
+document.getElementById('btn-login').addEventListener('click', tryLogin);
+document.getElementById('l-pass').addEventListener('keydown', e => { if (e.key === 'Enter') tryLogin(); });
+document.getElementById('btn-signout').addEventListener('click', signOut);
 
 // ── Auto-refresh ───────────────────────────────────────────────────────────
 let cdTimer = null, cdVal = 30;
@@ -592,9 +708,9 @@ async function fetchAll() {
   startCountdown();
   try {
     const [fleet, health, active] = await Promise.all([
-      fetch('/api/ops/fleet').then(r => r.json()),
-      fetch('/api/ops/chargers/health').then(r => r.json()),
-      fetch('/api/ops/sessions/active').then(r => r.json()),
+      authGet('/ops/fleet'),
+      authGet('/ops/chargers/health'),
+      authGet('/ops/sessions/active'),
     ]);
     el('err').classList.remove('show');
     renderKPIs(fleet, health, active);
@@ -604,6 +720,7 @@ async function fetchAll() {
     el('last-upd').textContent = new Date().toLocaleTimeString('en-GB', {hour12:false});
     startElTicker();
   } catch(e) {
+    if (e && (e.status === 401 || e.status === 403)) return; // signed out
     el('err').classList.add('show');
   }
 }
@@ -776,7 +893,14 @@ function renderProperties(fleet, health) {
 }
 
 // ── Boot ───────────────────────────────────────────────────────────────────
-fetchAll();
+// If we have a stored token, verify it; otherwise show the login screen.
+if (TOKEN) {
+  fetch('/api/auth/admin/me', { headers: authHeaders() })
+    .then(r => { if (r.ok) { showConsole(); fetchAll(); } else { signOut(); } })
+    .catch(() => signOut());
+} else {
+  showLogin();
+}
 
 // ── Property registration modal ────────────────────────────────────────────
 
@@ -823,10 +947,12 @@ document.getElementById('btn-submit-prop').addEventListener('click', async () =>
       manager_password:        pass,
     };
     const res  = await fetch('/api/ops/properties', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
+      method: 'POST',
+      headers: {'Content-Type':'application/json', ...authHeaders()},
       body: JSON.stringify(body),
     });
     const data = await res.json();
+    if (res.status === 401 || res.status === 403) { signOut(); return; }
     if (!res.ok) { errEl.textContent = data.detail || 'Error creating property.'; return; }
     okEl.textContent = `Created: ${data.property_name} (ID ${data.property_id}) · Manager: ${data.manager_email}`;
     setTimeout(() => { closeModal(); fetchAll(); }, 1800);

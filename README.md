@@ -25,6 +25,27 @@ uvicorn app.api.main:app --reload
 The API is then at http://127.0.0.1:8000 — interactive docs at
 http://127.0.0.1:8000/docs
 
+## Web surfaces
+
+- **Guest app** — `/charge/<charger-code>` (e.g. `/charge/DOVE-01`)
+- **Hotel partner dashboard** — `/hotel` (manager email + password login)
+- **Ops fleet console** — `/ops` (admin login)
+
+## Configuration
+
+Development uses built-in defaults; nothing extra is required. For deployment,
+copy `.env.example` to `.env` and fill it in. When `ENVIRONMENT=production` the
+app refuses to start unless these are set:
+
+| Variable | Why |
+|---|---|
+| `SECRET_KEY` | Signs auth tokens — a known key means forgeable logins. Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `OPS_ADMIN_PASSWORD` | Enables the `/ops` admin login (with `OPS_ADMIN_EMAIL`). Empty = no admin can sign in. |
+| `INTOUCHPAY_*` | Required only when `PAYMENT_PROVIDER=intouchpay`. |
+
+Switch `DATABASE_URL` to a PostgreSQL URL for production (run
+`python -m app.migrate` against the new database).
+
 ## Project structure
 
 ```

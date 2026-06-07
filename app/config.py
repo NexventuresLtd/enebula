@@ -12,6 +12,10 @@ All money is whole RWF (the Rwandan Franc has no minor unit).
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+# Sentinel dev values that must NOT be used in production.
+DEV_SECRET_KEY = "dev-only-change-me"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -42,7 +46,34 @@ class Settings(BaseSettings):
     intouchpay_callback_url: str = "http://localhost:8000/api/payments/callback"
 
     # --- Security ---
-    secret_key: str = "dev-only-change-me"
+    # secret_key signs manager/admin auth tokens. MUST be overridden in
+    # production (a known key means forgeable tokens).
+    secret_key: str = DEV_SECRET_KEY
+
+    # --- Ops admin account (fleet-wide console) ---
+    # Set both in production to enable the ops console. If the password is
+    # empty, ops admin login is disabled (no admin can sign in).
+    ops_admin_email: str = "admin@enebula.local"
+    ops_admin_password: str = ""        # empty => ops admin login disabled
+
+    def is_production(self) -> bool:
+        return self.environment.lower() not in ("development", "dev", "test")
+
+    def check_production_safety(self) -> list[str]:
+        """Return a list of fatal misconfigurations for a production boot.
+        Empty list means safe to start."""
+        problems: list[str] = []
+        if self.is_production():
+            if self.secret_key == DEV_SECRET_KEY:
+                problems.append(
+                    "SECRET_KEY is still the dev default — set a strong unique value.")
+            if not self.ops_admin_password:
+                problems.append(
+                    "OPS_ADMIN_PASSWORD is empty — set it to enable the ops console.")
+            if self.payment_provider == "intouchpay" and not self.intouchpay_partner_password:
+                problems.append(
+                    "payment_provider is 'intouchpay' but IntouchPay credentials are empty.")
+        return problems
 
 
 settings = Settings()

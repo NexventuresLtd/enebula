@@ -164,10 +164,10 @@ class Guest(Base):
     # It is ONLY ever changed via the wallet service.
     wallet_balance = Column(Integer, default=0, nullable=False)
 
-    # 4-digit PIN protecting the wallet. Set after first top-up; nullable for
-    # guests created before the PIN feature was introduced.
-    # TODO: hash with bcrypt before go-live (currently plaintext for the pilot).
-    wallet_pin     = Column(String(4),  nullable=True)
+    # Wallet PIN, stored as a bcrypt hash (input is 4 digits; the hash is ~60
+    # chars). Nullable for guests created before the PIN feature.
+    # Set after first top-up.
+    wallet_pin     = Column(String(100), nullable=True)
     pin_attempts   = Column(Integer,    default=0,     nullable=False)
     pin_locked     = Column(Boolean,    default=False,  nullable=False)
 

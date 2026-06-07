@@ -14,11 +14,14 @@ from app.database import engine
 
 
 def migrate():
-    inspector = inspect(engine)
-
     def has_column(table: str, column: str) -> bool:
+        # Re-inspect live each call: a cached inspector goes stale after DDL,
+        # which would let an ADD and a later DROP of the same column conflict.
         return any(c["name"] == column
-                   for c in inspector.get_columns(table))
+                   for c in inspect(engine).get_columns(table))
+
+    def has_table(table: str) -> bool:
+        return table in inspect(engine).get_table_names()
 
     changed = False
 
@@ -43,7 +46,6 @@ def migrate():
             ("energy_buy_price",        "INTEGER NOT NULL DEFAULT 150"),
             ("energy_sell_price",       "INTEGER NOT NULL DEFAULT 350"),
             ("host_fee_per_session",    "INTEGER NOT NULL DEFAULT 0"),
-            ("parking_fee_per_session", "INTEGER NOT NULL DEFAULT 0"),
             ("vat_rate",                "REAL    NOT NULL DEFAULT 18.0"),
         ]:
             if not has_column("properties", col):
@@ -54,14 +56,14 @@ def migrate():
         for col, defn in [
             ("buy_price_per_kwh", "INTEGER DEFAULT 0"),
             ("host_fee",          "INTEGER NOT NULL DEFAULT 0"),
-            ("parking_fee",       "INTEGER NOT NULL DEFAULT 0"),
             ("vat_rate",          "REAL    NOT NULL DEFAULT 18.0"),
         ]:
             if not has_column("sessions", col):
                 conn.execute(text(f"ALTER TABLE sessions ADD COLUMN {col} {defn}"))
                 conn.commit(); print(f"Migration: added sessions.{col}"); changed = True
 
-        # ── drop merged parking columns (host_fee covers both) ────────
+        # ── drop the old parking columns: host_fee now covers both
+        # hosting and parking. (Only fires on DBs created before the merge.)
         if has_column("properties", "parking_fee_per_session"):
             conn.execute(text(
                 "ALTER TABLE properties DROP COLUMN parking_fee_per_session"))
@@ -76,8 +78,7 @@ def migrate():
             changed = True
 
         # ── managers (new table) ──────────────────────────────────────
-        tables = inspect(engine).get_table_names()
-        if "managers" not in tables:
+        if not has_table("managers"):
             conn.execute(text("""
                 CREATE TABLE managers (
                     id            INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -434,13 +434,30 @@ function startElapsedTicker() {
 }
 
 // ── Fetch ──────────────────────────────────────────────────────────────────
+// This fleet view shares the ops-admin token. If it's missing or rejected,
+// send the user to the ops console to sign in.
+const ADMIN_TOKEN = localStorage.getItem('enebula_admin_token') || '';
+function adminHeaders() {
+  return ADMIN_TOKEN ? { 'Authorization': `Bearer ${ADMIN_TOKEN}` } : {};
+}
+
+async function adminGet(path) {
+  const res = await fetch('/api' + path, { headers: adminHeaders() });
+  if (res.status === 401 || res.status === 403) {
+    window.location.href = '/ops';   // sign in there
+    throw { redirected: true };
+  }
+  return res.json();
+}
+
 async function fetchAll() {
+  if (!ADMIN_TOKEN) { window.location.href = '/ops'; return; }
   startCountdown();
   try {
     const [summary, chargers, sessions] = await Promise.all([
-      fetch('/api/dashboard/summary').then(r => r.json()),
-      fetch('/api/dashboard/chargers').then(r => r.json()),
-      fetch('/api/dashboard/sessions?limit=50').then(r => r.json()),
+      adminGet('/dashboard/summary'),
+      adminGet('/dashboard/chargers'),
+      adminGet('/dashboard/sessions?limit=50'),
     ]);
     el('err-banner').classList.remove('show');
     renderSummary(summary);
@@ -448,6 +465,7 @@ async function fetchAll() {
     renderSessions(sessions);
     el('last-upd').textContent = new Date().toLocaleTimeString('en-GB', {hour12: false});
   } catch(e) {
+    if (e && e.redirected) return;
     el('err-banner').classList.add('show');
   }
 }
