@@ -218,7 +218,12 @@ OCPP_PORT = 9000
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Start the metering loop and OCPP server on boot; stop both on shutdown."""
+    """
+    On boot, optionally start the in-process background workers — the metering
+    loop and the OCPP server. These run in exactly ONE process (see
+    settings.enable_background_workers); additional web workers must set it
+    false so they don't double-bill or fight over the OCPP port.
+    """
     # Refuse to start in production with dev-grade secrets.
     problems = settings.check_production_safety()
     if problems:
@@ -227,16 +232,24 @@ async def lifespan(app: FastAPI):
             + "\n  - ".join(problems)
             + "\nSet the required environment variables before starting.")
 
-    task = asyncio.create_task(_metering_loop())
-    print("[startup] metering scheduler running "
-          f"(every {METERING_INTERVAL_SECONDS}s)")
-    await ocpp_server.start(port=OCPP_PORT)
-    print(f"[startup] OCPP server listening on ws://0.0.0.0:{OCPP_PORT}/ocpp/<cp_id>")
+    task = None
+    if settings.enable_background_workers:
+        task = asyncio.create_task(_metering_loop())
+        print("[startup] metering scheduler running "
+              f"(every {METERING_INTERVAL_SECONDS}s)")
+        await ocpp_server.start(port=OCPP_PORT)
+        print(f"[startup] OCPP server listening on ws://0.0.0.0:{OCPP_PORT}/ocpp/<cp_id>")
+    else:
+        print("[startup] background workers disabled "
+              "(metering loop + OCPP server not started in this process)")
+
     yield
-    task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
-    await ocpp_server.stop()
+
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        await ocpp_server.stop()
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -256,12 +269,22 @@ def guest_app(code: str):
 
 
 # ---------------------------------------------------------------------------
-# Health check
+# Health check — verifies the process is up AND the database is reachable.
+# Returns 503 if the DB is down so load balancers / monitors can react.
 # ---------------------------------------------------------------------------
 
-@app.get("/api/health", response_model=MessageResponse)
-def health():
-    return MessageResponse(message="Enebula API is running.")
+@app.get("/api/health")
+def health(db: DbSession = Depends(get_db)):
+    from sqlalchemy import text
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(503, f"Database unavailable: {exc}")
+    return {
+        "status": "ok",
+        "message": "Enebula API is running.",
+        "background_workers": settings.enable_background_workers,
+    }
 
 
 # ---------------------------------------------------------------------------

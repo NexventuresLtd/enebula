@@ -1,0 +1,5 @@
+# Shell scripts must keep LF endings so they run inside Linux containers
+# (a CRLF shebang like "#!/bin/sh\r" fails). This applies regardless of the
+# developer's OS or core.autocrlf setting.
+*.sh text eol=lf
+docker-entrypoint.sh text eol=lf

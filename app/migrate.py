@@ -2,10 +2,15 @@
 Enebula EV Charging Platform — Database Migrations
 ===================================================
 
-Run after deploying code that adds new columns to existing tables.
-Safe to run on an already-migrated database — skips columns that exist.
+Brings an EXISTING SQLite development database up to date with columns added
+since it was created. Safe to re-run — it skips columns that already exist.
 
     python -m app.migrate
+
+NOT for PostgreSQL: a production Postgres database should be created fresh with
+`python -m app.init_db`, which builds every table from the current models via
+Base.metadata.create_all (dialect-agnostic). The statements below use
+SQLite-specific DDL, so this script no-ops on any other dialect.
 """
 
 from sqlalchemy import inspect, text
@@ -14,6 +19,11 @@ from app.database import engine
 
 
 def migrate():
+    if engine.dialect.name != "sqlite":
+        print(f"Migration skipped: dialect is '{engine.dialect.name}', not "
+              "sqlite. Create the database fresh with `python -m app.init_db`.")
+        return
+
     def has_column(table: str, column: str) -> bool:
         # Re-inspect live each call: a cached inspector goes stale after DDL,
         # which would let an ADD and a later DROP of the same column conflict.
