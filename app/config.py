@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     intouchpay_partner_password: str = ""
     intouchpay_base_url: str = "https://www.intouchpay.co.rw/api"
     intouchpay_callback_url: str = "http://localhost:8000/api/payments/callback"
+    # Optional shared secret guarding the callback endpoint. When set, the
+    # registered callback URL must carry ?key=<secret>; callbacks without it
+    # are rejected. Leave empty in development.
+    intouchpay_callback_secret: str = ""
 
     # --- Security ---
     secret_key: str = "dev-only-change-me"

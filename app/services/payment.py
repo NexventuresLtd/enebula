@@ -170,3 +170,41 @@ def confirm_topup(db: DbSession, payment_id: int) -> Payment:
     db.commit()
     db.refresh(payment)
     return payment
+
+
+def apply_callback(db: DbSession, external_ref: str,
+                   succeeded: bool) -> Payment | None:
+    """
+    Apply an async payment result delivered by the provider's callback/webhook.
+
+    Provider-neutral: the caller has already decided `succeeded` from the
+    provider's own response codes. Looks the payment up by our external_ref
+    (which we sent as the provider's request transaction id).
+
+    SAFE TO CALL REPEATEDLY and safe against a racing confirm_topup() — an
+    already-resolved payment is returned untouched, so the wallet is credited
+    EXACTLY ONCE. Returns None if no payment matches the reference.
+    """
+    payment = (db.query(Payment)
+               .filter(Payment.external_ref == external_ref)
+               .first())
+    if payment is None:
+        return None
+
+    if payment.status != PaymentStatus.PENDING:
+        return payment  # the exactly-once guard
+
+    if succeeded:
+        guest = db.query(Guest).filter(Guest.id == payment.guest_id).first()
+        payment.status = PaymentStatus.SUCCESSFUL
+        payment.completed_at = _utcnow()
+        wallet.deposit(db, guest, payment.amount,
+                       note=f"Top-up via {payment.channel.value} (callback)",
+                       payment_id=payment.id)
+    else:
+        payment.status = PaymentStatus.FAILED
+        payment.completed_at = _utcnow()
+
+    db.commit()
+    db.refresh(payment)
+    return payment

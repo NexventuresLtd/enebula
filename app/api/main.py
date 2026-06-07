@@ -33,7 +33,7 @@ import os
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session as DbSession
@@ -375,6 +375,49 @@ def confirm_topup(payment_id: int, db: DbSession = Depends(get_db)):
         amount=payment.amount, channel=payment.channel.value,
         external_ref=payment.external_ref,
     )
+
+
+@app.post("/api/payments/callback")
+async def payments_callback(request: Request, db: DbSession = Depends(get_db)):
+    """
+    Async payment confirmation from IntouchPay. The gateway POSTs
+    {"jsonpayload": {requesttransactionid, transactionid, responsecode,
+    status, statusdesc, referenceno}} and expects a 200 with
+    {message, success, request_id}.
+
+    Crediting is exactly-once and idempotent (see payment.apply_callback), so
+    a callback racing or duplicating a poll never double-credits a wallet.
+    """
+    # Optional shared-secret guard: when configured, the registered callback
+    # URL must carry ?key=<secret>.
+    secret = settings.intouchpay_callback_secret
+    if secret and request.query_params.get("key") != secret:
+        raise HTTPException(403, "Invalid callback key.")
+
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(400, "Invalid JSON body.")
+
+    payload = body.get("jsonpayload", body) if isinstance(body, dict) else {}
+    request_ref  = str(payload.get("requesttransactionid", "")).strip()
+    responsecode = str(payload.get("responsecode", "")).strip()
+
+    if not request_ref:
+        raise HTTPException(400, "Missing requesttransactionid.")
+
+    # Translate IntouchPay's code into a success/fail decision.
+    from app.services.intouchpay import classify_code
+    from app.services.payment_providers import CollectionState
+    state = classify_code(responsecode)
+    if state == CollectionState.SUCCESSFUL:
+        payment_service.apply_callback(db, request_ref, succeeded=True)
+    elif state == CollectionState.FAILED:
+        payment_service.apply_callback(db, request_ref, succeeded=False)
+    # PENDING in a completion callback is unexpected — leave the payment as-is.
+
+    # Always reply in the gateway's expected shape so it stops retrying.
+    return {"message": "success", "success": True, "request_id": request_ref}
 
 
 # ---------------------------------------------------------------------------

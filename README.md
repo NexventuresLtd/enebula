@@ -40,8 +40,9 @@ app/
   services/            business logic
     wallet.py            prepaid wallet (deposits, deductions, ledger)
     session.py           charging sessions: start, stop, metering loop
-    payment.py           wallet top-ups
+    payment.py           wallet top-ups + async callback handling
     payment_providers.py payment provider contract + simulator
+    intouchpay.py        real IntouchPay (MoMo/Airtel) provider
   api/
     main.py              FastAPI endpoints + background metering scheduler
     schemas.py           request/response shapes
@@ -58,11 +59,13 @@ app/
 
 ## Still to build
 
-- [ ] Guest web app (QR scan -> top up -> charge -> live session -> receipt)
-- [ ] Hotel dashboard (revenue, sessions, charger status)
-- [ ] Ops console (fleet monitoring)
-- [ ] Real IntouchPay adapter (currently uses a simulator; see app/config.py)
-- [ ] `OcppAdapter` — one charger adapter for all OCPP hardware
+- [x] Guest web app (QR scan -> top up -> charge -> live session -> receipt)
+- [x] Hotel dashboard (revenue, sessions, charger status)
+- [x] Ops console (fleet monitoring)
+- [x] Real IntouchPay adapter (`app/services/intouchpay.py`) — set
+      `payment_provider=intouchpay` and the `intouchpay_*` credentials to go
+      live; still needs sandbox verification against the real gateway
+- [x] `OcppAdapter` — one charger adapter for all OCPP hardware
 - [ ] Install the manufacturer's WiFi OCPP modules at Dove (hardware track)
 
 ## Hardware integration — the path for Dove
