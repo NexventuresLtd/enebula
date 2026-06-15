@@ -12,4 +12,5 @@ sim_chargers.json
 .env
 *.md
 docs
+firmware
 .claude

@@ -299,7 +299,12 @@ hardware tracks have all along.
 
 ## 9. Status & open items
 
-This is a scoping document — building has not started.
+Firmware build has **started** — see [`../firmware/`](../firmware/). Stage 1
+(Wi-Fi + OCPP BootNotification/Heartbeat to the platform) is implemented with
+PlatformIO + MicroOcpp, with the fail-safe relay control, the energy-meter
+abstraction (MockMeter now, JSY-MK-333 stub for later), and the watchdog /
+connection-loss safety structured to slot in as Stages 2–4. Bench-test
+instructions per stage are in `firmware/README.md`.
 
 **Resolved:**
 - Architecture: ESP32 as OCPP 1.6J charge point.
