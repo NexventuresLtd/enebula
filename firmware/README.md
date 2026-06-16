@@ -147,8 +147,8 @@ point comes online.
    ✅ The platform sees the charger online.
 
 > Heartbeat rate is set by the platform's BootNotification response
-> (`_on_boot_notification` returns `interval`, currently 300 s). Change it
-> there to 30 s if you want faster heartbeats.
+> (`HEARTBEAT_INTERVAL_S` in `app/charger/ocpp.py`, currently 30 s). The device
+> honours whatever the server tells it; change it there if needed.
 
 ### Stage 2 — relay control via RemoteStart/RemoteStop
 
