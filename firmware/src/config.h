@@ -32,10 +32,9 @@
 #define OCPP_CP_VENDOR      "Enebula"
 
 // NOTE on Heartbeat interval: per OCPP 1.6 the heartbeat rate is dictated by
-// the server's BootNotification response. The platform currently returns
-// interval=300 (app/charger/ocpp.py _on_boot_notification). To get 30 s
-// heartbeats, change that value on the platform side; the device honours
-// whatever the server tells it.
+// the server's BootNotification response. The platform returns 30 s
+// (HEARTBEAT_INTERVAL_S in app/charger/ocpp.py); the device honours whatever
+// the server tells it, so change it there if you ever need a different rate.
 
 // =========================================================================
 // Build stage — bench-testing discipline (see firmware/README.md)

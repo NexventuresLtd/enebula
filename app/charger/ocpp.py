@@ -50,6 +50,11 @@ from app.config import settings
 
 log = logging.getLogger(__name__)
 
+# Heartbeat interval (seconds) returned to chargers in the BootNotification
+# response. Per OCPP 1.6 this dictates how often each charge point sends a
+# Heartbeat, so it's the single knob that controls heartbeat cadence.
+HEARTBEAT_INTERVAL_S = 30
+
 # ---------------------------------------------------------------------------
 # Per-connection state
 # ---------------------------------------------------------------------------
@@ -220,7 +225,7 @@ class _OcppServer:
         return {
             "status": "Accepted",
             "currentTime": _iso_utcnow(),
-            "interval": 300,
+            "interval": HEARTBEAT_INTERVAL_S,
         }
 
     async def _on_heartbeat(self, conn, payload):
