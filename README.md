@@ -74,6 +74,7 @@ app/
   static/              the four web surfaces (guest, hotel, ops, dashboard)
 scripts/
   generate_qr.py       printable QR stickers per charger
+firmware/              ESP32 retrofit firmware (PlatformIO/Arduino, MicroOcpp)
 docs/                  integration + deployment runbooks
 Dockerfile, docker-compose.yml   production stack (PostgreSQL + app)
 ```
@@ -111,6 +112,15 @@ The software platform is complete and tested (127 automated tests).
       secrets with a production safety check
 - [x] Deployment — PostgreSQL support, Docker + Compose, QR sticker generator
       (`scripts/generate_qr.py`); see `docs/DEPLOYMENT.md`
+
+**Firmware (ESP32 retrofit — fallback hardware path, `firmware/`)**
+
+- [x] Stage 1 — Wi-Fi + OCPP 1.6J BootNotification/Heartbeat to the platform
+      (PlatformIO + MicroOcpp), fail-safe relay control, energy-meter
+      abstraction (MockMeter now, JSY-MK-333 stub for later)
+- [ ] Stages 2–4 (written, gated behind `FIRMWARE_STAGE`) — bench-test each:
+      relay via RemoteStart/Stop → MeterValues/transaction lifecycle →
+      watchdog + connection-loss safe-stop. See `firmware/README.md`
 
 ## Remaining — real-world steps, outside the codebase
 
