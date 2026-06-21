@@ -44,12 +44,13 @@ from app.config import settings
 from app.database import get_db, SessionLocal
 from app.charger.ocpp import ocpp_server
 from app.models import (
-    Charger, Guest, Manager, Payment, PaymentStatus,
+    Charger, ChargerStatus, Guest, Manager, Payment, PaymentStatus,
     Property, Session, SessionState,
 )
 from app.api.schemas import (
     ActiveSessionOpsInfo, AdminLoginRequest, AdminTokenResponse,
-    ChargerDashInfo, ChargerHealthInfo, ChargerInfo,
+    ChargerAdminInfo, ChargerCreateRequest, ChargerDashInfo,
+    ChargerHealthInfo, ChargerInfo, ChargerUpdateRequest,
     DashboardSummary, HotelChargerInfo, HotelSessionInfo, HotelSummaryResponse,
     ManagerLoginRequest, ManagerTokenResponse, MessageResponse,
     PeriodSummary, PinSetRequest, PinVerifyRequest,
@@ -57,6 +58,7 @@ from app.api.schemas import (
     PropertyOpsInfo, SessionDashInfo, SessionInfo, SessionStartRequest,
     TopupInfo, TopupStartRequest, WalletInfo,
 )
+from app.charger import known_adapter_types
 from app.services import payment as payment_service
 from app.services import security
 from app.services import session as session_service
@@ -860,6 +862,84 @@ def create_property(req: PropertyCreateRequest,
         manager_id=manager.id,
         manager_email=manager.email,
     )
+
+
+# ---------------------------------------------------------------------------
+# Charger management (ops console) — admin only
+# ---------------------------------------------------------------------------
+
+def _charger_admin_info(db: DbSession, c: Charger) -> ChargerAdminInfo:
+    prop = db.query(Property).filter(Property.id == c.property_id).first()
+    return ChargerAdminInfo(
+        id=c.id, property_id=c.property_id,
+        property_name=prop.name if prop else "Unknown",
+        code=c.code, name=c.name,
+        connector_type=c.connector_type, power_kw=c.power_kw,
+        status=c.status.value, adapter_type=c.adapter_type,
+        last_seen_at=c.last_seen_at,
+    )
+
+
+@app.post("/api/ops/chargers", response_model=ChargerAdminInfo, status_code=201)
+def create_charger(req: ChargerCreateRequest,
+                   db: DbSession = Depends(get_db),
+                   _admin: dict = Depends(_get_admin)):
+    """Add a charger to a property."""
+    prop = db.query(Property).filter(Property.id == req.property_id).first()
+    if prop is None:
+        raise HTTPException(404, f"No property with id {req.property_id}.")
+
+    code = req.code.strip()
+    if db.query(Charger).filter(Charger.code == code).first():
+        raise HTTPException(409, f"Charger code '{code}' already exists.")
+
+    if req.adapter_type not in known_adapter_types():
+        raise HTTPException(
+            400, f"Unknown adapter_type '{req.adapter_type}'. "
+                 f"Known: {', '.join(known_adapter_types())}.")
+
+    charger = Charger(
+        property_id=prop.id,
+        code=code,
+        name=req.name,
+        connector_type=req.connector_type,
+        power_kw=req.power_kw,
+        adapter_type=req.adapter_type,
+        status=ChargerStatus.AVAILABLE,
+    )
+    db.add(charger)
+    db.commit()
+    db.refresh(charger)
+    return _charger_admin_info(db, charger)
+
+
+@app.patch("/api/ops/chargers/{code}", response_model=ChargerAdminInfo)
+def update_charger(code: str, req: ChargerUpdateRequest,
+                   db: DbSession = Depends(get_db),
+                   _admin: dict = Depends(_get_admin)):
+    """Edit a charger. `code` is immutable (it's on the QR sticker). The key
+    use is flipping adapter_type from 'simulator' to 'ocpp' at hardware
+    cutover."""
+    charger = db.query(Charger).filter(Charger.code == code).first()
+    if charger is None:
+        raise HTTPException(404, f"No charger with code '{code}'.")
+
+    if req.adapter_type is not None:
+        if req.adapter_type not in known_adapter_types():
+            raise HTTPException(
+                400, f"Unknown adapter_type '{req.adapter_type}'. "
+                     f"Known: {', '.join(known_adapter_types())}.")
+        charger.adapter_type = req.adapter_type
+    if req.name is not None:
+        charger.name = req.name
+    if req.connector_type is not None:
+        charger.connector_type = req.connector_type
+    if req.power_kw is not None:
+        charger.power_kw = req.power_kw
+
+    db.commit()
+    db.refresh(charger)
+    return _charger_admin_info(db, charger)
 
 
 # ---------------------------------------------------------------------------

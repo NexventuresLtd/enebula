@@ -42,3 +42,8 @@ def get_adapter(charger) -> ChargerAdapter:
 def register_adapter(adapter_type: str, adapter_class: type[ChargerAdapter]):
     """Register a new adapter type. Used when new hardware support is added."""
     _REGISTRY[adapter_type] = adapter_class
+
+
+def known_adapter_types() -> list[str]:
+    """The adapter_type strings the platform can drive (for validation/UI)."""
+    return list(_REGISTRY)
