@@ -317,6 +317,20 @@
     }
     .btn-submit-prop:disabled { opacity: .45; cursor: default; }
 
+    .btn-edit-ch {
+      background: #fff; border: 1px solid var(--bdr); color: var(--g);
+      padding: 3px 10px; border-radius: 6px; font-size: .72rem;
+      font-weight: 600; cursor: pointer;
+    }
+    .btn-edit-ch:hover { border-color: var(--g); background: var(--gbg); }
+
+    /* dropdown styling inside modals */
+    .ff select {
+      padding: 9px 11px; border: 1.5px solid #d1d5db; border-radius: 7px;
+      font-size: .88rem; outline: none; background: #fff;
+    }
+    .ff select:focus { border-color: var(--g); }
+
     /* ── Revenue split note ───────────────────────────────────────── */
     .split-note {
       font-size: .72rem; color: var(--mut);
@@ -386,6 +400,7 @@
     <span class="upd">Updated <span id="last-upd">—</span></span>
     <span>· <span class="cd" id="countdown">30s</span></span>
     <button class="btn-add-prop" id="btn-open-modal">+ Add property</button>
+    <button class="btn-add-prop" id="btn-open-charger">+ Add charger</button>
     <button class="btn-ref" id="btn-ref">Refresh</button>
     <button class="btn-ref" id="btn-signout">Sign out</button>
   </div>
@@ -452,10 +467,11 @@
           <th>Adapter</th>
           <th>Last seen</th>
           <th>Active session</th>
+          <th></th>
         </tr>
       </thead>
       <tbody id="health-body">
-        <tr><td colspan="7" style="padding:20px;text-align:center;color:var(--mut);">Loading…</td></tr>
+        <tr><td colspan="8" style="padding:20px;text-align:center;color:var(--mut);">Loading…</td></tr>
       </tbody>
     </table>
   </div>
@@ -545,12 +561,59 @@
   </div>
 </div>
 
+<!-- ── Add / Edit Charger modal ──────────────────────────────────── -->
+<div class="modal-bg" id="ch-modal-bg">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title" id="ch-modal-title">Add charger</div>
+      <button class="modal-close" id="ch-close">&times;</button>
+    </div>
+
+    <div class="fgrid">
+      <div class="ff" id="ch-prop-wrap">
+        <label>Property *</label>
+        <select id="ch-prop"></select>
+      </div>
+      <div class="ff">
+        <label>Charger code *</label>
+        <input id="ch-code" type="text" placeholder="DOVE-01">
+        <span class="hint">Printed on the QR sticker. Immutable once set.</span>
+      </div>
+      <div class="ff">
+        <label>Name</label>
+        <input id="ch-name" type="text" placeholder="Dove - Bay 1">
+      </div>
+      <div class="ff">
+        <label>Connector type</label>
+        <input id="ch-connector" type="text" value="GBT">
+      </div>
+      <div class="ff">
+        <label>Power (kW)</label>
+        <input id="ch-power" type="number" value="7" min="0.1" step="0.1">
+      </div>
+      <div class="ff">
+        <label>Adapter type</label>
+        <select id="ch-adapter">
+          <option value="simulator">simulator (dev / no hardware)</option>
+          <option value="ocpp">ocpp (real OCPP charger / retrofit)</option>
+        </select>
+        <span class="hint">Flip to <b>ocpp</b> at hardware cutover.</span>
+      </div>
+    </div>
+
+    <div class="modal-err" id="ch-err"></div>
+    <div class="modal-ok"  id="ch-ok"></div>
+    <button class="btn-submit-prop" id="ch-submit">Add charger</button>
+  </div>
+</div>
+
 <script>
 'use strict';
 
 // ── Admin auth ──────────────────────────────────────────────────────────────
 const TOKEN_KEY = 'enebula_admin_token';
 let TOKEN = localStorage.getItem(TOKEN_KEY) || '';
+let lastFleet = [];   // most recent /ops/fleet result (for the charger modal)
 
 function authHeaders() {
   return TOKEN ? { 'Authorization': `Bearer ${TOKEN}` } : {};
@@ -713,6 +776,7 @@ async function fetchAll() {
       authGet('/ops/sessions/active'),
     ]);
     el('err').classList.remove('show');
+    lastFleet = fleet;          // for the charger modal's property dropdown
     renderKPIs(fleet, health, active);
     renderLive(active);
     renderHealth(health);
@@ -843,8 +907,17 @@ function renderHealth(chargers) {
       <td>
         <span class="${lsCls}" data-rel-time="${c.last_seen_at || ''}">${lsText}</span>
       </td>
-      <td style="font-size:.8rem;">${sessCell}</td>`;
+      <td style="font-size:.8rem;">${sessCell}</td>
+      <td><button class="btn-edit-ch" data-code="${esc(c.code)}">Edit</button></td>`;
     tbody.appendChild(tr);
+  });
+
+  // Wire up the per-row Edit buttons.
+  tbody.querySelectorAll('.btn-edit-ch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const c = chargers.find(x => x.code === btn.dataset.code);
+      if (c) openChargerModal(c);
+    });
   });
 }
 
@@ -960,6 +1033,107 @@ document.getElementById('btn-submit-prop').addEventListener('click', async () =>
     errEl.textContent = 'Could not reach server.';
   } finally {
     btn.disabled = false; btn.textContent = 'Create property & manager';
+  }
+});
+
+// ── Add / Edit Charger modal ────────────────────────────────────────────────
+
+let chEditCode = null;   // null = add mode; a code = edit mode
+
+function openChargerModal(charger /* optional, edit mode */) {
+  const bg = el('ch-modal-bg');
+  el('ch-err').textContent = '';
+  el('ch-ok').textContent  = '';
+
+  if (charger) {
+    // Edit mode: code + property are fixed.
+    chEditCode = charger.code;
+    el('ch-modal-title').textContent = 'Edit charger ' + charger.code;
+    el('ch-prop-wrap').style.display = 'none';
+    el('ch-code').value = charger.code;
+    el('ch-code').disabled = true;
+    el('ch-name').value = charger.name || '';
+    el('ch-connector').value = charger.connector_type || 'GBT';
+    el('ch-power').value = charger.power_kw || 7;
+    el('ch-adapter').value = charger.adapter_type || 'simulator';
+    el('ch-submit').textContent = 'Save changes';
+  } else {
+    // Add mode: populate the property dropdown from the latest fleet.
+    chEditCode = null;
+    el('ch-modal-title').textContent = 'Add charger';
+    el('ch-prop-wrap').style.display = '';
+    const sel = el('ch-prop');
+    sel.innerHTML = lastFleet.map(p =>
+      `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    el('ch-code').value = '';
+    el('ch-code').disabled = false;
+    el('ch-name').value = '';
+    el('ch-connector').value = 'GBT';
+    el('ch-power').value = 7;
+    el('ch-adapter').value = 'simulator';
+    el('ch-submit').textContent = 'Add charger';
+  }
+  bg.classList.add('open');
+}
+
+function closeChargerModal() { el('ch-modal-bg').classList.remove('open'); }
+
+el('btn-open-charger').addEventListener('click', () => {
+  if (!lastFleet.length) { alert('No properties yet — add a property first.'); return; }
+  openChargerModal();
+});
+el('ch-close').addEventListener('click', closeChargerModal);
+el('ch-modal-bg').addEventListener('click', e => {
+  if (e.target === el('ch-modal-bg')) closeChargerModal();
+});
+
+el('ch-submit').addEventListener('click', async () => {
+  const errEl = el('ch-err'), okEl = el('ch-ok');
+  errEl.textContent = ''; okEl.textContent = '';
+
+  const name      = el('ch-name').value.trim() || null;
+  const connector = el('ch-connector').value.trim() || 'GBT';
+  const power     = parseFloat(el('ch-power').value) || 0;
+  const adapter   = el('ch-adapter').value;
+
+  if (power <= 0) { errEl.textContent = 'Power must be greater than 0.'; return; }
+
+  const btn = el('ch-submit');
+  btn.disabled = true;
+  const original = btn.textContent;
+  btn.textContent = chEditCode ? 'Saving…' : 'Adding…';
+
+  try {
+    let res, data;
+    if (chEditCode) {
+      // PATCH existing charger.
+      res = await fetch(`/api/ops/chargers/${encodeURIComponent(chEditCode)}`, {
+        method: 'PATCH',
+        headers: {'Content-Type':'application/json', ...authHeaders()},
+        body: JSON.stringify({ name, connector_type: connector,
+                               power_kw: power, adapter_type: adapter }),
+      });
+    } else {
+      // POST new charger.
+      const code = el('ch-code').value.trim();
+      if (!code) { errEl.textContent = 'Charger code is required.'; btn.disabled=false; btn.textContent=original; return; }
+      res = await fetch('/api/ops/chargers', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json', ...authHeaders()},
+        body: JSON.stringify({ property_id: parseInt(el('ch-prop').value, 10),
+                               code, name, connector_type: connector,
+                               power_kw: power, adapter_type: adapter }),
+      });
+    }
+    data = await res.json();
+    if (res.status === 401 || res.status === 403) { signOut(); return; }
+    if (!res.ok) { errEl.textContent = data.detail || 'Error saving charger.'; return; }
+    okEl.textContent = `Saved: ${data.code} (${data.adapter_type}) — ${data.property_name}`;
+    setTimeout(() => { closeChargerModal(); fetchAll(); }, 1200);
+  } catch(e) {
+    errEl.textContent = 'Could not reach server.';
+  } finally {
+    btn.disabled = false; btn.textContent = original;
   }
 });
 </script>

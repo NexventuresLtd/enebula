@@ -219,6 +219,41 @@ class PropertyCreatedResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Charger management (ops console)
+# ---------------------------------------------------------------------------
+
+class ChargerCreateRequest(BaseModel):
+    property_id: int
+    code: str = Field(..., min_length=1, max_length=40)
+    name: str | None = None
+    connector_type: str = "GBT"
+    power_kw: float = Field(7.0, gt=0)
+    adapter_type: str = "simulator"
+
+
+class ChargerUpdateRequest(BaseModel):
+    # All optional — only the provided fields change. `code` is immutable
+    # (it's printed on the QR sticker).
+    name: str | None = None
+    connector_type: str | None = None
+    power_kw: float | None = Field(None, gt=0)
+    adapter_type: str | None = None
+
+
+class ChargerAdminInfo(BaseModel):
+    id: int
+    property_id: int
+    property_name: str
+    code: str
+    name: str | None
+    connector_type: str
+    power_kw: float
+    status: str
+    adapter_type: str
+    last_seen_at: datetime | None
+
+
+# ---------------------------------------------------------------------------
 # Hotel manager dashboard
 # ---------------------------------------------------------------------------
 
