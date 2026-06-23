@@ -254,6 +254,32 @@ class ChargerAdminInfo(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Guest wallet admin (ops console) — manual adjustment / refund recording
+# ---------------------------------------------------------------------------
+
+class WalletTxnInfo(BaseModel):
+    type: str               # deposit | charge | refund | adjustment
+    amount: int             # signed RWF
+    balance_after: int
+    note: str | None
+    created_at: datetime | None
+
+
+class GuestWalletAdminInfo(BaseModel):
+    found: bool
+    phone: str
+    name: str | None = None
+    balance: int = 0
+    currency: str
+    recent: list[WalletTxnInfo] = []
+
+
+class WalletAdjustRequest(BaseModel):
+    amount: int = Field(..., description="Signed RWF; positive adds, negative removes. Non-zero.")
+    reason: str = Field(..., min_length=1, description="Why (audit trail), e.g. 'cash refund of leftover balance'")
+
+
+# ---------------------------------------------------------------------------
 # Hotel manager dashboard
 # ---------------------------------------------------------------------------
 

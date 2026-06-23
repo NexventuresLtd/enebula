@@ -45,18 +45,19 @@ from app.database import get_db, SessionLocal
 from app.charger.ocpp import ocpp_server
 from app.models import (
     Charger, ChargerStatus, Guest, Manager, Payment, PaymentStatus,
-    Property, Session, SessionState,
+    Property, Session, SessionState, WalletTransaction,
 )
 from app.api.schemas import (
     ActiveSessionOpsInfo, AdminLoginRequest, AdminTokenResponse,
     ChargerAdminInfo, ChargerCreateRequest, ChargerDashInfo,
     ChargerHealthInfo, ChargerInfo, ChargerUpdateRequest,
-    DashboardSummary, HotelChargerInfo, HotelSessionInfo, HotelSummaryResponse,
-    ManagerLoginRequest, ManagerTokenResponse, MessageResponse,
-    PeriodSummary, PinSetRequest, PinVerifyRequest,
+    DashboardSummary, GuestWalletAdminInfo, HotelChargerInfo, HotelSessionInfo,
+    HotelSummaryResponse, ManagerLoginRequest, ManagerTokenResponse,
+    MessageResponse, PeriodSummary, PinSetRequest, PinVerifyRequest,
     PropertyCreateRequest, PropertyCreatedResponse,
     PropertyOpsInfo, SessionDashInfo, SessionInfo, SessionStartRequest,
-    TopupInfo, TopupStartRequest, WalletInfo,
+    TopupInfo, TopupStartRequest, WalletAdjustRequest, WalletInfo,
+    WalletTxnInfo,
 )
 from app.charger import known_adapter_types
 from app.services import payment as payment_service
@@ -940,6 +941,64 @@ def update_charger(code: str, req: ChargerUpdateRequest,
     db.commit()
     db.refresh(charger)
     return _charger_admin_info(db, charger)
+
+
+# ---------------------------------------------------------------------------
+# Guest wallet — admin lookup + manual adjustment (ops console)
+# For the pilot, refunds are handled out-of-band (cash / manual MoMo) and the
+# admin records the change here; every change goes through the wallet ledger.
+# ---------------------------------------------------------------------------
+
+def _guest_wallet_info(db: DbSession, guest: Guest) -> GuestWalletAdminInfo:
+    recent = (
+        db.query(WalletTransaction)
+        .filter(WalletTransaction.guest_id == guest.id)
+        .order_by(WalletTransaction.id.desc())
+        .limit(10)
+        .all()
+    )
+    return GuestWalletAdminInfo(
+        found=True, phone=guest.phone, name=guest.name,
+        balance=guest.wallet_balance, currency=settings.currency,
+        recent=[WalletTxnInfo(
+            type=t.type.value, amount=t.amount,
+            balance_after=t.balance_after, note=t.note,
+            created_at=t.created_at,
+        ) for t in recent],
+    )
+
+
+@app.get("/api/ops/guests/{phone}", response_model=GuestWalletAdminInfo)
+def ops_get_guest(phone: str, db: DbSession = Depends(get_db),
+                  _admin: dict = Depends(_get_admin)):
+    """Look up a guest's wallet (balance + recent ledger) by phone."""
+    guest = db.query(Guest).filter(Guest.phone == phone.strip()).first()
+    if guest is None:
+        return GuestWalletAdminInfo(found=False, phone=phone.strip(),
+                                    currency=settings.currency)
+    return _guest_wallet_info(db, guest)
+
+
+@app.post("/api/ops/guests/{phone}/adjust", response_model=GuestWalletAdminInfo)
+def ops_adjust_guest(phone: str, req: WalletAdjustRequest,
+                     db: DbSession = Depends(get_db),
+                     _admin: dict = Depends(_get_admin)):
+    """Apply a signed manual wallet adjustment (e.g. zero leftover balance
+    after a cash refund). Recorded as an ADJUSTMENT ledger entry; never lets
+    the balance go negative."""
+    guest = db.query(Guest).filter(Guest.phone == phone.strip()).first()
+    if guest is None:
+        raise HTTPException(404, f"No guest with phone '{phone.strip()}'.")
+    if req.amount == 0:
+        raise HTTPException(400, "Adjustment amount cannot be zero.")
+    try:
+        wallet_service.adjust(db, guest, req.amount,
+                              note=f"Ops adjustment: {req.reason}")
+    except wallet_service.InsufficientFunds as exc:
+        raise HTTPException(400, str(exc))
+    db.commit()
+    db.refresh(guest)
+    return _guest_wallet_info(db, guest)
 
 
 # ---------------------------------------------------------------------------

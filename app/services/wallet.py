@@ -123,3 +123,24 @@ def refund(db: DbSession, guest: Guest, amount: int, note: str = "",
     return _apply(db, guest, TxnType.REFUND, -amount,
                   note=note or f"Refund of {amount} RWF",
                   session_id=session_id)
+
+
+def adjust(db: DbSession, guest: Guest, amount: int,
+           note: str = "") -> WalletTransaction:
+    """
+    Apply a SIGNED manual adjustment by an operator (e.g. correcting a balance,
+    or zeroing leftover balance after a cash refund handled out-of-band).
+    Positive adds money, negative removes it. Recorded as an ADJUSTMENT ledger
+    entry so it's distinguishable from deposits, charges, and refunds.
+
+    Never lets the wallet go negative. A `note` (the reason) is strongly
+    recommended for the audit trail. Does NOT commit.
+    """
+    if amount == 0:
+        raise ValueError("Adjustment amount cannot be zero.")
+    if amount < 0 and -amount > guest.wallet_balance:
+        raise InsufficientFunds(
+            f"Wallet has {guest.wallet_balance} RWF, "
+            f"cannot remove {-amount} RWF.")
+    return _apply(db, guest, TxnType.ADJUSTMENT, amount,
+                  note=note or f"Manual adjustment of {amount:+d} RWF")
