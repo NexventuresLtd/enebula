@@ -401,6 +401,7 @@
     <span>· <span class="cd" id="countdown">30s</span></span>
     <button class="btn-add-prop" id="btn-open-modal">+ Add property</button>
     <button class="btn-add-prop" id="btn-open-charger">+ Add charger</button>
+    <button class="btn-add-prop" id="btn-open-wallet">Wallet</button>
     <button class="btn-ref" id="btn-ref">Refresh</button>
     <button class="btn-ref" id="btn-signout">Sign out</button>
   </div>
@@ -604,6 +605,56 @@
     <div class="modal-err" id="ch-err"></div>
     <div class="modal-ok"  id="ch-ok"></div>
     <button class="btn-submit-prop" id="ch-submit">Add charger</button>
+  </div>
+</div>
+
+<!-- ── Guest wallet modal (lookup + manual adjustment) ───────────── -->
+<div class="modal-bg" id="w-modal-bg">
+  <div class="modal">
+    <div class="modal-hdr">
+      <div class="modal-title">Guest wallet</div>
+      <button class="modal-close" id="w-close">&times;</button>
+    </div>
+
+    <div class="fgrid">
+      <div class="ff" style="grid-column:1/-1;">
+        <label>Guest phone</label>
+        <input id="w-phone" type="tel" placeholder="+250788123456">
+      </div>
+    </div>
+    <button class="btn-submit-prop" id="w-lookup" style="margin-top:8px;">Look up</button>
+    <div class="modal-err" id="w-err"></div>
+
+    <!-- Results + adjustment (shown after a successful lookup) -->
+    <div id="w-result" style="display:none;margin-top:14px;">
+      <div class="split-note" style="font-size:.85rem;">
+        <b id="w-name"></b> · <span id="w-phone-out"></span><br>
+        Balance: <b id="w-balance" style="color:var(--g);"></b> RWF
+      </div>
+
+      <div class="msec">Recent ledger</div>
+      <div class="tw" style="max-height:180px;overflow-y:auto;">
+        <table><tbody id="w-ledger"></tbody></table>
+      </div>
+
+      <div class="msec">Manual adjustment</div>
+      <div class="split-note" style="font-size:.72rem;margin-bottom:8px;">
+        Signed RWF — negative to remove (e.g. after a cash refund), positive to
+        correct. Recorded in the ledger; balance can't go below 0.
+      </div>
+      <div class="fgrid">
+        <div class="ff">
+          <label>Amount (RWF, signed)</label>
+          <input id="w-amount" type="number" step="1" placeholder="-4500">
+        </div>
+        <div class="ff">
+          <label>Reason *</label>
+          <input id="w-reason" type="text" placeholder="cash refund of leftover balance">
+        </div>
+      </div>
+      <div class="modal-ok" id="w-ok"></div>
+      <button class="btn-submit-prop" id="w-apply">Apply adjustment</button>
+    </div>
   </div>
 </div>
 
@@ -1136,6 +1187,103 @@ el('ch-submit').addEventListener('click', async () => {
     btn.disabled = false; btn.textContent = original;
   }
 });
+
+// ── Guest wallet modal (lookup + manual adjustment) ─────────────────────────
+
+let wPhone = null;   // the phone currently loaded in the modal
+
+function openWalletModal() {
+  el('w-phone').value = '';
+  el('w-err').textContent = '';
+  el('w-result').style.display = 'none';
+  wPhone = null;
+  el('w-modal-bg').classList.add('open');
+}
+function closeWalletModal() { el('w-modal-bg').classList.remove('open'); }
+
+function renderWallet(d) {
+  wPhone = d.phone;
+  el('w-name').textContent = d.name || '(no name)';
+  el('w-phone-out').textContent = d.phone;
+  el('w-balance').textContent = fmt(d.balance);
+  const tbody = el('w-ledger');
+  if (!d.recent || !d.recent.length) {
+    tbody.innerHTML = '<tr><td style="color:var(--mut);font-size:.78rem;">No transactions yet.</td></tr>';
+  } else {
+    tbody.innerHTML = d.recent.map(t => {
+      const amt = t.amount > 0 ? `+${fmt(t.amount)}` : fmt(t.amount);
+      const col = t.amount >= 0 ? 'var(--g)' : 'var(--red)';
+      return `<tr>
+        <td style="font-size:.72rem;text-transform:uppercase;color:var(--mut);">${esc(t.type)}</td>
+        <td class="num" style="color:${col};font-weight:600;">${amt}</td>
+        <td class="num" style="font-size:.75rem;">${fmt(t.balance_after)}</td>
+        <td style="font-size:.72rem;color:var(--mut);">${esc(t.note || '')}</td>
+      </tr>`;
+    }).join('');
+  }
+  el('w-amount').value = '';
+  el('w-reason').value = '';
+  el('w-ok').textContent = '';
+  el('w-result').style.display = 'block';
+}
+
+async function walletLookup() {
+  const phone = el('w-phone').value.trim();
+  el('w-err').textContent = '';
+  if (!phone) { el('w-err').textContent = 'Enter a phone number.'; return; }
+  const btn = el('w-lookup');
+  btn.disabled = true; btn.textContent = 'Looking up…';
+  try {
+    const d = await authGet(`/ops/guests/${encodeURIComponent(phone)}`);
+    if (!d.found) {
+      el('w-result').style.display = 'none';
+      el('w-err').textContent = 'No guest with that phone number.';
+      return;
+    }
+    renderWallet(d);
+  } catch(e) {
+    if (e && (e.status === 401 || e.status === 403)) return;
+    el('w-err').textContent = 'Could not reach server.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Look up';
+  }
+}
+
+async function walletApply() {
+  const amount = parseInt(el('w-amount').value, 10);
+  const reason = el('w-reason').value.trim();
+  el('w-ok').textContent = ''; el('w-err').textContent = '';
+  if (!amount || amount === 0) { el('w-err').textContent = 'Enter a non-zero amount.'; return; }
+  if (!reason) { el('w-err').textContent = 'A reason is required (audit trail).'; return; }
+
+  const btn = el('w-apply');
+  btn.disabled = true; btn.textContent = 'Applying…';
+  try {
+    const res = await fetch(`/api/ops/guests/${encodeURIComponent(wPhone)}/adjust`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', ...authHeaders()},
+      body: JSON.stringify({ amount, reason }),
+    });
+    const data = await res.json();
+    if (res.status === 401 || res.status === 403) { signOut(); return; }
+    if (!res.ok) { el('w-err').textContent = data.detail || 'Adjustment failed.'; return; }
+    renderWallet(data);                       // refresh balance + ledger
+    el('w-ok').textContent = `New balance: ${fmt(data.balance)} RWF`;
+  } catch(e) {
+    el('w-err').textContent = 'Could not reach server.';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Apply adjustment';
+  }
+}
+
+el('btn-open-wallet').addEventListener('click', openWalletModal);
+el('w-close').addEventListener('click', closeWalletModal);
+el('w-modal-bg').addEventListener('click', e => {
+  if (e.target === el('w-modal-bg')) closeWalletModal();
+});
+el('w-lookup').addEventListener('click', walletLookup);
+el('w-phone').addEventListener('keydown', e => { if (e.key === 'Enter') walletLookup(); });
+el('w-apply').addEventListener('click', walletApply);
 </script>
 </body>
 </html>
