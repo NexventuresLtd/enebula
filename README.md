@@ -81,7 +81,7 @@ Dockerfile, docker-compose.yml   production stack (PostgreSQL + app)
 
 ## Status
 
-The software platform is complete and tested (127 automated tests).
+The software platform is complete and tested (153 automated tests).
 
 **Core**
 
@@ -99,7 +99,8 @@ The software platform is complete and tested (127 automated tests).
 - [x] Hotel partner dashboard (`/hotel`) — per-property billing (utility
       reimbursement + host fee + revenue share); guest sell price never shown
 - [x] Ops fleet console (`/ops`) — fleet health, live sessions, revenue,
-      and property + manager registration
+      property + manager registration, charger management (add + flip
+      `adapter_type`), and guest-wallet lookup + manual adjustment
 
 **Platform**
 
