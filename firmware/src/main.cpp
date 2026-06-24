@@ -202,10 +202,16 @@ void loop() {
     syncRelay();         // relay follows ocppPermitsCharge(), fail-safe
 #endif
 
+    // Poll the meter on EVERY stage so its readings (and the JSY_DEBUG raw
+    // dump) are visible over Serial even before they feed OCPP at Stage 3.
+    // For the JSY this is a real Modbus read; for the MockMeter it advances
+    // the simulated accumulator. setCharging() only matters to the MockMeter
+    // (the JSY measures actual current) and is only meaningful once a session
+    // can run, so it's gated to Stage 3.
 #if FIRMWARE_STAGE >= 3
-    meter.setCharging(relay.isEnergised());   // mock meter accrues while live
-    meter.loop();
+    meter.setCharging(relay.isEnergised());
 #endif
+    meter.loop();
 
 #if FIRMWARE_STAGE >= 4
     connectionLossSafety();
