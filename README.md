@@ -116,8 +116,9 @@ The software platform is complete and tested (127 automated tests).
 **Firmware (ESP32 retrofit — fallback hardware path, `firmware/`)**
 
 - [x] Stage 1 — Wi-Fi + OCPP 1.6J BootNotification/Heartbeat to the platform
-      (PlatformIO + MicroOcpp), fail-safe relay control, energy-meter
-      abstraction (MockMeter now, JSY-MK-333 stub for later)
+      (PlatformIO + MicroOcpp), fail-safe relay control
+- [x] Real JSY-MK-333 3-phase energy meter driver (Modbus RTU/TTL) —
+      default `METER_TYPE 1`, MockMeter as fallback
 - [ ] Stages 2–4 (written, gated behind `FIRMWARE_STAGE`) — bench-test each:
       relay via RemoteStart/Stop → MeterValues/transaction lifecycle →
       watchdog + connection-loss safe-stop. See `firmware/README.md`

@@ -79,12 +79,33 @@ window where charging is allowed during a crash-reset. Ensure this in hardware:
 |---|---|---|
 | Relay control | **26** | to the relay module IN pin |
 | Status LED | **2** | onboard LED, mirrors relay state |
-| JSY-MK-333 RX2 | **16** | ESP32 RX ← meter TX (future) |
-| JSY-MK-333 TX2 | **17** | ESP32 TX → meter RX (future) |
+| JSY-MK-333 RX2 | **16** | ESP32 RX ← meter TTL **TX** |
+| JSY-MK-333 TX2 | **17** | ESP32 TX → meter TTL **RX** |
 | Power | — | 230 V→5 V supply (e.g. Hi-Link HLK-5M05) into 5V/GND |
 
-The JSY-MK-333 meter (3-phase, Modbus RTU over TTL) is **not wired yet** — the
-firmware ships with a `MockMeter`. UART2 (16/17) is reserved for it.
+### JSY-MK-333 energy meter (Modbus RTU over TTL)
+
+3-phase, 50 A built-in CTs. Wired to **UART2**: meter TTL **TX → GPIO16**, meter
+TTL **RX → GPIO17**, common **GND**. Comms: **9600 8N1, Modbus address 0x01,
+function 0x03**. Selected by `METER_TYPE 1` in `config.h` (the default now);
+set `METER_TYPE 0` to fall back to the `MockMeter`.
+
+- **Galvanic isolation:** the meter's TTL interface is isolated from the mains
+  side (>2500 V), so the ESP32 connects directly to it safely — no extra
+  isolator needed on the data lines.
+- **Three-wire wiring quirk (important):** in the 3-wire configuration, **phase
+  B connects to the meter's N terminal**, and the meter's **B terminal is left
+  unused**. Wire L1→A, L2→**N** (not B), L3→C. Get this right or the per-phase
+  and total readings will be wrong. (Mains wiring is for the qualified
+  electrician at install; the totals we bill on come from this being correct.)
+- **What the firmware reads:** the combined 3-phase totals only —
+  total active power `0x0109-0x010A` (W) and cumulative total active energy
+  `0x0120-0x0121` (`raw/100` = kWh, reported to OCPP as Wh). No per-phase
+  summing needed.
+- **Cumulative, never reset:** the firmware never clears the meter's energy
+  registers. It reports the lifetime cumulative reading; the platform bills
+  each session as `(reading_now − reading_at_session_start)` — the same
+  `meter_start` baseline the session service already uses.
 
 ---
 
@@ -169,16 +190,31 @@ module's output, NOT a real charger yet.
 
 ### Stage 3 — MeterValues + full transaction lifecycle
 
-`FIRMWARE_STAGE 3`. The `MockMeter` accrues ~7 kWh-rate energy while the relay
-is energised; MicroOcpp samples it into MeterValues and into Start/StopTransaction.
+`FIRMWARE_STAGE 3`. The selected meter feeds MicroOcpp, which samples it into
+MeterValues and into Start/StopTransaction. With `METER_TYPE 1` (JSY-MK-333)
+this is the real meter; with `METER_TYPE 0` the `MockMeter` accrues a simulated
+~7 kW load.
 
-**Bench test**
-1. RemoteStart → watch `MeterValues` arrive at the platform with rising energy
-   (Wh) during the session.
+**Verify the meter first (before trusting billing).** The meter is polled on
+every stage, and with `JSY_DEBUG 1` it prints each reading over Serial:
+```
+[jsy333] P:ok  raw=2310 -> 2310 W | E:ok  raw=12345 -> 123450.0 Wh (123.4500 kWh)
+```
+1. With no load: power should read ~0 W; energy should match the meter's own
+   display as `raw/100` kWh. With a known load (e.g. a heater or the car
+   charging): power should track it, energy should climb.
+2. Confirm `raw/100` equals the meter's kWh display. If it doesn't, adjust
+   `JSY_ENERGY_WH_PER_COUNT` in `config.h`. `P:ERR`/`E:ERR` lines mean a failed
+   Modbus read (check wiring / address / baud) — the last good value is held.
+
+**Then the session flow**
+1. RemoteStart → `MeterValues` arrive at the platform with the energy reading
+   during the session.
 2. RemoteStop → `StopTransaction` carries the final cumulative reading; the
-   platform bills (final − start) Wh.
-   ✅ This is the same end-to-end flow already proven with the platform's
-   software simulator, now driven by the ESP32.
+   platform bills `(final − start)` — the meter is never reset, so this baseline
+   difference is the session's energy (same as the software simulator flow).
+   ✅ Same end-to-end flow already proven with the simulator, now metered by the
+   real JSY-MK-333.
 
 ### Stage 4 — watchdog + connection-loss safety
 
@@ -195,20 +231,25 @@ a 60 s connection-loss safe-stop during an active transaction.
 
 ---
 
-## Energy meter — Mock now, JSY-MK-333 later
+## Energy meter
 
 `EnergyMeter` is an interface with two implementations, selected by
 `METER_TYPE` in `config.h`:
 
-- **`MockMeter`** (`METER_TYPE 0`, default) — simulates a constant ~7 kW load,
-  accumulating Wh while charging, like the platform's software simulator.
-- **`Jsy333Meter`** (`METER_TYPE 1`) — a **stub** for the real 3-phase meter
-  over Modbus/TTL. Marked with `TODO`s and the UART2/Modbus structure roughed
-  in; **not yet tested — pending hardware.** See the header for the small
-  wiring-up task once the meter arrives.
+- **`Jsy333Meter`** (`METER_TYPE 1`, **default**) — the real JSY-MK-333 3-phase
+  meter over Modbus RTU/TTL (see the wiring section above). Reads the combined
+  3-phase total power (`0x0109`) and cumulative total energy (`0x0120`) with a
+  small hand-rolled Modbus FC-0x03 master (CRC-checked, no external library, so
+  the billing path is auditable). Holds the last-good reading on a transient
+  Modbus error so a glitch can't corrupt a session's energy.
+- **`MockMeter`** (`METER_TYPE 0`) — simulates a constant ~7 kW load,
+  accumulating Wh while charging. Use it to fall back to bench testing without
+  the meter.
 
-Leave `METER_TYPE 0` until the JSY-MK-333 is in hand and its register map is
-verified against the datasheet.
+The Modbus protocol logic (CRC-16/MODBUS, request framing, 32-bit register
+combine, and the `raw/100 kWh → Wh` scaling) was validated on the host against
+the spec's check value; confirm the live readings against the meter's own
+display with `JSY_DEBUG 1` before trusting them for billing.
 
 ---
 

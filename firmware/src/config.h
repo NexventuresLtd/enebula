@@ -49,10 +49,29 @@
 // =========================================================================
 // Energy meter selection
 // =========================================================================
-//   0 = MockMeter   — simulated ~7 kW load. Default. No hardware needed.
-//   1 = Jsy333Meter — real JSY-MK-333 over Modbus/TTL. NOT YET TESTED.
-#define METER_TYPE            0
+//   0 = MockMeter   — simulated ~7 kW load. Fallback, no hardware needed.
+//   1 = Jsy333Meter — real JSY-MK-333 over Modbus/TTL.
+#define METER_TYPE            1
 #define MOCK_METER_POWER_W    7000.0f   // simulated load while charging (W)
+
+// --- JSY-MK-333 driver tuning ---
+#define JSY_POLL_INTERVAL_MS  1000   // how often to poll the meter over Modbus
+#define JSY_READ_TIMEOUT_MS   300    // per-read response timeout
+#define JSY_DEBUG             1      // 1 = print raw + parsed readings over Serial
+                                     //     (VERIFY here before trusting billing;
+                                     //      set 0 once calibrated)
+
+// Energy unit (CONFIRMED against the JSY-MK-333 manual): the cumulative
+// three-phase active energy at 0x0120-0x0121 is a 32-bit count where
+// value = raw/100 in kWh. So 1 count = 0.01 kWh = 10 Wh. We report Wh to OCPP:
+//     energy_Wh = raw_count * JSY_ENERGY_WH_PER_COUNT
+// Left as a constant so you can still sanity-check on the bench: with
+// JSY_DEBUG=1 the raw count and computed Wh/kWh print every poll — confirm
+// (raw/100) matches the meter's own kWh display before trusting billing.
+#define JSY_ENERGY_WH_PER_COUNT   10.0f
+
+// Total active power at 0x0109-0x010A (CONFIRMED): 32-bit value already in W.
+#define JSY_POWER_W_PER_COUNT     1.0f
 
 // =========================================================================
 // GPIO pin map (ESP32-WROOM-32 dev board)
@@ -75,7 +94,7 @@
 // --- Onboard LED, mirrors the relay state for bench visibility ---
 #define PIN_STATUS_LED   2     // GPIO2 on most WROOM-32 devkits
 
-// --- UART2, reserved for the future JSY-MK-333 (unused while METER_TYPE = 0) ---
+// --- UART2 -> JSY-MK-333 (Modbus RTU over TTL). Used while METER_TYPE = 1. ---
 #define PIN_JSY_RX       16    // ESP32 RX2  <- meter TX
 #define PIN_JSY_TX       17    // ESP32 TX2  -> meter RX
 #define JSY_MODBUS_ADDR  1     // JSY-MK-333 default slave address
