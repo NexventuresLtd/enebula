@@ -1,0 +1,249 @@
+package admin_test
+
+import (
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/enebula/charge/internal/admin"
+	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/wallet"
+)
+
+func adjustPath(id uuid.UUID) string {
+	return "/api/v1/admin/customers/" + id.String() + "/wallet/adjust"
+}
+
+func (e *env) balanceOf(walletID uuid.UUID) int64 {
+	e.t.Helper()
+	var b int64
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `SELECT balance FROM wallets WHERE id = $1`, walletID).Scan(&b))
+	return b
+}
+
+func TestWalletAdjust_AuditedAndIdempotent(t *testing.T) {
+	e := newEnv(t)
+	u, w, _ := e.customer()
+	actor, tok := e.staff(identity.RoleEnebulaAdmin, nil)
+	body := map[string]any{"amount": 1500, "reason": "Goodwill credit after a failed session"}
+
+	r := e.do(http.MethodPost, adjustPath(u), tok, body)
+	assert.Equal(t, http.StatusBadRequest, r.status, "an Idempotency-Key is required")
+	assert.Equal(t, "idempotency_key_required", r.code())
+
+	key := header("Idempotency-Key", "adj-0001")
+	r = e.do(http.MethodPost, adjustPath(u), tok, body, key)
+	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
+	assert.EqualValues(t, 1500, r.data()["balance_rwf"])
+	assert.Equal(t, false, r.data()["replayed"])
+
+	// The same key again: the original answer, no second entry, no second audit row.
+	r = e.do(http.MethodPost, adjustPath(u), tok, body, key)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Equal(t, true, r.data()["replayed"])
+	assert.EqualValues(t, 1500, e.balanceOf(w))
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM wallet_ledger_entries WHERE wallet_id = $1`, w))
+	rows := e.auditRows("wallet.adjust")
+	require.Len(t, rows, 1)
+	assert.Equal(t, actor.String(), rows[0]["actor_id"])
+	assert.Equal(t, "user:"+u.String(), rows[0]["target"])
+	d := rows[0]["detail"].(map[string]any)
+	assert.EqualValues(t, 1500, d["amount"])
+	assert.EqualValues(t, 1500, d["balance_after"])
+	assert.Equal(t, "Goodwill credit after a failed session", d["reason"])
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM wallet_ledger_entries WHERE wallet_id = $1 AND created_by = $2
+		AND type = 'adjustment'`, w, actor))
+
+	// The same key with another amount is a conflict.
+	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": 99, "reason": "Different amount"}, key)
+	assert.Equal(t, http.StatusConflict, r.status, "%s", r.raw)
+	assert.Equal(t, "idempotency_conflict", r.code())
+
+	// A debit that would go below zero.
+	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": -1501, "reason": "Too much"},
+		header("Idempotency-Key", "adj-0002"))
+	assert.Equal(t, http.StatusConflict, r.status, "%s", r.raw)
+	assert.Equal(t, "insufficient_funds", r.code())
+	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": -1500, "reason": "Reverse goodwill"},
+		header("Idempotency-Key", "adj-0003"))
+	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
+	assert.EqualValues(t, 0, e.balanceOf(w))
+	require.NoError(t, e.ws.Verify(e.ctx, w))
+
+	// Validation.
+	for _, b := range []any{
+		map[string]any{"amount": 0, "reason": "zero"},
+		map[string]any{"amount": 10, "reason": "no"},
+		map[string]any{"amount": 10},
+		map[string]any{"amount": 1.5, "reason": "fraction"},
+		`{"amount": 10, "reason": "fine reason", "note": "x"}`,
+	} {
+		r := e.do(http.MethodPost, adjustPath(u), tok, b, header("Idempotency-Key", uuid.NewString()))
+		assert.Equal(t, http.StatusBadRequest, r.status, "%v: %s", b, r.raw)
+	}
+	// Unknown customers and staff accounts are not found.
+	r = e.do(http.MethodPost, adjustPath(uuid.New()), tok, body, header("Idempotency-Key", uuid.NewString()))
+	assert.Equal(t, http.StatusNotFound, r.status)
+	r = e.do(http.MethodPost, adjustPath(actor), tok, body, header("Idempotency-Key", uuid.NewString()))
+	assert.Equal(t, http.StatusNotFound, r.status)
+	// operations_manager reads customers but cannot adjust.
+	r = e.do(http.MethodPost, adjustPath(u), e.token(identity.RoleOperationsManager, nil), body,
+		header("Idempotency-Key", uuid.NewString()))
+	assert.Equal(t, http.StatusForbidden, r.status)
+}
+
+// The audit row commits with the change or not at all.
+func TestAdminWrites_AuditInSameTransaction(t *testing.T) {
+	e := newEnv(t)
+	u, w, _ := e.customer()
+	tok := e.admin()
+	admin.FailAfterAudit(e.svc, func(action string) error { return errors.New("injected after " + action) })
+
+	r := e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": 500, "reason": "rolled back"},
+		header("Idempotency-Key", "rb-1"))
+	assert.Equal(t, http.StatusInternalServerError, r.status)
+	assert.EqualValues(t, 0, e.balanceOf(w))
+	assert.Zero(t, e.count(`SELECT count(*) FROM wallet_ledger_entries WHERE wallet_id = $1`, w))
+
+	r = e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/suspend", tok, map[string]any{"reason": "rolled back"})
+	assert.Equal(t, http.StatusInternalServerError, r.status)
+	assert.Zero(t, e.count(`SELECT count(*) FROM users WHERE id = $1 AND suspended`, u))
+
+	require.NoError(t, e.ws.SetPIN(e.ctx, u, "1234"))
+	r = e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/pin/reset", tok, map[string]any{"reason": "rolled back"})
+	assert.Equal(t, http.StatusInternalServerError, r.status)
+	st, err := e.ws.PINStatus(e.ctx, u)
+	require.NoError(t, err)
+	assert.True(t, st.HasPIN)
+
+	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs`), "no audit row survives a rolled-back change")
+}
+
+func TestSuspendedCustomerCannotAuthorize(t *testing.T) {
+	e := newEnv(t)
+	u, _, custTok := e.customer()
+	// The customer's token works on a protected customer route before.
+	r := e.do(http.MethodGet, "/api/v1/auth/me", custTok, nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	var families int
+	families = e.count(`SELECT count(*) FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL`, u)
+	require.Equal(t, 1, families)
+
+	actor, tok := e.staff(identity.RoleSuperAdmin, nil)
+	r = e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/suspend", tok, map[string]any{"reason": "Chargeback fraud"})
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Equal(t, true, r.data()["suspended"])
+
+	r = e.do(http.MethodGet, "/api/v1/auth/me", custTok, nil)
+	assert.Equal(t, http.StatusForbidden, r.status)
+	assert.Equal(t, "account_suspended", r.code(), "identity rejects the suspended customer on every request")
+	assert.Zero(t, e.count(`SELECT count(*) FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL`, u),
+		"refresh tokens are revoked")
+	rows := e.auditRows("customer.suspend")
+	require.Len(t, rows, 1)
+	assert.Equal(t, actor.String(), rows[0]["actor_id"])
+	assert.Equal(t, "Chargeback fraud", rows[0]["detail"].(map[string]any)["reason"])
+
+	r = e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/suspend", tok, map[string]any{"reason": "again"})
+	assert.Equal(t, http.StatusConflict, r.status)
+	assert.Equal(t, "already_suspended", r.code())
+
+	r = e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/unsuspend", tok, map[string]any{"reason": "Resolved with bank"})
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Equal(t, false, r.data()["suspended"])
+	assert.Len(t, e.auditRows("customer.unsuspend"), 1)
+	r = e.do(http.MethodGet, "/api/v1/auth/me", custTok, nil)
+	assert.Equal(t, http.StatusOK, r.status, "the access token works again once unsuspended")
+}
+
+func TestPINReset(t *testing.T) {
+	e := newEnv(t)
+	u, _, _ := e.customer()
+	require.NoError(t, e.ws.SetPIN(e.ctx, u, "1234"))
+	for range wallet.MaxPINAttempts {
+		_, _ = e.ws.VerifyPIN(e.ctx, u, "0000")
+	}
+	path := "/api/v1/admin/customers/" + u.String() + "/pin/reset"
+
+	// support_agent reads customers but lacks wallet:adjust.
+	r := e.do(http.MethodPost, path, e.token(identity.RoleSupportAgent, nil), map[string]any{"reason": "forgot PIN"})
+	assert.Equal(t, http.StatusForbidden, r.status)
+
+	r = e.do(http.MethodPost, path, e.admin(), map[string]any{"reason": "Customer forgot PIN, ID checked"})
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	st, err := e.ws.PINStatus(e.ctx, u)
+	require.NoError(t, err)
+	assert.Equal(t, wallet.PINStatus{}, st)
+	rows := e.auditRows("customer.pin_reset")
+	require.Len(t, rows, 1)
+	assert.NotContains(t, rows[0]["detail"], "pin_hash")
+	require.NoError(t, e.ws.SetPIN(e.ctx, u, "4321"))
+}
+
+func TestCustomers_SearchAndDetail(t *testing.T) {
+	e := newEnv(t)
+	u, w, _ := e.customerWithPhone("+250788123456")
+	e.exec(`UPDATE customer_profiles SET full_name = 'Alice 100%_Real' WHERE user_id = $1`, u)
+	other, _, _ := e.customerWithPhone("+250789000111")
+	e.exec(`UPDATE customer_profiles SET full_name = 'Bob Plain' WHERE user_id = $1`, other)
+	require.NoError(t, e.ws.SetPIN(e.ctx, u, "1234"))
+	s := e.site("Detail Hotel")
+	p := e.payment(u, 5000, "successful", now)
+	e.credit(p, w, 5000)
+	sess := e.session(sessionRow{user: u, connector: s.connectors[0].ID, state: "completed", costRWF: 200,
+		stoppedAt: ptr(now)})
+	e.charge(w, sess, 200)
+	tok := e.token(identity.RoleSupportAgent, nil)
+
+	search := func(q string) []string {
+		t.Helper()
+		r := e.do(http.MethodGet, "/api/v1/admin/customers?q="+q, tok, nil)
+		require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+		out := []string{}
+		for _, it := range r.list() {
+			out = append(out, it.(map[string]any)["id"].(string))
+		}
+		return out
+	}
+	assert.Equal(t, []string{u.String()}, search("0788123456"), "a full phone in any spelling")
+	assert.Equal(t, []string{u.String()}, search("%2B250%20788%20123%20456"))
+	assert.Equal(t, []string{u.String()}, search("078812"), "a phone prefix")
+	assert.Equal(t, []string{u.String()}, search("alice"), "a name, case-insensitive")
+	assert.Equal(t, []string{u.String()}, search("100%25_"), "wildcards are literal")
+	assert.Empty(t, search("A%25e"), "% is not a wildcard (it would match Alice)")
+	assert.Empty(t, search("B_b"), "_ is not a wildcard (it would match Bob)")
+	assert.ElementsMatch(t, []string{u.String(), other.String()}, search(""), "no query lists recent customers")
+
+	r := e.do(http.MethodGet, "/api/v1/admin/customers?q=alice", tok, nil)
+	item := r.list()[0].(map[string]any)
+	assert.Equal(t, "+25078*****56", item["phone"])
+	assert.NotContains(t, string(r.raw), "+250788123456")
+
+	r = e.do(http.MethodGet, "/api/v1/admin/customers/"+u.String(), tok, nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	d := r.data()
+	c := d["customer"].(map[string]any)
+	assert.Equal(t, "+25078*****56", c["phone"])
+	assert.Equal(t, true, c["pin"].(map[string]any)["has_pin"])
+	wl := d["wallet"].(map[string]any)
+	assert.EqualValues(t, 4800, wl["balance_rwf"])
+	assert.Len(t, d["ledger"], 2)
+	assert.Len(t, d["sessions"], 1)
+	pays := d["payments"].([]any)
+	require.Len(t, pays, 1)
+	assert.Equal(t, "+25078*****56", pays[0].(map[string]any)["phone"])
+	for _, secret := range []string{"pin_hash", "password_hash", "idempotency_key", "+250788123456", "$2a$"} {
+		assert.NotContains(t, string(r.raw), secret)
+	}
+
+	r = e.do(http.MethodGet, "/api/v1/admin/customers/"+uuid.NewString(), tok, nil)
+	assert.Equal(t, http.StatusNotFound, r.status)
+	r = e.do(http.MethodGet, "/api/v1/admin/customers?q="+string(make([]byte, 0))+"x", e.token(identity.RolePartnerAdmin, &s.org.ID), nil)
+	assert.Equal(t, http.StatusForbidden, r.status)
+	_ = time.Second
+}
