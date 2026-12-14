@@ -29,23 +29,17 @@ func (s *Service) confirmByPolling(ctx context.Context, prov Provider, ev *Webho
 	if err != nil {
 		return false, err
 	}
-	if p.Provider != prov.Name() {
+	// An unsigned delivery never chooses what is polled nor what is stored:
+	// the read uses the stored provider reference, or (none stored) our
+	// reference alone. Accepted consequence (R73/R78): if the gateway cannot
+	// answer a read keyed on our reference alone, a genuine late success of a
+	// payment without a stored reference is not credited automatically; it
+	// expires after UnansweredExpiry with a payment_unconfirmed staff alert.
+	ev.ProviderRef = ""
+	if p.Provider != prov.Name() || p.Status == StatusSuccessful || p.Status == ev.Status {
 		return true, nil
 	}
-	// The stored provider reference wins; the event's (from an unsigned
-	// delivery) is used only to poll a payment that has none, and is recorded
-	// only once that poll confirmed it.
-	pollRef := p.ProviderRef
-	if pollRef != "" {
-		ev.ProviderRef = ""
-	} else {
-		pollRef = ev.ProviderRef
-	}
-	if p.Status == StatusSuccessful || p.Status == ev.Status {
-		ev.ProviderRef = ""
-		return true, nil
-	}
-	res, err := prov.Status(ctx, pollRef, p.Reference)
+	res, err := prov.Status(ctx, p.ProviderRef, p.Reference)
 	if err != nil {
 		s.touch(ctx, p.ID)
 		s.log.Warn().Str("payment_id", p.ID.String()).Str("error_code", errCode(err)).

@@ -57,14 +57,17 @@ func TestReconcile_IntouchPayNeverResentByDefault(t *testing.T) {
 	assert.Equal(t, 1, e.alerts("payment_unconfirmed"))
 	assert.Equal(t, 1, i.gw.Count("/requestpayment/"))
 
-	// a genuine late success callback is still credited after confirmation
+	// R78 (accepted consequence): this gateway cannot answer a read keyed on
+	// our reference alone, so a late success callback cannot be confirmed: no
+	// credit, the payment stays expired and staff settle it by hand from the
+	// payment_unconfirmed alert. The callback's gateway id is never used.
 	i.gw.Settle(p.Reference, "01")
 	_, err = e.callback(i, p.Reference, "01")
 	require.NoError(t, err)
-	assert.EqualValues(t, 5000, e.balance(walletID), "confirmed with the callback's gateway id")
-	_, _, ref := e.row(p.ID)
-	require.NotNil(t, ref)
-	assert.Equal(t, p.Reference+"|"+i.gw.TransactionID(p.Reference), *ref, "recorded once confirmed")
+	assert.Zero(t, e.balance(walletID))
+	st, _, ref := e.row(p.ID)
+	assert.Equal(t, "expired", st)
+	assert.Nil(t, ref)
 }
 
 // R73 (b): with INTOUCHPAY_ALLOW_RESUBMIT, at most one extra requestpayment per
@@ -85,6 +88,8 @@ func TestReconcile_IntouchPayAllowResubmitAtMostOnce(t *testing.T) {
 		assert.Equal(t, "pending", st, "2400 duplicate is ambiguous: still pending")
 	}
 	assert.Equal(t, 2, i.gw.Count("/requestpayment/"), "the original plus at most one re-send")
+	assert.Equal(t, 2, e.count(`SELECT count(*) FROM payment_attempts WHERE payment_id = $1`, p.ID),
+		"no further attempt rows once the re-send limit is reached")
 	assert.LessOrEqual(t, i.gw.Count("/gettransactionstatus/"), 1, "no probe once the limit is reached")
 }
 

@@ -132,6 +132,10 @@ func (p Provider) String() string { return "intouchpay.Provider{base_url: " + p.
 // GoString implements fmt.GoStringer.
 func (p Provider) GoString() string { return p.String() }
 
+// MaxSubmissions implements payments.SubmissionLimiter: the first
+// submission plus at most one re-send.
+func (p *Provider) MaxSubmissions() int { return 2 }
+
 // Resubmittable implements payments.Resubmitter: false unless
 // INTOUCHPAY_ALLOW_RESUBMIT is set (IntouchPay has no idempotency key and the
 // re-submission probe is unverified against the real gateway).
@@ -241,6 +245,12 @@ func (p *Provider) Status(ctx context.Context, providerRef, reference string) (p
 	}
 	st := ClassifyCode(code)
 	switch {
+	case code == codeNotFound && gw == "":
+		// Asked by our reference alone, "does not exist" may only mean the
+		// gateway cannot look up by request id (unverified): unknown, never
+		// failed. With the gateway's own id (from our submission or our probe)
+		// 3100 is definitive: that exact transaction does not exist.
+		return payments.StatusResult{Status: payments.StatusPending}, nil
 	case st == payments.StatusFailed && !transactionFailures[code] && code != codeNotFound:
 		return payments.StatusResult{}, ambiguous(failureCode(code), http.StatusOK,
 			fmt.Errorf("intouchpay: status request refused (%s)", code))
@@ -266,6 +276,14 @@ func (p *Provider) status(ctx context.Context, requestTxnID, gw string) (code, g
 	m, _, err := p.post(ctx, StatusPath, "application/json", body)
 	if err != nil {
 		return "", "", err
+	}
+	// The answer's fields are undocumented: when it names the transaction,
+	// it must name the one we asked about, else it is not about our payment.
+	if echoed := str(m["requesttransactionid"]); echoed != "" && echoed != requestTxnID {
+		return "", "", ambiguous("reference_mismatch", http.StatusOK, errors.New("intouchpay: status answer names another request"))
+	}
+	if echoed := str(m["transactionid"]); echoed != "" && gw != "" && echoed != gw {
+		return "", "", ambiguous("reference_mismatch", http.StatusOK, errors.New("intouchpay: status answer names another transaction"))
 	}
 	gwOut = gw
 	if id := str(m["transactionid"]); id != "" {

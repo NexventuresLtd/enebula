@@ -34,9 +34,11 @@ import (
 //
 // IntouchPay sends no event id: EventID is "intouchpay:<reference>:<status>",
 // prefixed so it cannot collide with another provider's ids, so a redelivery
-// of the same outcome is a duplicate. ProviderRef packs the callback's gateway
-// transactionid (empty when absent); the service uses it only to poll a
-// payment that has no stored provider reference, and records it then.
+// of the same outcome is a duplicate. ProviderRef is always empty: the
+// callback's gateway transactionid is unsigned and never used to poll nor
+// stored (a key-holder could otherwise steer which transaction the confirming
+// read asks about). The confirming read uses the stored provider reference, or
+// our reference alone.
 func (p *Provider) ParseWebhook(_ context.Context, _ http.Header, q url.Values, raw []byte) (payments.WebhookEvent, error) {
 	if !p.keyOK(q.Get("key")) {
 		return payments.WebhookEvent{}, payments.ErrWebhookUnauthorized
@@ -66,9 +68,6 @@ func (p *Provider) ParseWebhook(_ context.Context, _ http.Header, q url.Values, 
 	st := ClassifyCode(code)
 	ev := payments.WebhookEvent{
 		EventID: "intouchpay:" + ref + ":" + string(st), EventType: "callback", Reference: ref, Status: st,
-	}
-	if gw := str(payload["transactionid"]); gw != "" && len(gw) <= maxReferenceSize {
-		ev.ProviderRef = PackReference(ref, gw)
 	}
 	switch st {
 	case payments.StatusPending:

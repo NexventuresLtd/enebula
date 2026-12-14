@@ -134,6 +134,16 @@ func (s *Service) reconcileOne(ctx context.Context, p Payment) error {
 			s.touch(ctx, p.ID)
 			return s.expireIfUnanswered(ctx, p)
 		}
+		if lim, ok := prov.(SubmissionLimiter); ok {
+			var n int
+			if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM payment_attempts WHERE payment_id = $1`, p.ID).Scan(&n); err != nil {
+				return fmt.Errorf("payments: counting attempts: %w", err)
+			}
+			if n >= lim.MaxSubmissions() {
+				s.touch(ctx, p.ID)
+				return s.expireIfUnanswered(ctx, p)
+			}
+		}
 		n, err := s.nextAttempt(ctx, p)
 		if err != nil {
 			return err

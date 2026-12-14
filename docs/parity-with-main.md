@@ -55,7 +55,12 @@ These are intentional differences, not parity gaps:
   callback is confirmed the same way before it ends a payment), and an ambiguous submission is
   never re-sent by default: it expires unconfirmed after 30 minutes with a staff alert unless a
   confirmed callback settles it (`INTOUCHPAY_ALLOW_RESUBMIT=true` allows one re-send, after a
-  status check). Webhook bodies are bounded by the server-wide 1 MiB limit; declared bodies over
+  status check). A confirming read never uses the gateway id from a callback: a payment with no
+  stored provider reference is confirmed only by a status read keyed on our reference, and there
+  "transaction does not exist" or an unknown code is read as unknown, never as failed. If the real
+  gateway cannot answer such a read, a genuine late success for that payment is not credited
+  automatically: it expires after 30 minutes with a `payment_unconfirmed` staff alert and staff
+  settle it by hand (see the commissioning questions in `docs/INTOUCHPAY_INTEGRATION.md`). Webhook bodies are bounded by the server-wide 1 MiB limit; declared bodies over
   64 KiB are refused before parsing.
 - The IntouchPay callback moves to `POST /api/v1/webhooks/intouchpay`; a wrong key answers 401
   (main: 403) and the key is required in production (main: optional).

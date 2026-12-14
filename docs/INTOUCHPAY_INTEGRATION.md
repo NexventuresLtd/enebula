@@ -103,3 +103,25 @@ gateway. Before go-live:
 - [ ] Confirm `gettransactionstatus` returns the expected codes for
       pending / successful / failed.
 - [ ] Confirm the timestamp format the gateway expects (`yyyymmddhhmmss`).
+
+---
+
+## 5. Commissioning questions for IntouchPay (Go rebuild, branch `enebula-charge`)
+
+The Go adapter (`backend/internal/payments/intouchpay`) takes the cautious reading on every point
+below. Ask IntouchPay before go-live, and revisit `INTOUCHPAY_ALLOW_RESUBMIT` (default `false`)
+and the payment_unconfirmed handling with the answers:
+
+1. Does `/gettransactionstatus/` accept an empty `transactionid` and look the payment up by
+   `requesttransactionid` alone? Until this is confirmed, a payment whose `requestpayment`
+   answer was lost can only be settled by staff (it expires after 30 minutes with a
+   `payment_unconfirmed` alert), and re-submission stays disabled.
+2. What are the response field names of `/gettransactionstatus/` (and of `/requestpayment/`)?
+   Does the status answer echo `requesttransactionid` / `transactionid`, and does it carry the
+   amount? (When echoed ids are present the adapter requires them to match.)
+3. What exactly do `3100` (transaction does not exist) and `2400` (duplicate transaction) mean:
+   is 3100 returned for a request id the gateway does know when no `transactionid` is sent, and
+   is a repeated `requesttransactionid` always rejected with 2400 (never collected twice)?
+4. Which timezone is the `timestamp` in (the adapter sends UTC, as the legacy app did)?
+5. Is a duplicate `requesttransactionid` rejected by the gateway in every case, including after
+   a timeout on the first request?

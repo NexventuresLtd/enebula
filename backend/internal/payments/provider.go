@@ -87,6 +87,13 @@ type Resubmitter interface {
 	Resubmittable() bool
 }
 
+// SubmissionLimiter is an optional Provider capability: at most
+// MaxSubmissions payment_attempts per payment. Past it the reconciler neither
+// calls Collect nor records another attempt; the payment expires unconfirmed.
+type SubmissionLimiter interface {
+	MaxSubmissions() int
+}
+
 // CollectResult is the provider's answer: its transaction id and status
 // (usually pending; already final when refused at submission).
 type CollectResult struct {

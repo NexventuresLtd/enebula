@@ -448,3 +448,57 @@ func TestIntouchPay_ResubmitPolicy(t *testing.T) {
 	assert.Equal(t, "resubmit_limit", pe.Code)
 	assert.Empty(t, gw.Requests(), "past the one allowed re-send: no probe, no request")
 }
+
+// R78 (b): a read with an empty gateway id treats 3100 and unknown codes as
+// unknown (pending), never failed; only explicit payer/amount failures fail.
+func TestIntouchPay_StatusByReferenceAloneNeverInfersFailure(t *testing.T) {
+	gw := intouchpaytest.New(t)
+	p := newProvider(t, gw)
+	ctx := context.Background()
+	res, err := p.Status(ctx, "", "EBC-NONE") // 3100: the gateway does not know it
+	require.NoError(t, err)
+	assert.Equal(t, payments.StatusPending, res.Status)
+	res, err = p.Status(ctx, "EBC-NONE|", "EBC-NONE")
+	require.NoError(t, err)
+	assert.Equal(t, payments.StatusPending, res.Status, "a stored ref without a gateway id is the same")
+
+	gw.Settle("EBC-F", "1005")
+	res, err = p.Status(ctx, "", "EBC-F")
+	require.NoError(t, err)
+	assert.Equal(t, payments.StatusFailed, res.Status)
+	assert.Equal(t, "insufficient_funds", res.FailureCode)
+
+	gw.RawReply("/gettransactionstatus/", `{"responsecode":"7777"}`)
+	res, err = p.Status(ctx, "", "EBC-F")
+	require.NoError(t, err)
+	assert.Equal(t, payments.StatusPending, res.Status)
+
+	// with a stored gateway id, 3100 stays definitive
+	gw2 := intouchpaytest.New(t)
+	p2 := newProvider(t, gw2)
+	res, err = p2.Status(ctx, "EBC-X|123", "EBC-X")
+	require.NoError(t, err)
+	assert.Equal(t, payments.StatusFailed, res.Status)
+}
+
+// R78 (c): ids echoed in a status answer must be ours, else it is ambiguous.
+func TestIntouchPay_StatusEchoMismatchIsAmbiguous(t *testing.T) {
+	ctx := context.Background()
+	gw := intouchpaytest.New(t)
+	gw.Settle("EBC-E", "01")
+	id := gw.TransactionID("EBC-E")
+	p := newProvider(t, gw)
+
+	gw.EchoInStatus("EBC-OTHER", "")
+	_, err := p.Status(ctx, "", "EBC-E")
+	ambiguous(t, err)
+
+	gw.EchoInStatus("EBC-E", "42")
+	_, err = p.Status(ctx, "EBC-E|"+id, "EBC-E")
+	ambiguous(t, err)
+
+	gw.EchoInStatus("EBC-E", id)
+	res, err := p.Status(ctx, "EBC-E|"+id, "EBC-E")
+	require.NoError(t, err)
+	assert.Equal(t, payments.StatusSuccessful, res.Status, "matching echoes are fine")
+}

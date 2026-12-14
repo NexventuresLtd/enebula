@@ -49,6 +49,9 @@ type Server struct {
 	dropAfter   int      // process the next n requests, then close without an answer
 	statusHTTP  int      // a non-200 status for every gettransactionstatus
 	blindByRef  bool     // a status read without transactionid answers 3100
+	byTxnOnly   bool     // a status read is looked up by transactionid alone
+	echoReq     *string  // requesttransactionid to put in status answers
+	echoTxn     *string  // transactionid to put in status answers
 	raw         map[string]string
 }
 
@@ -99,6 +102,22 @@ func (s *Server) BlindWithoutTransactionID() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.blindByRef = true
+}
+
+// LookupByTransactionIDOnly makes status reads ignore requesttransactionid
+// and look the payment up by transactionid alone (3100 when it is empty): a
+// gateway that does not bind the two ids.
+func (s *Server) LookupByTransactionIDOnly() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.byTxnOnly = true
+}
+
+// EchoInStatus puts these ids in every status answer (verbatim).
+func (s *Server) EchoInStatus(requestTxnID, transactionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.echoReq, s.echoTxn = &requestTxnID, &transactionID
 }
 
 // DropNext closes the next n connections before processing them.
@@ -230,11 +249,25 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		out = map[string]any{"status": "Pending", "success": code == "1000" || code == "01", "responsecode": code,
 			"transactionid": s.txnIDs[ref], "requesttransactionid": ref, "message": "Transaction Pending"}
 	default:
+		if s.byTxnOnly {
+			ref = ""
+			for r, id := range s.txnIDs {
+				if txn != "" && strconv.Itoa(id) == txn {
+					ref = r
+				}
+			}
+		}
 		code, ok := s.states[ref]
 		if !ok || (txn != "" && strconv.Itoa(s.txnIDs[ref]) != txn) || (txn == "" && s.blindByRef) {
 			code = "3100"
 		}
 		out = map[string]any{"success": code == "01", "responsecode": code, "status": "x", "message": "status"}
+		if s.echoReq != nil {
+			out["requesttransactionid"] = *s.echoReq
+		}
+		if s.echoTxn != nil {
+			out["transactionid"] = *s.echoTxn
+		}
 		if s.statusHTTP != 0 {
 			status = s.statusHTTP
 		}
