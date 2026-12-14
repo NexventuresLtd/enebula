@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,6 +22,8 @@ import (
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/payments"
+	"github.com/enebula/charge/internal/payments/nexpay"
 	"github.com/enebula/charge/internal/qr"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/stations"
@@ -100,6 +103,22 @@ func run() error {
 		}
 		mounts = append(mounts, wallet.Mount(walletSvc, rdb))
 
+		paySvc, err := buildPayments(cfg, pool, rdb, walletSvc, logger)
+		if err != nil {
+			return err
+		}
+		if paySvc == nil {
+			mounts = append(mounts, payments.MountUnavailable())
+		} else {
+			mounts = append(mounts, payments.Mount(paySvc))
+			// The worker stops (and is waited for) before the pool closes.
+			workerCtx, stopWorker := context.WithCancel(ctx)
+			var wg sync.WaitGroup
+			defer wg.Wait()
+			defer stopWorker()
+			wg.Go(func() { payments.NewWorker(paySvc, cfg.ReconcileInterval, logger).Run(workerCtx) })
+		}
+
 		stationSvc, err := stations.NewService(stations.Options{Pool: pool, Clock: clock.Real})
 		if err != nil {
 			return err
@@ -129,6 +148,39 @@ func run() error {
 	}
 	logger.Info().Msg("api stopped")
 	return nil
+}
+
+// buildPayments builds the payments service with its providers. With
+// PAYMENT_DEFAULT=nexpay a NexPay client that cannot be built (a malformed
+// key, a bad base URL, a malformed webhook key) stops the boot. In
+// development without NEXPAY_KEY_ID, and for the simulator (Task 11), it
+// returns nil: the payment routes answer 503 payments_unavailable.
+// Production never gets here without a key (ProductionProblems).
+func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws *wallet.Service, logger zerolog.Logger) (*payments.Service, error) {
+	providers := map[payments.Channel]payments.Provider{}
+	switch {
+	case cfg.PaymentDefault == "nexpay" && (cfg.NexPay.KeyID != "" || cfg.IsProduction()):
+		client, err := nexpay.NewClient(nexpay.Config{
+			BaseURL: cfg.NexPay.BaseURL, KeyID: cfg.NexPay.KeyID,
+			PrivateKey: cfg.NexPay.PrivateKey, WebhookKey: cfg.NexPay.WebhookKey,
+		}, nil, clock.Real, nexpay.WithLogger(logger))
+		if err != nil {
+			return nil, err
+		}
+		providers[payments.ChannelMTNMoMo] = payments.NewNexPayProvider(client, logger)
+		logger.Info().Str("nexpay_env", client.KeyEnvironment()).Msg("NexPay payments enabled for MTN MoMo")
+	case cfg.PaymentDefault == "nexpay":
+		logger.Warn().Msg("NEXPAY_KEY_ID is empty; payment routes answer 503 payments_unavailable (development only)")
+		return nil, nil
+	default:
+		logger.Warn().Str("payment_default", cfg.PaymentDefault).
+			Msg("payment provider not available yet; payment routes answer 503 payments_unavailable (development only)")
+		return nil, nil
+	}
+	return payments.NewService(payments.Options{
+		Pool: pool, Wallet: ws, Redis: rdb, Clock: clock.Real, Logger: &logger,
+		MinTopupRWF: cfg.MinTopupRWF, Providers: providers,
+	})
 }
 
 // redisClient builds the Redis client (it connects lazily). An unparsable

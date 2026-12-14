@@ -70,7 +70,7 @@ func New(d Deps, mounts ...Mount) *fiber.App {
 		app.Use(cors.New(cors.Config{
 			AllowOrigins:     d.Cfg.CORSOrigins,
 			AllowMethods:     []string{fiber.MethodGet, fiber.MethodPost, fiber.MethodPut, fiber.MethodPatch, fiber.MethodDelete, fiber.MethodOptions},
-			AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-EBC-CSRF", "X-Request-ID"},
+			AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization", "X-EBC-CSRF", "X-Request-ID", "Idempotency-Key"},
 			ExposeHeaders:    []string{"X-Request-ID", "Retry-After"},
 			AllowCredentials: true,
 			MaxAge:           600,

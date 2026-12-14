@@ -39,17 +39,17 @@ func TestRun_StatusDownUp(t *testing.T) {
 
 	var out bytes.Buffer
 	require.NoError(t, run(ctx, []string{"status"}, vars, &out))
-	assert.Equal(t, "migrate: status: version 12, 0 pending\n", out.String())
+	assert.Equal(t, "migrate: status: version 13, 0 pending\n", out.String())
 
 	out.Reset()
 	require.NoError(t, run(ctx, []string{"down"}, vars, &out))
-	assert.Equal(t, "migrate: rolled back 0012_tariff_version_guard.sql; version 11, 1 pending\n", out.String())
+	assert.Equal(t, "migrate: rolled back 0013_payment_phone_credit.sql; version 12, 1 pending\n", out.String())
 
 	out.Reset()
 	require.NoError(t, run(ctx, []string{"up"}, vars, &out))
-	assert.Equal(t, "migrate: applied 1 migration(s); version 12, 0 pending\n", out.String())
+	assert.Equal(t, "migrate: applied 1 migration(s); version 13, 0 pending\n", out.String())
 
 	out.Reset()
 	require.NoError(t, run(ctx, []string{"up"}, vars, &out))
-	assert.Equal(t, "migrate: applied 0 migration(s); version 12, 0 pending\n", out.String())
+	assert.Equal(t, "migrate: applied 0 migration(s); version 13, 0 pending\n", out.String())
 }

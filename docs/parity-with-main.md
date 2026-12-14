@@ -11,10 +11,10 @@ passes), or a recorded reason if a row is intentionally not carried over. A task
 | ID | main behavior | target (task / test name) | status |
 |----|---------------|---------------------------|--------|
 | P1 | QR to charge flow: a customer scans a charger QR, lands on the charge page for that connector and starts a session (deliberate change: opaque QR tokens replace `/charge/<code>`, see below) | Task 14 `TestQRForOtherConnectorRejected`; Task 8 QR tests `TestQR_UnknownAndRevokedIdentical`, `TestQR_RegenerateRevokesOld`, `TestQR_TokenContainsNoUUID`, `TestQR_ResolveRateLimited`, `TestQRURL` | todo |
-| P2 | Minimum top-up of 5000 RWF; deposits are positive amounts only | Task 6 `TestDeposit_PositiveOnly`; Task 10 `TestStartTopup_BelowMinimum` | todo |
+| P2 | Minimum top-up of 5000 RWF; deposits are positive amounts only | Task 6 `TestDeposit_PositiveOnly`; Task 10 `TestStartTopup_BelowMinimum` | done |
 | P3 | Wallet PIN is 4 digits, stored as a bcrypt hash; 3 wrong attempts lock the wallet (HTTP 423); a successful top-up unlocks it | Task 6 `TestPinMustBeFourDigits`, `TestPinLockout`; Task 10 `TestTopupUnlocksPIN` | done |
 | P4 | Append-only wallet ledger: the sum of entries equals the balance and the balance is never negative | Task 6 `TestLedgerSumEqualsBalance`, `TestConcurrentDeductions_NeverNegative` | done |
-| P5 | Exactly-once top-up credit, even when the provider callback races the confirm/status check | Task 10 `TestApplyStatus_CreditsOnce_UnderRace` | todo |
+| P5 | Exactly-once top-up credit, even when the provider callback races the confirm/status check | Task 10 `TestApplyStatus_CreditsOnce_UnderRace`, `TestWebhook_DuplicateAckedNotReapplied`, `TestFlow_CreditedExactlyOnceUnderRacingDeliveries` | done |
 | P6 | Sell price, buy price, host fee and VAT are locked (snapshotted) per session when it is authorized | Task 14 `TestTariffSnapshotFrozenAtAuthorization` | todo |
 | P7 | Meter tick floors to whole RWF, the final settlement rounds; auto-stop when balance is 100 RWF or less, cable unplugged, fault, or charger offline | Task 15 `TestMeter_FloorPerTickRoundAtSettlement`, `TestAutoStop_LowBalance`, `TestAutoStop_Fault`, `TestDisconnect_InterruptsThenCompletesOnReconnect` | todo |
 | P8 | Hotel dashboard: summary for today / week / month / year, chargers, sessions; formula `utility = round(kWh * buy * (1 + vat))`, `share = round(cost * share%)`, `host fee` per session, `total = sum`; the sell price is never shown to the hotel | Task 19 `TestHotelBilling_Formula`, `TestPartnerResponsesNeverContainSellPrice` | todo |

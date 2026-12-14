@@ -12,6 +12,8 @@ import (
 
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db/dbtest"
+	"github.com/enebula/charge/internal/payments/nexpay/nexpaytest"
+	"github.com/enebula/charge/internal/wallet"
 )
 
 func TestRedisClient_UnparsableURL(t *testing.T) {
@@ -58,4 +60,42 @@ func TestBootstrapIdentity_RefusesOpsEmailOwnedByNonAdmin(t *testing.T) {
 	svc, err := bootstrapIdentity(ctx, cfg, pool, rdb, quiet)
 	require.NoError(t, err)
 	assert.NotNil(t, svc)
+}
+
+func TestBuildPayments(t *testing.T) {
+	pool := dbtest.New(t)
+	quiet := zerolog.Nop()
+	ws, err := wallet.NewService(wallet.Options{Pool: pool})
+	require.NoError(t, err)
+	fake := nexpaytest.New(t)
+	base := config.Config{Env: "development", PaymentDefault: "nexpay", MinTopupRWF: 5000}
+
+	svc, err := buildPayments(base, pool, nil, ws, quiet)
+	require.NoError(t, err, "development without NEXPAY_KEY_ID still boots")
+	assert.Nil(t, svc, "and answers 503 payments_unavailable")
+
+	sim := base
+	sim.PaymentDefault = "simulator"
+	svc, err = buildPayments(sim, pool, nil, ws, quiet)
+	require.NoError(t, err)
+	assert.Nil(t, svc, "the simulator is not available yet")
+
+	ok := base
+	ok.NexPay.BaseURL, ok.NexPay.KeyID, ok.NexPay.PrivateKey = fake.URL(), fake.ClientKeyID(), fake.ClientPrivateKeyPEM()
+	ok.NexPay.WebhookKey = fake.WebhookPublicKeyBase64()
+	svc, err = buildPayments(ok, pool, nil, ws, quiet)
+	require.NoError(t, err)
+	require.NotNil(t, svc)
+	assert.True(t, svc.HasProvider())
+
+	for name, mut := range map[string]func(*config.Config){
+		"malformed webhook key": func(c *config.Config) { c.NexPay.WebhookKey = "not-base64!" },
+		"missing private key":   func(c *config.Config) { c.NexPay.PrivateKey = "" },
+		"bad base url":          func(c *config.Config) { c.NexPay.BaseURL = "ftp://x" },
+	} {
+		c := ok
+		mut(&c)
+		_, err := buildPayments(c, pool, nil, ws, quiet)
+		require.Error(t, err, "%s fails the boot", name)
+	}
 }
