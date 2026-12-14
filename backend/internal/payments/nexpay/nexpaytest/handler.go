@@ -23,6 +23,7 @@ type reply struct {
 	status   int
 	body     []byte
 	replayed bool
+	drop     bool // close the connection without answering (the answer is lost)
 }
 
 type apiError struct {
@@ -53,20 +54,30 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.dropNext > 0 {
 		s.dropNext--
 		s.mu.Unlock()
-		if hj, ok := w.(http.Hijacker); ok {
-			if conn, _, err := hj.Hijack(); err == nil {
-				_ = conn.Close()
-				return
-			}
-		}
-		panic(http.ErrAbortHandler)
+		hangUp(w)
+		return
 	}
 	out, notify := s.handleLocked(r, body)
 	s.mu.Unlock()
-	write(w, out)
+	if out.drop {
+		hangUp(w)
+	} else {
+		write(w, out)
+	}
 	if notify != nil {
 		s.notify(*notify)
 	}
+}
+
+// hangUp closes the connection with no response: a network error for the client.
+func hangUp(w http.ResponseWriter) {
+	if hj, ok := w.(http.Hijacker); ok {
+		if conn, _, err := hj.Hijack(); err == nil {
+			_ = conn.Close()
+			return
+		}
+	}
+	panic(http.ErrAbortHandler)
 }
 
 func write(w http.ResponseWriter, out reply) {
@@ -177,7 +188,8 @@ func (s *Server) authenticateLocked(r *http.Request, body []byte) *apiError {
 
 // idempotentLocked applies NexPay's Idempotency-Key contract: a stored answer
 // (status < 500) is replayed for the same key and body, with
-// Idempotent-Replayed: true; another body is 409 idempotency_conflict.
+// Idempotent-Replayed: true; another body is 409 idempotency_conflict; a key
+// still processing is 409 request_in_progress.
 func (s *Server) idempotentLocked(r *http.Request, body []byte, run func([]byte) (reply, *nexpay.Transaction)) (reply, *nexpay.Transaction) {
 	key := r.Header.Get("Idempotency-Key")
 	if key == "" || len(key) > 255 {
@@ -189,12 +201,18 @@ func (s *Server) idempotentLocked(r *http.Request, body []byte, run func([]byte)
 		if st.hash != h {
 			return errReply(409, "idempotency_conflict", "This Idempotency-Key was already used with a different request."), nil
 		}
+		if st.processing {
+			return errReply(409, "request_in_progress", "A request with this Idempotency-Key is still being processed."), nil
+		}
 		return reply{status: st.status, body: st.body, replayed: true}, nil
 	}
 	out, changed := run(body)
-	if out.status < 500 && out.status != 401 && out.status != 429 {
-		s.idem[k] = stored{hash: h, status: out.status, body: out.body}
+	held := s.hold[key]
+	delete(s.hold, key)
+	if held || (out.status < 500 && out.status != 401 && out.status != 429) {
+		s.idem[k] = stored{hash: h, status: out.status, body: out.body, processing: held}
 	}
+	out.drop = held
 	return out, changed
 }
 

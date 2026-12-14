@@ -37,15 +37,40 @@ type Error struct {
 	Code      string
 	Message   string
 	RequestID string
+	// PriorAttemptAmbiguous: an earlier attempt of the same call was ambiguous,
+	// so this later (definitive-looking) answer does not rule the payment out.
+	PriorAttemptAmbiguous bool
 }
 
 // Error never includes request headers or bodies.
 func (e Error) Error() string { return fmt.Sprintf("NexPay %d %s: %s", e.Status, e.Code, e.Message) }
 
-// Ambiguous reports whether NexPay may have acted on the request anyway: no
-// answer (status 0), 429 or a 5xx. The caller must then settle by webhook or
-// by reading the payment back, never treat it as a refusal.
-func (e Error) Ambiguous() bool { return e.Status == 0 || e.Status == 429 || e.Status >= 500 }
+// Ambiguous reports whether NexPay may have acted on the request anyway, so
+// the caller must settle by webhook or by reading the payment back and never
+// treat it as a refusal. True for:
+//   - no answer (status 0: network error or timeout), 429 and any 5xx;
+//   - 409 request_in_progress (NexPay is still processing the same key);
+//   - invalid_response on a 2xx (NexPay accepted it; we could not read the answer);
+//   - any error after an earlier ambiguous attempt of the same call
+//     (PriorAttemptAmbiguous): a later 401/403/409/422 does not rule out that
+//     the first copy created the payment. Only NexPay's stored original answer
+//     (Idempotent-Replayed: true) is definitive.
+func (e Error) Ambiguous() bool {
+	switch {
+	case e.Status == 0, e.Status == 429, e.Status >= 500, e.PriorAttemptAmbiguous:
+		return true
+	case e.Code == codeInProgress:
+		return true
+	case e.Code == codeInvalidResponse && e.Status >= 200 && e.Status < 300:
+		return true
+	}
+	return false
+}
+
+const (
+	codeInProgress      = "request_in_progress"
+	codeInvalidResponse = "invalid_response"
+)
 
 // parseError reads NexPay's error envelope; anything else is unknown_error
 // with the X-Request-Id header. The raw body is never put in the message.
@@ -87,5 +112,5 @@ func networkError(err error) *Error {
 }
 
 func invalidResponse(status int, msg string) *Error {
-	return &Error{Status: status, Code: "invalid_response", Message: msg}
+	return &Error{Status: status, Code: codeInvalidResponse, Message: msg}
 }

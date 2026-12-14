@@ -301,3 +301,39 @@ func TestFake_FailAndDropCounters(t *testing.T) {
 	assert.Equal(t, 404, st)
 	assert.Len(t, c.fake.Requests(), 3)
 }
+
+func TestFake_InProgressIdempotencyKey(t *testing.T) {
+	c := newRaw(t)
+	c.fake.HoldInProgress("k-ip")
+	post := signed{method: "POST", target: "/api/v1/payments", idem: "k-ip", body: []byte(payBody)}
+
+	// The held request is processed but its answer is lost (connection closed).
+	ts := strconv.FormatInt(c.clk.Now().Unix(), 10)
+	nonce, _ := nexpay.NewNonce()
+	req, err := http.NewRequest("POST", c.fake.URL()+post.target, bytes.NewReader(post.body))
+	require.NoError(t, err)
+	req.Header.Set("X-NexPay-Key", c.keyID)
+	req.Header.Set("X-NexPay-Timestamp", ts)
+	req.Header.Set("X-NexPay-Nonce", nonce)
+	req.Header.Set("Idempotency-Key", "k-ip")
+	req.Header.Set("X-NexPay-Signature", nexpay.Sign(c.priv, nexpay.SigningString("POST", post.target, ts, nonce, "k-ip", post.body)))
+	req.GetBody = nil
+	res, err := http.DefaultClient.Do(req)
+	if err == nil {
+		_ = res.Body.Close()
+		t.Fatalf("held request answered %d", res.StatusCode)
+	}
+	require.Len(t, c.fake.Transactions(), 1, "NexPay created it")
+
+	st, body, hdr := c.do(post)
+	assert.Equal(t, 409, st)
+	assert.Equal(t, "request_in_progress", errCode(body))
+	assert.Empty(t, hdr.Get("Idempotent-Replayed"))
+
+	c.fake.ReleaseInProgress("k-ip")
+	st, tx, hdr := c.do(post)
+	assert.Equal(t, 201, st)
+	assert.Equal(t, c.fake.Transactions()[0].ID, tx["id"])
+	assert.Equal(t, "true", hdr.Get("Idempotent-Replayed"))
+	assert.Len(t, c.fake.Transactions(), 1)
+}

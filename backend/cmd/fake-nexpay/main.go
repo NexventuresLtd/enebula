@@ -3,7 +3,7 @@
 // sandbox numbers play their outcomes, settlements can be automatic and their
 // signed webhooks delivered. No real money. It refuses to run in production.
 //
-//	fake-nexpay --addr :8099 --client-key-id pk_test_dev --client-public-key <base64|PEM> \
+//	fake-nexpay --addr 127.0.0.1:8099 --client-key-id pk_test_dev --client-public-key <base64|PEM> \
 //	    --settle-after 3s --webhook-url http://127.0.0.1:8000/api/v1/webhooks/nexpay \
 //	    --webhook-key-out .dev/nexpay-webhook.key
 //
@@ -62,7 +62,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 
 	fs := flag.NewFlagSet("fake-nexpay", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	addr := fs.String("addr", ":8099", "listen address")
+	addr := fs.String("addr", "127.0.0.1:8099", "listen address")
 	keyID := fs.String("client-key-id", defaultKeyID, "API key id the client signs with")
 	pubFile := fs.String("client-public-key-file", "", "client Ed25519 public key file (base64 raw key or PEM)")
 	pubText := fs.String("client-public-key", "", "client Ed25519 public key (base64 raw key or PEM)")
@@ -99,7 +99,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout 
 	srvRef.Store(srv)
 	whKey := srv.WebhookPublicKeyBase64()
 	if *webhookKeyOut != "" {
-		if err := os.WriteFile(*webhookKeyOut, []byte(whKey+"\n"), 0o644); err != nil {
+		if err := writeNew(*webhookKeyOut, []byte(whKey+"\n")); err != nil {
 			srv.Close()
 			return fmt.Errorf("writing --webhook-key-out: %w", err)
 		}
@@ -141,13 +141,25 @@ func clientKey(text, file, keyOut string) (ed25519.PublicKey, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if err := os.WriteFile(keyOut, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+	if err := writeNew(keyOut, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})); err != nil {
 		return nil, false, fmt.Errorf("writing --client-key-out: %w", err)
 	}
-	if err := os.Chmod(keyOut, 0o600); err != nil { // an existing file keeps its mode on write
-		return nil, false, err
-	}
 	return pub, true, nil
+}
+
+// writeNew creates path (mode 0600) and writes data. It refuses an existing
+// file and never follows a symlink: O_EXCL with O_CREATE fails on any existing
+// path, a dangling symlink included.
+func writeNew(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("refusing to overwrite or follow an existing path: %w", err)
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // parsePublicKey accepts a base64 raw 32-byte key or a PKIX PEM public key.

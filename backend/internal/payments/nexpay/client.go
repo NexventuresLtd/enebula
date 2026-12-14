@@ -7,6 +7,14 @@
 // 5xx, network errors; 3 attempts) are re-signed with a fresh timestamp and
 // nonce and the SAME Idempotency-Key and body. Other 4xx are never retried.
 //
+// Ambiguity (see Error.Ambiguous): an error that may hide a created payment is
+// ambiguous: no answer, 429, 5xx, 409 request_in_progress, an unreadable 2xx,
+// and ANY error returned after an earlier attempt of the same call was
+// ambiguous (Error.PriorAttemptAmbiguous), because NexPay may have created the
+// payment on that attempt. The one exception is NexPay's stored original
+// answer to the key (header Idempotent-Replayed: true): it is definitive and
+// returned as it is.
+//
 // Behaviour is ported from Ijwi's proven client (backend/app/services/payments/
 // nexpay.py) and checked against NexPay's published test vector. The private
 // key is never logged, returned or put in an error message.
@@ -136,6 +144,19 @@ func httpClient(h *http.Client) *http.Client {
 	return &cp
 }
 
+// String and GoString keep an inline PEM out of any %v / %+v / %#v output.
+func (c Config) String() string {
+	pk := ""
+	if c.PrivateKey != "" {
+		pk = "[redacted]"
+	}
+	return "nexpay.Config{BaseURL: " + c.BaseURL + ", KeyID: " + c.KeyID + ", PrivateKey: " + pk +
+		", WebhookKey: " + c.WebhookKey + "}"
+}
+
+// GoString implements fmt.GoStringer.
+func (c Config) GoString() string { return c.String() }
+
 // String and GoString keep the key out of any %v / %+v / %#v output.
 func (c Client) String() string { return "nexpay.Client{key_id: " + c.keyID + "}" }
 
@@ -238,15 +259,19 @@ func (c *Client) call(ctx context.Context, method, path string, body []byte, ide
 	rawURL := c.baseURL + path
 	var last *Error
 	var lastHeader http.Header
+	ambiguousSoFar := false // an attempt of this call may have been acted on
 	for attempt := range attempts {
 		if attempt > 0 {
 			if c.sleep(ctx, c.retryDelay(attempt-1, lastHeader)) != nil {
 				break // the caller gave up while we waited
 			}
 		}
+		prior := ambiguousSoFar
 		status, hdr, resBody, err := c.attempt(ctx, method, rawURL, body, idemKey, timeout)
 		if err != nil {
 			last, lastHeader = networkError(err), nil
+			last.PriorAttemptAmbiguous = prior
+			ambiguousSoFar = true
 			if ctx.Err() != nil {
 				break
 			}
@@ -256,6 +281,13 @@ func (c *Client) call(ctx context.Context, method, path string, body []byte, ide
 			return status, resBody, nil
 		}
 		last, lastHeader = parseError(status, hdr, resBody), hdr
+		if hdr.Get("Idempotent-Replayed") == "true" {
+			break // NexPay's stored original answer: definitive, returned as is
+		}
+		last.PriorAttemptAmbiguous = prior
+		if last.Ambiguous() {
+			ambiguousSoFar = true
+		}
 		if status != http.StatusTooManyRequests && status < 500 {
 			break
 		}
@@ -315,7 +347,8 @@ func (c *Client) attempt(ctx context.Context, method, rawURL string, body []byte
 func (c *Client) retryDelay(n int, h http.Header) time.Duration {
 	if ra := strings.TrimSpace(h.Get("Retry-After")); ra != "" {
 		if secs, err := strconv.ParseFloat(ra, 64); err == nil && secs >= 0 && !math.IsInf(secs, 0) && !math.IsNaN(secs) {
-			return min(time.Duration(secs*float64(time.Second)), retryCap)
+			// clamp before converting: a huge value would overflow Duration
+			return time.Duration(min(secs, retryCap.Seconds()) * float64(time.Second))
 		}
 	}
 	backoff := min(retryBase<<n, retryCap)

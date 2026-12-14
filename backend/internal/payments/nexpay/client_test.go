@@ -313,6 +313,8 @@ func TestRetryDelay_HonoursRetryAfterCappedAt4s(t *testing.T) {
 		{"1.5", 1500 * time.Millisecond},
 		{"-3", 500 * time.Millisecond}, // invalid: backoff (rand 0)
 		{"Wed, 21 Oct 2026 07:28:00 GMT", 500 * time.Millisecond},
+		{"99999999999", 4 * time.Second}, // no Duration overflow
+		{"1e30", 4 * time.Second},
 	} {
 		srv := retryAfterServer(t, tc.header)
 		rec := &sleepRecorder{}
@@ -425,6 +427,7 @@ func TestInvalidResponse(t *testing.T) {
 		"exponent amount":   `{"id":"t1","status":"PENDING","reference":"r","amount":1e3}`,
 		"no id":             `{"status":"PENDING","reference":"r","amount":100}`,
 		"numeric status":    `{"id":"t1","status":5,"reference":"r","amount":100}`,
+		"truncated":         `{"id":"t1","status":"PENDING","pad":"` + strings.Repeat("a", 2<<20) + `"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -438,6 +441,7 @@ func TestInvalidResponse(t *testing.T) {
 			ne := asNexPayError(t, err)
 			assert.Equal(t, 201, ne.Status)
 			assert.Equal(t, "invalid_response", ne.Code)
+			assert.True(t, ne.Ambiguous(), "a 2xx means NexPay accepted it")
 		})
 	}
 }

@@ -200,3 +200,42 @@ func TestRun_AutoSettlesAndDeliversSignedWebhooks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "FAILED", settled.Status)
 }
+
+func TestRun_KeyOutputsNeverOverwriteOrFollowSymlinks(t *testing.T) {
+	pub, _ := keyPair(t)
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "existing")
+	require.NoError(t, os.WriteFile(existing, []byte("keep me"), 0o600))
+	target := filepath.Join(dir, "target")
+	require.NoError(t, os.WriteFile(target, []byte("target"), 0o600))
+	link := filepath.Join(dir, "link")
+	require.NoError(t, os.Symlink(target, link))
+	dangling := filepath.Join(dir, "dangling")
+	require.NoError(t, os.Symlink(filepath.Join(dir, "nowhere"), dangling))
+	pubArg := base64.StdEncoding.EncodeToString(pub)
+
+	for name, args := range map[string][]string{
+		"client key over a file":       {"--client-key-out", existing},
+		"client key through a symlink": {"--client-key-out", link},
+		"client key dangling symlink":  {"--client-key-out", dangling},
+		"webhook key over a file":      {"--client-public-key", pubArg, "--webhook-key-out", existing},
+		"webhook key through symlink":  {"--client-public-key", pubArg, "--webhook-key-out", link},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // it must fail before serving; if not, it stops at once
+		err := run(ctx, append([]string{"--addr", "127.0.0.1:0"}, args...), env(nil), io.Discard)
+		assert.Error(t, err, name)
+	}
+	b, _ := os.ReadFile(existing)
+	assert.Equal(t, "keep me", string(b))
+	b, _ = os.ReadFile(target)
+	assert.Equal(t, "target", string(b))
+	_, err := os.Stat(filepath.Join(dir, "nowhere"))
+	assert.True(t, os.IsNotExist(err), "a dangling symlink is not followed")
+
+	whOut := filepath.Join(dir, "wh.key")
+	start(t, []string{"--addr", "127.0.0.1:0", "--client-public-key", pubArg, "--webhook-key-out", whOut}, env(nil))
+	info, err := os.Stat(whOut)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}

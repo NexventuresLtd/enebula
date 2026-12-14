@@ -98,9 +98,10 @@ type tx struct {
 }
 
 type stored struct {
-	hash   [32]byte
-	status int
-	body   []byte
+	hash       [32]byte
+	status     int
+	body       []byte
+	processing bool // NexPay is still working on it: same-key requests get 409 request_in_progress
 }
 
 // Server is the fake NexPay.
@@ -120,6 +121,7 @@ type Server struct {
 	requests  []Request
 	failNext  []int
 	dropNext  int
+	hold      map[string]bool        // Idempotency-Keys whose next request is held in progress
 	timers    map[string]*time.Timer // pending auto-settlements by transaction id
 	closed    bool
 	settleWG  sync.WaitGroup
@@ -145,7 +147,7 @@ func NewStandalone(opts ...Option) (*Server, error) {
 	}
 	s := &Server{
 		opts: o, nonces: map[string]time.Time{}, txs: map[string]*tx{}, byRef: map[string]string{},
-		idem: map[string]stored{}, timers: map[string]*time.Timer{},
+		idem: map[string]stored{}, timers: map[string]*time.Timer{}, hold: map[string]bool{},
 	}
 	var err error
 	if _, s.webhook, err = ed25519.GenerateKey(rand.Reader); err != nil {
@@ -250,6 +252,30 @@ func (s *Server) DropNext(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.dropNext += n
+}
+
+// HoldInProgress models a request NexPay is still processing when its client
+// gives up: the next request with this Idempotency-Key is processed (a
+// transaction may be created) but its connection is closed without an answer,
+// and the key stays "processing", so same-key requests get 409
+// request_in_progress until ReleaseInProgress. NexPay never re-runs such a key
+// on its own (the merchant payments route sets no Rerun).
+func (s *Server) HoldInProgress(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hold[key] = true
+}
+
+// ReleaseInProgress finishes a held key: same-key requests then get the stored
+// original answer, with Idempotent-Replayed: true.
+func (s *Server) ReleaseInProgress(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := s.keyID + "|" + key
+	if st, ok := s.idem[k]; ok {
+		st.processing = false
+		s.idem[k] = st
+	}
 }
 
 // Requests is every request received, in order.
