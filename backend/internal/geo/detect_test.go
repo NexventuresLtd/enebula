@@ -11,6 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/enebula/charge/internal/db/dbtest"
 )
 
 // nopQuerier satisfies db.Querier; the branch tests never reach the database.
@@ -73,4 +75,33 @@ func TestEarthdistanceSQL(t *testing.T) {
 	assert.Contains(t, sql, "earth_box(ll_to_earth($1::float8, $2::float8), $3::float8) @> ll_to_earth(s.lat, s.lng)",
 		"the indexed expression, latitude first as ll_to_earth expects")
 	assert.Contains(t, sql, "earth_distance(ll_to_earth($1::float8, $2::float8), ll_to_earth(s.lat, s.lng))")
+}
+
+// TestDetect_MatchesDatabase: on a real migrated database Detect picks the
+// implementation whose functions exist there, and that implementation runs.
+// Wiring Detect to the wrong branch fails here on either kind of database.
+func TestDetect_MatchesDatabase(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	var earth, postgis bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regproc('ll_to_earth') IS NOT NULL,
+		EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis')`).Scan(&earth, &postgis))
+	r := Detect(ctx, pool)
+	switch {
+	case postgis:
+		assert.IsType(t, &postgisRepo{}, r)
+	case earth:
+		assert.IsType(t, &earthdistanceRepo{}, r)
+	default:
+		t.Fatal("geo: the test database has neither earthdistance (ll_to_earth) nor postgis")
+	}
+	_, err := r.Nearby(ctx, NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 25, Limit: 10})
+	require.NoError(t, err, "the chosen implementation's SQL runs on this database")
+
+	// The other implementation does not run here (dev: no PostGIS), which
+	// is why choosing it would break every location search.
+	if !postgis {
+		_, err := NewPostGIS(pool).Nearby(ctx, NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 25, Limit: 10})
+		assert.Error(t, err)
+	}
 }

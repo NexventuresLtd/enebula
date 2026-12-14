@@ -54,115 +54,156 @@ func hitIDs(hits []geo.Hit) []uuid.UUID {
 	return out
 }
 
-// repos returns the implementations that can run against this database:
-// earthdistance always (dev), PostGIS only where the extension is installed.
-func repos(t *testing.T, w *world) map[string]geo.Repo {
-	return map[string]geo.Repo{"earthdistance": geo.NewEarthdistance(w.pool)}
+// installed reports what the test database offers: the earthdistance
+// functions (cube + earthdistance) and the postgis extension.
+func installed(t *testing.T, w *world) (earthdistance, postgis bool) {
+	t.Helper()
+	require.NoError(t, w.pool.QueryRow(w.ctx, `SELECT
+		to_regproc('ll_to_earth') IS NOT NULL,
+		EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis')`).Scan(&earthdistance, &postgis))
+	return earthdistance, postgis
 }
 
-func TestNearby_OrdersByDistance(t *testing.T) {
-	w := newWorld(t)
-	// Kigali city centre, then stations progressively further east.
-	far := w.station("Far", -1.9441, 30.2619)   // ~22 km
-	near := w.station("Near", -1.9441, 30.0719) // ~1.1 km
-	mid := w.station("Mid", -1.9441, 30.1619)   // ~11 km
-	for name, r := range repos(t, w) {
-		t.Run(name, func(t *testing.T) {
-			hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 50, Limit: 10})
-			require.NoError(t, err)
-			assert.Equal(t, []uuid.UUID{near, mid, far}, hitIDs(hits))
-			for i := 1; i < len(hits); i++ {
-				assert.LessOrEqual(t, hits[i-1].DistanceM, hits[i].DistanceM)
-			}
-			assert.InDelta(t, 1112, hits[0].DistanceM, 15)
+// repos returns every implementation this database can run: earthdistance
+// when ll_to_earth exists (dev cluster), PostGIS when the extension is
+// installed (production image). Neither is a broken test environment.
+func repos(t *testing.T, w *world) map[string]geo.Repo {
+	t.Helper()
+	ed, pg := installed(t, w)
+	out := map[string]geo.Repo{}
+	if ed {
+		out["earthdistance"] = geo.NewEarthdistance(w.pool)
+	}
+	if pg {
+		out["postgis"] = geo.NewPostGIS(w.pool)
+	}
+	if len(out) == 0 {
+		t.Fatal("geo: the test database has neither earthdistance (ll_to_earth) nor postgis; migration 0002 did not run correctly")
+	}
+	return out
+}
 
-			page, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 50, Limit: 1, Offset: 1})
-			require.NoError(t, err)
-			assert.Equal(t, []uuid.UUID{mid}, hitIDs(page))
+// eachRepo runs check against every available implementation, each on a
+// fresh database whose fixtures setup creates.
+func eachRepo(t *testing.T, setup func(*world) func(*testing.T, geo.Repo)) {
+	t.Helper()
+	probe := newWorld(t)
+	for name := range repos(t, probe) {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			check := setup(w)
+			check(t, repos(t, w)[name])
 		})
 	}
 }
 
-func TestNearby_RadiusFilter(t *testing.T) {
-	w := newWorld(t)
-	inside := w.station("Inside", -1.9441, 30.0619+0.08)     // ~8.9 km
-	_ = w.station("Outside", -1.9441, 30.0619+0.10)          // ~11.1 km
-	_ = w.station("Other side", 1.9441, -30.0619)            // another continent
-	disabled := w.station("Disabled", -1.9441, 30.0619+0.01) // ~1.1 km
+// Kigali city centre.
+const kgLat, kgLng = -1.9441, 30.0619
+
+// oneDegreeAtEquator is 1 degree of longitude at the equator in metres:
+// 111.32 km on the WGS 84 spheroid (PostGIS) and on earthdistance's sphere
+// of radius 6378168 m; asserted within 0.5 %.
+const oneDegreeAtEquator = 111_320.0
+
+func orderingCase(w *world) func(*testing.T, geo.Repo) {
+	far := w.station("Far", kgLat, kgLng+0.2)    // ~22 km
+	near := w.station("Near", kgLat, kgLng+0.01) // ~1.1 km
+	mid := w.station("Mid", kgLat, kgLng+0.1)    // ~11 km
+	return func(t *testing.T, r geo.Repo) {
+		hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: kgLat, Lng: kgLng, RadiusKm: 50, Limit: 10})
+		require.NoError(t, err)
+		assert.Equal(t, []uuid.UUID{near, mid, far}, hitIDs(hits))
+		for i := 1; i < len(hits); i++ {
+			assert.LessOrEqual(t, hits[i-1].DistanceM, hits[i].DistanceM)
+		}
+		require.Len(t, hits, 3)
+		assert.InDelta(t, 1112, hits[0].DistanceM, 15)
+		assert.InDelta(t, 11_125, hits[1].DistanceM, 11_125*0.005)
+		assert.InDelta(t, 22_250, hits[2].DistanceM, 22_250*0.005)
+
+		page, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: kgLat, Lng: kgLng, RadiusKm: 50, Limit: 1, Offset: 1})
+		require.NoError(t, err)
+		assert.Equal(t, []uuid.UUID{mid}, hitIDs(page))
+	}
+}
+
+func radiusCase(w *world) func(*testing.T, geo.Repo) {
+	inside := w.station("Inside", kgLat, kgLng+0.08)     // ~8.9 km
+	_ = w.station("Outside", kgLat, kgLng+0.10)          // ~11.1 km
+	_ = w.station("Other side", -kgLat, -kgLng)          // another continent
+	disabled := w.station("Disabled", kgLat, kgLng+0.01) // ~1.1 km
 	off := false
 	_, err := w.svc.UpdateStation(w.ctx, stations.ScopeAll(), disabled, stations.StationPatch{Enabled: &off})
-	require.NoError(t, err)
-	for name, r := range repos(t, w) {
-		t.Run(name, func(t *testing.T) {
-			hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 10, Limit: 10})
-			require.NoError(t, err)
-			assert.Equal(t, []uuid.UUID{disabled, inside}, hitIDs(hits), "radius only; every station")
+	require.NoError(w.t, err)
+	return func(t *testing.T, r geo.Repo) {
+		hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: kgLat, Lng: kgLng, RadiusKm: 10, Limit: 10})
+		require.NoError(t, err)
+		assert.Equal(t, []uuid.UUID{disabled, inside}, hitIDs(hits), "radius only; every station")
 
-			hits, err = r.Nearby(w.ctx, geo.NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 10, Limit: 10, EnabledOnly: true})
-			require.NoError(t, err)
-			assert.Equal(t, []uuid.UUID{inside}, hitIDs(hits), "EnabledOnly drops the disabled station")
-			for _, h := range hits {
-				assert.LessOrEqual(t, h.DistanceM, 10_000.0)
-			}
-		})
+		hits, err = r.Nearby(w.ctx, geo.NearbyQuery{Lat: kgLat, Lng: kgLng, RadiusKm: 10, Limit: 10, EnabledOnly: true})
+		require.NoError(t, err)
+		assert.Equal(t, []uuid.UUID{inside}, hitIDs(hits), "EnabledOnly drops the disabled station")
+		for _, h := range hits {
+			assert.LessOrEqual(t, h.DistanceM, 10_000.0)
+		}
 	}
 }
 
-func TestDistance_OneDegreeAtEquator(t *testing.T) {
-	w := newWorld(t)
+func equatorCase(w *world) func(*testing.T, geo.Repo) {
 	_ = w.station("Origin", 0, 0)
 	east := w.station("One degree east", 0, 1)
-	for name, r := range repos(t, w) {
-		t.Run(name, func(t *testing.T) {
-			hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: 0, Lng: 0, RadiusKm: 200, Limit: 10})
-			require.NoError(t, err)
-			require.Len(t, hits, 2)
-			assert.Equal(t, east, hits[1].StationID)
-			const want = 111_190.0 // metres, mean-radius sphere
-			assert.InDelta(t, want, hits[1].DistanceM, want*0.005, "got %.0f m", hits[1].DistanceM)
-			assert.InDelta(t, 0, hits[0].DistanceM, 0.5)
-		})
+	return func(t *testing.T, r geo.Repo) {
+		hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: 0, Lng: 0, RadiusKm: 200, Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, hits, 2)
+		assert.Equal(t, east, hits[1].StationID)
+		assert.InDelta(t, oneDegreeAtEquator, hits[1].DistanceM, oneDegreeAtEquator*0.005, "got %.0f m", hits[1].DistanceM)
+		assert.InDelta(t, 0, hits[0].DistanceM, 0.5)
 	}
 }
+
+func TestNearby_OrdersByDistance(t *testing.T)     { eachRepo(t, orderingCase) }
+func TestNearby_RadiusFilter(t *testing.T)         { eachRepo(t, radiusCase) }
+func TestDistance_OneDegreeAtEquator(t *testing.T) { eachRepo(t, equatorCase) }
 
 func TestNearby_RefusesInvalidQueries(t *testing.T) {
 	w := newWorld(t)
-	r := geo.NewEarthdistance(w.pool)
-	for name, q := range map[string]geo.NearbyQuery{
-		"lat 91":      {Lat: 91, Lng: 0, RadiusKm: 1, Limit: 1},
-		"lng -181":    {Lat: 0, Lng: -181, RadiusKm: 1, Limit: 1},
-		"NaN":         {Lat: math.NaN(), Lng: 0, RadiusKm: 1, Limit: 1},
-		"Inf radius":  {Lat: 0, Lng: 0, RadiusKm: math.Inf(1), Limit: 1},
-		"zero radius": {Lat: 0, Lng: 0, RadiusKm: 0, Limit: 1},
-		"zero limit":  {Lat: 0, Lng: 0, RadiusKm: 1, Limit: 0},
-		"huge limit":  {Lat: 0, Lng: 0, RadiusKm: 1, Limit: geo.MaxLimit + 1},
-		"neg offset":  {Lat: 0, Lng: 0, RadiusKm: 1, Limit: 1, Offset: -1},
-		"huge radius": {Lat: 0, Lng: 0, RadiusKm: geo.MaxRadiusKm + 1, Limit: 1},
-	} {
-		_, err := r.Nearby(w.ctx, q)
-		assert.ErrorIs(t, err, geo.ErrInvalidQuery, name)
+	for name, r := range repos(t, w) {
+		t.Run(name, func(t *testing.T) {
+			for what, q := range map[string]geo.NearbyQuery{
+				"lat 91":      {Lat: 91, Lng: 0, RadiusKm: 1, Limit: 1},
+				"lng -181":    {Lat: 0, Lng: -181, RadiusKm: 1, Limit: 1},
+				"NaN":         {Lat: math.NaN(), Lng: 0, RadiusKm: 1, Limit: 1},
+				"Inf radius":  {Lat: 0, Lng: 0, RadiusKm: math.Inf(1), Limit: 1},
+				"zero radius": {Lat: 0, Lng: 0, RadiusKm: 0, Limit: 1},
+				"zero limit":  {Lat: 0, Lng: 0, RadiusKm: 1, Limit: 0},
+				"huge limit":  {Lat: 0, Lng: 0, RadiusKm: 1, Limit: geo.MaxLimit + 1},
+				"neg offset":  {Lat: 0, Lng: 0, RadiusKm: 1, Limit: 1, Offset: -1},
+				"huge radius": {Lat: 0, Lng: 0, RadiusKm: geo.MaxRadiusKm + 1, Limit: 1},
+			} {
+				_, err := r.Nearby(w.ctx, q)
+				assert.ErrorIs(t, err, geo.ErrInvalidQuery, what)
+			}
+		})
 	}
 }
 
-// TestPostGIS_Nearby runs the PostGIS implementation where the extension is
-// installed. The development cluster has no PostGIS, so here it is skipped
-// visibly (not passed): its SQL is covered by TestPostGISSQL and its
-// selection by TestChoose.
+// TestPostGIS_Nearby runs every geo case against the PostGIS implementation
+// chosen by Detect where the extension is installed. The development
+// cluster has no PostGIS, so here it is skipped visibly (not passed); its
+// SQL text is covered by TestPostGISSQL and its selection by TestChoose.
 func TestPostGIS_Nearby(t *testing.T) {
-	w := newWorld(t)
-	var installed bool
-	require.NoError(t, w.pool.QueryRow(w.ctx,
-		`SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis')`).Scan(&installed))
-	if !installed {
+	probe := newWorld(t)
+	if _, pg := installed(t, probe); !pg {
 		t.Skip("postgis not installed")
 	}
-	near := w.station("Near", -1.9441, 30.0719)
-	far := w.station("Far", -1.9441, 30.2619)
-	_ = w.station("Outside", -1.9441, 31.0)
-	east := w.station("Equator east", 0, 1)
-	_ = east
-	r := geo.Detect(w.ctx, w.pool)
-	hits, err := r.Nearby(w.ctx, geo.NearbyQuery{Lat: -1.9441, Lng: 30.0619, RadiusKm: 50, Limit: 10})
-	require.NoError(t, err)
-	assert.Equal(t, []uuid.UUID{near, far}, hitIDs(hits))
+	for name, setup := range map[string]func(*world) func(*testing.T, geo.Repo){
+		"ordering and distances": orderingCase, "radius and EnabledOnly": radiusCase, "one degree at the equator": equatorCase,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			check := setup(w)
+			check(t, geo.Detect(w.ctx, w.pool)) // production selection: must be PostGIS here
+		})
+	}
 }

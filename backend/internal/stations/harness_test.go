@@ -100,7 +100,7 @@ func newAPI(t *testing.T) *api {
 	require.NoError(t, err)
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger},
 		identity.Mount(ids), stations.Mount(svc), tariff.Mount(tf),
-		stations.MountPublic(svc, geo.NewEarthdistance(pool), rdb))
+		stations.MountPublic(svc, geo.Detect(context.Background(), pool), rdb)) // production selection
 	return &api{t: t, ctx: context.Background(), pool: pool, svc: svc, tf: tf, ids: ids, sms: box, app: app, logs: logs}
 }
 
