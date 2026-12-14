@@ -102,13 +102,18 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
 - [ ] Every password or PIN field has a show/hide button inside it:
       `components/SecretInput` (`kind="password"` or `"pin"`, used inside a
       `Field`). A real `<button type="button">` (never submits, one Tab stop, no
-      trap), `aria-pressed` for the state and an accessible name that follows it
-      ("Show password" / "Hide password", "Show PIN" / "Hide PIN"; the secret is
-      never in the name), 44 px wide inside a field at least 44 px tall, visible
+      trap). One toggle convention for the whole app: the accessible name flips
+      with the state ("Show password" / "Hide password", "Show PIN" / "Hide
+      PIN"; the secret is never in the name) and the button has **no
+      `aria-pressed`**. 44 px wide inside a field at least 44 px tall, visible
       focus ring. The field is masked again when its form is submitted or reset
-      and when it unmounts. A four-box PIN uses one button with this same
-      pattern for the whole group. No raw `type="password"` input outside
-      `SecretInput` (a test fails if one appears).
+      and when it unmounts. The input is `spellcheck="false"`,
+      `autocapitalize="off"`, `autocorrect="off"` (the caller's `autoComplete`
+      wins), a PIN asks for `inputmode="numeric"`, and Edge's own reveal/clear
+      icons are hidden so they never sit under the eye. A four-box PIN uses one
+      button with this same pattern for the whole group. No raw
+      `type="password"` input outside `SecretInput` (a test fails if one
+      appears).
 
 ## Key labels and messages (reuse these words)
 
@@ -284,7 +289,15 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       (`VITE_SATELLITE_TILE_URL`, `VITE_SATELLITE_ATTRIBUTION`, documented in
       `web/.env.example`); an invalid URL falls back to the default.
 - [ ] Pins, clusters and the position dot carry a dark halo under their white
-      outline so they read on satellite imagery as well as on the pale map.
+      outline so they read on satellite imagery as well as on the pale map (the
+      pin's svg is `overflow-visible`, or the halo would be clipped at the crown
+      and the tip).
+- [ ] When tiles fail to load on the active base layer (three `tileerror`s in one
+      layer session) a small polite notice appears over the map
+      (`role="status"` live region, translated): "Satellite images could not be
+      loaded." with a 44 px **Use the standard map** button, or "Map images could
+      not be loaded." on the standard layer. Nothing switches by itself, and
+      choosing a layer starts the count again.
 - [ ] Links that leave the app (Directions) open in a new tab with
       `rel="noopener noreferrer"`, and their accessible name says "(opens in a
       new tab)". Directions go to Google Maps

@@ -35,7 +35,7 @@ export function markerIcon(state: StationState, selected: boolean): L.DivIcon {
       iconAnchor: [18, 44],
       html:
         `<div class="${selected ? 'origin-bottom scale-125 drop-shadow-lg' : 'drop-shadow'}">` +
-        `<svg viewBox="0 0 36 44" width="36" height="44" aria-hidden="true" focusable="false">` +
+        `<svg class="overflow-visible" viewBox="0 0 36 44" width="36" height="44" aria-hidden="true" focusable="false">` +
         // a dark halo under the white outline, so the pin reads on pale tiles and on satellite imagery alike
         `<path d="${PIN}" class="fill-none stroke-navy-950/70" stroke-width="5" stroke-linejoin="round"/>` +
         `<path d="${PIN}" class="${fill} stroke-white" stroke-width="2"/>` +

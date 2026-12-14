@@ -202,3 +202,115 @@ describe('Map / Satellite switch', () => {
     })
   })
 })
+
+describe('tiles that fail to load', () => {
+  /** Leaflet reports a failed tile image as a `tileerror` on its layer: the tile's own error event. */
+  async function failTiles(n: number) {
+    await waitFor(() => expect(document.querySelectorAll('.leaflet-tile-pane img').length).toBeGreaterThan(0))
+    const tile = document.querySelector('.leaflet-tile-pane img') as HTMLImageElement
+    for (let i = 0; i < n; i++) await act(async () => void tile.dispatchEvent(new Event('error')))
+  }
+  const notice = () => document.querySelector('[role="status"][aria-live="polite"]') as HTMLElement
+
+  it('says nothing for one or two failed tiles, and speaks after three, politely', async () => {
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    await failTiles(2)
+    expect(screen.queryByText('Satellite images could not be loaded.')).toBeNull()
+    await failTiles(1)
+    const text = await screen.findByText('Satellite images could not be loaded.')
+    expect(notice()).toContainElement(text) // inside the polite live region, which is always present
+    expect(notice()).toHaveAttribute('role', 'status')
+  })
+
+  it('offers "Use the standard map" (a 44 px button) that switches back, and nothing switches by itself', async () => {
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    await failTiles(5)
+    const button = await screen.findByRole('button', { name: 'Use the standard map' })
+    expect(button.className).toContain('min-h-11')
+    // no automatic revert: still on satellite, with the notice showing
+    expect(radio('Satellite')).toBeChecked()
+    expect(localStorage.getItem(MAP_LAYER_KEY)).toBe('satellite')
+
+    await userEvent.click(button)
+    expect(radio('Map')).toBeChecked()
+    expect(localStorage.getItem(MAP_LAYER_KEY)).toBe('map')
+    expect(screen.queryByText('Satellite images could not be loaded.')).toBeNull()
+    await waitFor(() => expect(attribution()).toHaveTextContent('© OpenStreetMap contributors'))
+  })
+
+  it('the count belongs to one layer session: choosing a layer starts it again', async () => {
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    await failTiles(2)
+    await userEvent.click(radio('Map'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('OpenStreetMap'))
+    await failTiles(2)
+    expect(screen.queryByText(/images could not be loaded/)).toBeNull() // 2 + 2 are not 3 in one session
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    await failTiles(2)
+    expect(screen.queryByText(/images could not be loaded/)).toBeNull() // back on satellite: counted from zero
+    await failTiles(1)
+    expect(await screen.findByText('Satellite images could not be loaded.')).toBeInTheDocument()
+  })
+
+  it('the standard map gets the same mechanism with its own wording and no button to switch', async () => {
+    serve([makeStation()])
+    await openMap()
+    await failTiles(2)
+    expect(screen.queryByText(/images could not be loaded/)).toBeNull()
+    await failTiles(1)
+    expect(await screen.findByText('Map images could not be loaded.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Use the standard map' })).toBeNull()
+    expect(radio('Map')).toBeChecked()
+  })
+
+  it.each([
+    ['fr', 'Satellite', 'Les images satellite n’ont pas pu être chargées.', 'Utiliser le plan standard'],
+    ['rw', 'Satelite', 'Amashusho ya satelite ntiyashoboye gufungurwa.', 'Koresha ikarita isanzwe'],
+  ] as const)('%s: the notice and the button are translated', async (lng, satellite, message, button) => {
+    await setLanguage(lng)
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio(satellite))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    await failTiles(3)
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: button })).toBeInTheDocument()
+  })
+
+  it('does not appear while tiles load fine', async () => {
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    expect(screen.queryByText(/images could not be loaded/)).toBeNull()
+    expect(notice()).toBeEmptyDOMElement()
+  })
+})
+
+describe('configuration warnings', () => {
+  it('a bad VITE_SATELLITE_TILE_URL is reported once even though the map renders many times', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubEnv('VITE_SATELLITE_TILE_URL', 'https://user:pw@tiles.render-once.example.test/{z}/{x}/{y}.png')
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    expect(await tilesFrom(/^https:\/\/server\.arcgisonline\.com\//)).toBe(true) // the default, not the URL with a password
+    const user = userEvent.setup()
+    await user.type(screen.getByRole('searchbox', { name: 'Search by name or address' }), 'abc') // re-renders the page
+    await userEvent.click(radio('Map'))
+    await userEvent.click(radio('Satellite'))
+    const ours = warn.mock.calls.filter((c) => String(c[0]).includes('VITE_SATELLITE_TILE_URL'))
+    expect(ours.length).toBeLessThanOrEqual(1)
+  })
+})

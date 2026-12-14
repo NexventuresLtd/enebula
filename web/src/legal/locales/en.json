@@ -142,7 +142,7 @@
             "Payment providers (NexPay, IntouchPay and the mobile-money operators) receive the phone number, amount and reference needed to collect a top-up.",
             "Our SMS provider receives your phone number and the code it delivers.",
             "Our hosting providers store data for us under contract.",
-            "Map providers: OpenStreetMap (the standard map) and Esri (the satellite layer, only if you choose it). They supply the map pictures (tiles) from their own servers, so when you open the map your browser sends each of them a request that carries your device's IP address and the map area you are viewing. We send them no account data: no name, phone number or wallet information.",
+            "Map providers: the request for the map pictures (tiles) goes to the provider of the layer you are viewing: OpenStreetMap (the standard map, shown by default) or, only if you choose the satellite layer, Esri. They supply the pictures from their own servers, so, like any web request, it carries your device's IP address, the map area you are viewing and the standard browser headers (such as your browser and device type and the page the request came from). We send them no account data: no name, phone number or wallet information.",
             "Public authorities, when the law requires it."
           ],
           "body": [

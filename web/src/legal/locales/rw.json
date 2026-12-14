@@ -142,7 +142,7 @@
             "Abatanga serivisi zo kwishyura (NexPay, IntouchPay n'ibigo bya mobile money) bahabwa nimero, umubare w'amafaranga n'indangamwishyu bikenewe mu kwakira amafaranga.",
             "Utanga serivisi ya SMS ahabwa nimero yawe na kode agomba kukugezaho.",
             "Abatubikira amakuru (hosting) bayabika mu izina ryacu bakurikije amasezerano.",
-            "Abatanga amakarita: OpenStreetMap (ikarita isanzwe) na Esri (amashusho ya satelite, niba uyahisemo gusa). Batanga amashusho y’ikarita (tiles) abavuye ku bikoresho byabo, bityo iyo ufunguye ikarita, mushakisha yawe yoherereza buri wese ubusabe burimo aderesi ya IP y’igikoresho cyawe n’igice cy’ikarita urimo urebe. Ntitubaha amakuru ya konti: nta izina, nimero ya telefone cyangwa amakuru y’ikofi.",
+            "Abatanga amakarita: ubusabe bw’amashusho y’ikarita (tiles) bujya ku mutanga w’ubwoko bw’ikarita urimo urebe: OpenStreetMap (ikarita isanzwe, igaragara mu busanzwe) cyangwa, niba uhisemo amashusho ya satelite gusa, Esri. Batanga ayo mashusho abavuye ku bikoresho byabo, bityo, nk’ubusabe ubwo ari bwo bwose bwa interineti, burimo aderesi ya IP y’igikoresho cyawe, igice cy’ikarita urimo urebe n’imitwe isanzwe ya mushakisha (nk’ubwoko bwa mushakisha n’igikoresho n’urupapuro ubusabe buturukaho). Ntitubaha amakuru ya konti: nta izina, nimero ya telefone cyangwa amakuru y’ikofi.",
             "Inzego za Leta, iyo amategeko abisaba."
           ],
           "body": [

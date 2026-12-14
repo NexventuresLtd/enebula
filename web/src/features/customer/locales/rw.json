@@ -32,7 +32,10 @@
     "layerLabel": "Ubwoko bw’ikarita",
     "layerMap": "Ikarita",
     "layerSatellite": "Satelite",
-    "satelliteCredit": "Amashusho © {{esri}} — Inkomoko: Esri, Maxar, Earthstar Geographics n’abakoresha GIS (GIS User Community)"
+    "satelliteCredit": "Amashusho © {{esri}} — Inkomoko: Esri, Maxar, Earthstar Geographics n’abakoresha GIS (GIS User Community)",
+    "tilesFailedSatellite": "Amashusho ya satelite ntiyashoboye gufungurwa.",
+    "tilesFailedMap": "Amashusho y’ikarita ntiyashoboye gufungurwa.",
+    "useStandardMap": "Koresha ikarita isanzwe"
   },
   "geo": {
     "prompt": "Emera gusangiza aho uri mushakisha igihe ibisabye, kugira ngo ubone sitasiyo ziri hafi n'intera iziriho.",

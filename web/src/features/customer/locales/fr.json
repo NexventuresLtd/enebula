@@ -32,7 +32,10 @@
     "layerLabel": "Fond de carte",
     "layerMap": "Plan",
     "layerSatellite": "Satellite",
-    "satelliteCredit": "Tuiles © {{esri}} — Source : Esri, Maxar, Earthstar Geographics et la communauté des utilisateurs SIG"
+    "satelliteCredit": "Tuiles © {{esri}} — Source : Esri, Maxar, Earthstar Geographics et la communauté des utilisateurs SIG",
+    "tilesFailedSatellite": "Les images satellite n’ont pas pu être chargées.",
+    "tilesFailedMap": "Les images de la carte n’ont pas pu être chargées.",
+    "useStandardMap": "Utiliser le plan standard"
   },
   "geo": {
     "prompt": "Autorisez la localisation quand votre navigateur le demande, pour voir les stations proches et leur distance.",

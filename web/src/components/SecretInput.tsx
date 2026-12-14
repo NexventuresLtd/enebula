@@ -16,9 +16,14 @@ export interface SecretInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
  * - The button is a real `<button type="button">`: it never submits the form,
  *   takes one Tab stop (no trap), is 44 px wide (the field is at least 44 px
  *   tall) and has a visible focus ring.
- * - `aria-pressed` says whether the secret is shown, and the accessible name
- *   follows it ("Show password" / "Hide password"). The secret itself is never
- *   in the button, only in the input's value.
+ * - The accessible name says what the button does next and follows the state
+ *   ("Show password" / "Hide password"). One convention only: there is no
+ *   `aria-pressed`. The secret itself is never in the button, only in the
+ *   input's value.
+ * - The input is not spell-checked, capitalised or auto-corrected (so the secret
+ *   is not sent to a spell-check service or changed); a PIN asks for the numeric
+ *   keyboard. The caller's props win over these defaults.
+ * - Edge's own reveal and clear icons are hidden so they never sit under the eye.
  * - The field is masked again when its form is submitted or reset, and a field
  *   that unmounts takes its state with it, so a secret is never left showing.
  */
@@ -43,10 +48,18 @@ export function SecretInput({ kind = 'password', className, ...rest }: SecretInp
   const Icon = visible ? EyeOffIcon : EyeIcon
   return (
     <div className="relative">
-      <input ref={input} type={visible ? 'text' : 'password'} className={cn(inputClass, 'pr-12', className)} {...rest} />
+      <input
+        ref={input}
+        type={visible ? 'text' : 'password'}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        inputMode={kind === 'pin' ? 'numeric' : undefined}
+        className={cn(inputClass, 'pr-12 [&::-ms-clear]:hidden [&::-ms-reveal]:hidden', className)}
+        {...rest}
+      />
       <button
         type="button"
-        aria-pressed={visible}
         aria-label={t(visible ? (kind === 'pin' ? 'auth.hidePin' : 'auth.hidePassword') : kind === 'pin' ? 'auth.showPin' : 'auth.showPassword')}
         onClick={() => setVisible((v) => !v)}
         className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-lg text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"

@@ -27,6 +27,8 @@ describe('mapLayers', () => {
     ['https://tiles.example.test/{z}/{y}/{x}.jpg', 'https://tiles.example.test/{z}/{y}/{x}.jpg'],
     ['  https://tiles.example.test/{z}/{x}/{y}  ', 'https://tiles.example.test/{z}/{x}/{y}'],
     ['HTTPS://TILES.EXAMPLE.TEST/{z}/{x}/{y}', 'HTTPS://TILES.EXAMPLE.TEST/{z}/{x}/{y}'],
+    ['https://{s}.tiles.example.test/{z}/{x}/{y}.png', 'https://{s}.tiles.example.test/{z}/{x}/{y}.png'],
+    ['https://tiles.example.test/{z}/{x}/{y}.png?key=a@b', 'https://tiles.example.test/{z}/{x}/{y}.png?key=a@b'],
   ])('accepts a configured https template: %s', (input, out) => {
     expect(satelliteTileUrl(input)).toBe(out)
   })
@@ -43,9 +45,22 @@ describe('mapLayers', () => {
     ['missing {x}', 'https://tiles.example.test/{z}/{y}.png'],
     ['missing {y}', 'https://tiles.example.test/{z}/{x}.png'],
     ['no placeholders', 'https://tiles.example.test/tile.png'],
+    ['a user name and password in it', 'https://user:pw@tiles.example.test/{z}/{x}/{y}.png'],
+    ['a user name only', 'https://user@tiles.example.test/{z}/{x}/{y}.png'],
+    ['a host-looking user name', 'https://tiles.example.test@evil.example.test/{z}/{x}/{y}.png'],
+    ['a user name in front of a {s} host', 'https://user:pw@{s}.tiles.example.test/{z}/{x}/{y}.png'],
   ])('falls back to the default for %s', (_name, input) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(satelliteTileUrl(input)).toBe(DEFAULT_SATELLITE_TILE_URL)
+  })
+
+  it('reports a bad setting once, not on every call', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const bad = 'http://warn-once.example.test/{z}/{x}/{y}.png'
+    for (let i = 0; i < 5; i++) expect(satelliteTileUrl(bad)).toBe(DEFAULT_SATELLITE_TILE_URL)
+    expect(warn).toHaveBeenCalledTimes(1)
+    satelliteTileUrl('http://another-bad.example.test/{z}/{x}/{y}.png') // a different bad value is a new report
+    expect(warn).toHaveBeenCalledTimes(2)
   })
 
   it('reads the Vite variable when no argument is given', () => {

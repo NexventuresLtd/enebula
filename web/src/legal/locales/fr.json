@@ -142,7 +142,7 @@
             "Les prestataires de paiement (NexPay, IntouchPay et les opérateurs de mobile money) reçoivent le numéro, le montant et la référence nécessaires pour encaisser une recharge.",
             "Notre prestataire SMS reçoit votre numéro et le code qu'il transmet.",
             "Nos hébergeurs conservent les données pour notre compte, sous contrat.",
-            "Les fournisseurs de cartes : OpenStreetMap (le plan standard) et Esri (la couche satellite, uniquement si vous la choisissez). Ils fournissent les images de la carte (tuiles) depuis leurs propres serveurs : lorsque vous ouvrez la carte, votre navigateur envoie à chacun une requête qui contient l'adresse IP de votre appareil et la zone de carte que vous regardez. Nous ne leur transmettons aucune donnée de compte : ni nom, ni numéro de téléphone, ni information de portefeuille.",
+            "Les fournisseurs de cartes : la requête des images de la carte (tuiles) est envoyée au fournisseur de la couche que vous consultez : OpenStreetMap (le plan standard, affiché par défaut) ou, uniquement si vous choisissez la couche satellite, Esri. Ils fournissent les images depuis leurs propres serveurs : comme toute requête web, elle contient l'adresse IP de votre appareil, la zone de carte que vous regardez et les en-têtes habituels du navigateur (comme le type de navigateur et d'appareil et la page d'où provient la requête). Nous ne leur transmettons aucune donnée de compte : ni nom, ni numéro de téléphone, ni information de portefeuille.",
             "Les autorités publiques, lorsque la loi l'exige."
           ],
           "body": [

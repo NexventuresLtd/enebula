@@ -32,7 +32,10 @@
     "layerLabel": "Map layer",
     "layerMap": "Map",
     "layerSatellite": "Satellite",
-    "satelliteCredit": "Tiles © {{esri}} — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
+    "satelliteCredit": "Tiles © {{esri}} — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    "tilesFailedSatellite": "Satellite images could not be loaded.",
+    "tilesFailedMap": "Map images could not be loaded.",
+    "useStandardMap": "Use the standard map"
   },
   "geo": {
     "prompt": "Allow location when your browser asks, to see stations near you and how far they are.",

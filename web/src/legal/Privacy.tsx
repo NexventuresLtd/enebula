@@ -1,4 +1,4 @@
-// LEGAL-REVIEW: draft Privacy Policy (text in src/i18n/*.json, legal.privacy).
+// LEGAL-REVIEW: draft Privacy Policy (text in src/legal/locales/*.json, legal.privacy).
 // Written from what the system actually stores (backend/migrations 0001 +
 // 0013): users.phone/email, customer_profiles.full_name + pin_hash, wallets and
 // wallet_ledger_entries, payments (+ phone, provider_ref), charging_sessions,

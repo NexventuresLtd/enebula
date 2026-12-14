@@ -1,4 +1,4 @@
-// LEGAL-REVIEW: draft Terms & Conditions (text in src/i18n/*.json, legal.terms).
+// LEGAL-REVIEW: draft Terms & Conditions (text in src/legal/locales/*.json, legal.terms).
 // Needs counsel review before launch. The minimum top-up is deliberately not
 // written here: it is server configuration ("set by Enebula").
 import { LegalDocument } from './LegalDocument'

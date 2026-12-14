@@ -17,12 +17,35 @@ export const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 /** Esri's public World Imagery service. */
 export const DEFAULT_SATELLITE_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 
-/** The configured URL when it is an https template with {z}, {x} and {y}; otherwise the default. */
+/** Invalid values already warned about, so a bad setting is reported once, not on every render. */
+const warned = new Set<string>()
+
+/**
+ * True for an https URL template with {z}, {x} and {y} (and optionally {s} and
+ * the like) that has a host and no userinfo (`https://user:pw@host/…`).
+ */
+function isTileTemplate(url: string): boolean {
+  if (!/^https:\/\/[^/\s]/i.test(url) || !['{z}', '{x}', '{y}'].every((p) => url.includes(p))) return false
+  try {
+    const parsed = new URL(url.replace(/\{[a-zA-Z]+\}/g, 'a')) // placeholders are not valid in a host
+    return parsed.protocol === 'https:' && parsed.hostname !== '' && parsed.username === '' && parsed.password === ''
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The configured URL when it is an https template with {z}, {x} and {y} and no
+ * credentials in it; otherwise the default (a bad value is reported once, in development).
+ */
 export function satelliteTileUrl(configured: string | undefined = import.meta.env.VITE_SATELLITE_TILE_URL): string {
   const url = configured?.trim()
   if (!url) return DEFAULT_SATELLITE_TILE_URL
-  if (/^https:\/\/[^/\s]/i.test(url) && ['{z}', '{x}', '{y}'].every((p) => url.includes(p))) return url
-  if (import.meta.env.DEV) console.warn('VITE_SATELLITE_TILE_URL must be an https URL with {z}, {x} and {y}; using the default satellite tiles.')
+  if (isTileTemplate(url)) return url
+  if (import.meta.env.DEV && !warned.has(url)) {
+    warned.add(url)
+    console.warn('VITE_SATELLITE_TILE_URL must be an https URL with {z}, {x} and {y} and no user name or password; using the default satellite tiles.')
+  }
   return DEFAULT_SATELLITE_TILE_URL
 }
 

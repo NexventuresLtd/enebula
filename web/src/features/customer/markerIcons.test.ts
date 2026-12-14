@@ -35,6 +35,10 @@ describe('map markers', () => {
     expect(String(userIcon.options.html)).toContain('ring-navy-950')
   })
 
+  it('the halo is not clipped at the pin\'s crown or tip: the svg draws outside its viewBox', () => {
+    for (const state of STATES) expect(html(state)).toMatch(/<svg class="overflow-visible" viewBox="0 0 36 44"/)
+  })
+
   it('the selected station is drawn larger, and icons are cached', () => {
     expect(html('available', true)).toContain('scale-125')
     expect(html('available', false)).not.toContain('scale-125')

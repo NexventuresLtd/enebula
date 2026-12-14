@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next'
 import L from 'leaflet'
 import { AttributionControl, MapContainer, Marker, TileLayer, ZoomControl, useMap } from 'react-leaflet'
 import MarkerClusterGroup from 'react-leaflet-cluster'
+import { Button } from '../../components/Button'
 import { useTranslation } from './i18n'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { MapLayerSwitch } from './MapLayerSwitch'
@@ -32,6 +33,9 @@ function satelliteCredit(t: TFunction): string {
 
 /** Leaflet's credit, with its tooltip in the person's language (the name itself is a name). */
 const leafletCredit = (title: string) => `<a href="https://leafletjs.com" title="${escapeAttr(title)}" target="_blank" rel="noopener noreferrer">Leaflet</a>`
+
+/** Tile load failures on the active base layer after which the person is told, once per layer session. */
+const TILE_ERROR_LIMIT = 3
 
 const ZOOM_NEAR = 13 // around the person
 const ZOOM_AREA = 12 // around the default centre
@@ -119,7 +123,7 @@ function UserMarker({ at, title }: { at: Coords; title: string }) {
 }
 
 /**
- * The Leaflet map: OpenStreetMap tiles with attribution, one status-coloured
+ * The Leaflet map: the base layer's tiles (OpenStreetMap or satellite) with attribution, one status-coloured
  * pin per station (clustered when crowded), the person's own position. The
  * markers are not keyboard stops: the station list is the accessible
  * equivalent of the map and has every station and action.
@@ -129,8 +133,16 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
   const reduceMotion = useReducedMotion()
   const lng = i18n.resolvedLanguage ?? i18n.language
   const [layer, setLayer] = useState<MapLayer>(readLayer)
+  // Resolved once: the build-time settings do not change while the map is open.
+  const satelliteUrl = useMemo(() => satelliteTileUrl(), [])
+  const credit = useMemo(() => satelliteCredit(t), [t])
+
+  // Tile failures on the active layer. The count belongs to one layer session: choosing a layer starts it again.
+  const [tileErrors, setTileErrors] = useState(0)
+  const tileEvents = useMemo(() => ({ tileerror: () => setTileErrors((n) => n + 1) }), [])
   const chooseLayer = (next: MapLayer) => {
     setLayer(next)
+    setTileErrors(0)
     saveLayer(next)
   }
   return (
@@ -153,9 +165,9 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
         <AttributionControl position="bottomright" prefix={leafletCredit(t('map.leafletTitle'))} />
         {/* One base layer at a time, keyed so its credit replaces the other's in the attribution control. */}
         {layer === 'satellite' ? (
-          <TileLayer key="satellite" url={satelliteTileUrl()} attribution={satelliteCredit(t)} maxZoom={19} maxNativeZoom={18} />
+          <TileLayer key="satellite" url={satelliteUrl} attribution={credit} maxZoom={19} maxNativeZoom={18} eventHandlers={tileEvents} />
         ) : (
-          <TileLayer key="map" url={OSM_TILE_URL} attribution={OSM_CREDIT} maxZoom={19} />
+          <TileLayer key="map" url={OSM_TILE_URL} attribution={OSM_CREDIT} maxZoom={19} eventHandlers={tileEvents} />
         )}
         <MarkerClusterGroup chunkedLoading showCoverageOnHover={false} maxClusterRadius={50} animate={!reduceMotion} iconCreateFunction={createClusterIcon}>
           {stations.map((s) => (
@@ -167,6 +179,19 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
       </MapContainer>
       {/* Above Leaflet's controls (z-index up to 1000), on the side away from the zoom buttons. */}
       <MapLayerSwitch value={layer} onChange={chooseLayer} className="absolute top-3 right-3 z-[1100]" />
+      {/* Told, not forced: after a few failed tiles a polite notice offers the standard map; nothing switches by itself. */}
+      <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-3 bottom-16 z-[1100]">
+        {tileErrors >= TILE_ERROR_LIMIT && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-warning-600/30 bg-warning-50 px-3 py-2 text-sm text-warning-800 shadow-md">
+            <p className="min-w-0 flex-[1_1_12rem]">{t(layer === 'satellite' ? 'map.tilesFailedSatellite' : 'map.tilesFailedMap')}</p>
+            {layer === 'satellite' && (
+              <Button variant="outline" className="text-sm" onClick={() => chooseLayer('map')}>
+                {t('map.useStandardMap')}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
