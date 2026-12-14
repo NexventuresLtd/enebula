@@ -26,6 +26,7 @@ import (
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db/dbtest"
+	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/stations"
@@ -85,7 +86,8 @@ func newAPI(t *testing.T) *api {
 	t.Cleanup(func() { _ = rdb.Close() })
 	logs := &syncBuffer{}
 	logger := zerolog.New(logs).Level(zerolog.DebugLevel)
-	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123456789"}
+	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123456789",
+		OfflineAfter: 90 * time.Second, PublicBaseURL: "https://charge.example.test"}
 	box := &smsBox{last: map[string]string{}}
 	ids, err := identity.NewService(identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Sender: box, Logger: &logger,
@@ -97,7 +99,8 @@ func newAPI(t *testing.T) *api {
 	svc, err := stations.NewService(stations.Options{Pool: pool, Clock: clock.Real, BcryptCost: bcrypt.MinCost})
 	require.NoError(t, err)
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger},
-		identity.Mount(ids), stations.Mount(svc), tariff.Mount(tf))
+		identity.Mount(ids), stations.Mount(svc), tariff.Mount(tf),
+		stations.MountPublic(svc, geo.NewEarthdistance(pool), rdb))
 	return &api{t: t, ctx: context.Background(), pool: pool, svc: svc, tf: tf, ids: ids, sms: box, app: app, logs: logs}
 }
 

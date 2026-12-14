@@ -19,7 +19,9 @@ import (
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db"
+	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/qr"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/tariff"
@@ -79,7 +81,7 @@ func run() error {
 		mounts []server.Mount
 	)
 	if cfg.DatabaseURL == "" {
-		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth, wallet and network admin routes are disabled (development only)")
+		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth, wallet, network admin, discovery and QR routes are disabled (development only)")
 	} else {
 		if pool, err = db.Open(ctx, cfg.DatabaseURL); err != nil {
 			return err
@@ -106,7 +108,12 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc))
+		qrSvc, err := qr.NewService(qr.Options{Pool: pool})
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
+			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
 	}
 
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger}, mounts...)
