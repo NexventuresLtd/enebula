@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/enebula/charge/internal/admin"
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db"
@@ -135,6 +136,14 @@ func run() error {
 		}
 		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
 			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
+		// Admin command center. Controller stays nil until the OCPP gateway is
+		// wired (its control routes answer 503 controller_unavailable).
+		adminSvc, err := admin.NewService(admin.Options{Pool: pool, Clock: clock.Real, OfflineAfter: cfg.OfflineAfter,
+			Identity: svc, Wallet: walletSvc, Stations: stationSvc, Logger: &logger})
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, admin.Mount(adminSvc))
 	}
 
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger}, mounts...)

@@ -18,7 +18,7 @@ passes), or a recorded reason if a row is intentionally not carried over. A task
 | P6 | Sell price, buy price, host fee and VAT are locked (snapshotted) per session when it is authorized | Task 14 `TestTariffSnapshotFrozenAtAuthorization` | todo |
 | P7 | Meter tick floors to whole RWF, the final settlement rounds; auto-stop when balance is 100 RWF or less, cable unplugged, fault, or charger offline | Task 15 `TestMeter_FloorPerTickRoundAtSettlement`, `TestAutoStop_LowBalance`, `TestAutoStop_Fault`, `TestDisconnect_InterruptsThenCompletesOnReconnect` | todo |
 | P8 | Hotel dashboard: summary for today / week / month / year, chargers, sessions; formula `utility = round(kWh * buy * (1 + vat))`, `share = round(cost * share%)`, `host fee` per session, `total = sum`; the sell price is never shown to the hotel | Task 19 `TestHotelBilling_Formula`, `TestPartnerResponsesNeverContainSellPrice` | todo |
-| P9 | Ops console: fleet and charger health, active sessions, property + manager registration, add charger and edit its protocol, guest wallet lookup and manual adjustment | Task 18 (admin API; UI in Task 24) | todo |
+| P9 | Ops console: fleet and charger health, active sessions, property + manager registration, add charger and edit its protocol, guest wallet lookup and manual adjustment | Task 18 admin API (UI in Task 24): fleet and health `TestFleet_HealthAndScope`, `TestDashboard_Counts`; active sessions `TestSessions_ListFilterAndStaffOnly`; property `TestOrganizationCreate_WithAgreement` (Task 7) + manager `TestMemberCreation_PasswordShownOnceAndWorksForStaffLogin`; add charger `TestChargerPasswordShownOnce`, edit protocol `TestChargerIdentityValidationAndUniqueness` (Task 7); guest wallet lookup `TestCustomers_SearchAndDetail`, manual adjustment `TestWalletAdjust_AuditedAndIdempotent` | done |
 | P10 | OCPP 1.6J gateway with Heartbeat interval 30 s | Task 12 `TestBoot_AcceptedInterval30`, `TestHeartbeatMonitor_Offline90s` | todo |
 | P11 | Charger simulator | Task 13 | todo |
 | P12 | QR sticker generator (PNG has no caption; the human-readable label (connector/charger code + station name) is added by the Task 26 print tooling before the final parity check) | Task 8 `TestSticker_IsPNG` | done |
@@ -40,6 +40,13 @@ These are intentional differences, not parity gaps:
   when the report was built.
 - Hotel managers see masked customer phone numbers.
 - `adapter_type` becomes `protocol`.
+- The ops console API moves from `/api/ops/*` to `/api/v1/admin/*` behind role-based access: fleet and
+  charger health are `GET /admin/fleet` (and `/admin/dashboard`), active sessions
+  `GET /admin/sessions?state=active`, a property and its manager are two calls (`POST /admin/organizations`,
+  then `POST /admin/organizations/:id/members`, which generates the manager's password and shows it once),
+  and the guest wallet is found with `GET /admin/customers?q=<phone or name>` (phones are shown masked)
+  and corrected with `POST /admin/customers/:id/wallet/adjust`, which needs an `Idempotency-Key` and a
+  reason and is audited.
 - The ops admin is a `super_admin` row in `users` (bcrypt cost 12), created or re-hashed at startup
   from `OPS_ADMIN_EMAIL` / `OPS_ADMIN_PASSWORD`; main compared the password with the environment
   value on every login. An empty `OPS_ADMIN_PASSWORD` no longer disables the account (it changes

@@ -1,0 +1,267 @@
+// Package admin is the Enebula command center API under /api/v1/admin: the
+// dashboard, fleet health and charger control, sessions, customers and their
+// wallets, partner accounts, finance and reconciliation, alerts and the audit
+// trail.
+//
+// Rules every endpoint follows:
+//
+//   - RBAC is enforced server-side by identity.Require. Routes that serve the
+//     whole network (dashboard, sessions, customers, finance, alerts, audit,
+//     accounts) are also staff only (requireStaff): partner and station roles
+//     hold chargers:read too, but only for their own organization.
+//   - Tenant-scoped reads and controls go through stations.Scope.
+//   - Every write is audited (audit.Write) in the same transaction as the
+//     change it describes; audit details never carry secrets, tokens,
+//     passwords or phone numbers.
+//   - Money is int64 RWF and energy int64 Wh; reporting days are Africa/Kigali
+//     days on the injected clock.
+package admin
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
+
+	"github.com/enebula/charge/internal/audit"
+	"github.com/enebula/charge/internal/clock"
+	"github.com/enebula/charge/internal/httpx"
+	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/server"
+	"github.com/enebula/charge/internal/stations"
+	"github.com/enebula/charge/internal/wallet"
+)
+
+// Options are NewService's collaborators.
+type Options struct {
+	Pool         *pgxpool.Pool
+	Clock        clock.Clock   // defaults to clock.Real
+	OfflineAfter time.Duration // a charger silent for longer is offline (cfg.OfflineAfter)
+	Identity     *identity.Service
+	Wallet       *wallet.Service
+	Stations     *stations.Service
+	// Controller sends commands to chargers (the OCPP gateway). Nil until the
+	// gateway is wired: the control routes then answer 503
+	// controller_unavailable.
+	Controller ChargerController
+	Logger     *zerolog.Logger // defaults to the global logger
+}
+
+// Service implements the admin API.
+type Service struct {
+	pool         *pgxpool.Pool
+	clock        clock.Clock
+	offlineAfter time.Duration
+	ids          *identity.Service
+	wallet       *wallet.Service
+	stations     *stations.Service
+	ctl          ChargerController
+	log          zerolog.Logger
+
+	// afterAudit, when set (tests only), runs after every audit row is written
+	// and can fail the transaction.
+	afterAudit func(action string) error
+}
+
+// NewService checks its options and builds the service.
+func NewService(o Options) (*Service, error) {
+	switch {
+	case o.Pool == nil:
+		return nil, errors.New("admin: a database pool is required")
+	case o.Identity == nil || o.Wallet == nil || o.Stations == nil:
+		return nil, errors.New("admin: the identity, wallet and stations services are required")
+	case o.OfflineAfter <= 0:
+		return nil, errors.New("admin: OfflineAfter must be positive")
+	}
+	clk := o.Clock
+	if clk == nil {
+		clk = clock.Real
+	}
+	l := log.Logger
+	if o.Logger != nil {
+		l = *o.Logger
+	}
+	return &Service{pool: o.Pool, clock: clk, offlineAfter: o.OfflineAfter, ids: o.Identity, wallet: o.Wallet,
+		stations: o.Stations, ctl: o.Controller, log: l}, nil
+}
+
+// Mount registers the admin routes. identity.Mount must come first. Network
+// CRUD (organizations, stations, chargers, connectors) and tariffs are served
+// by the stations and tariff packages under the same /admin prefix; the
+// charger list with health lives at /admin/fleet because GET /admin/chargers
+// already belongs to stations.
+//
+//	GET   /admin/dashboard                       chargers:read, staff
+//	GET   /admin/fleet?station_id, /fleet/:id    chargers:read, tenant scoped
+//	GET   /admin/sessions?state&format=csv       chargers:read, staff
+//	POST  /admin/chargers/:id/remote-start       chargers:control (501 until the sessions service)
+//	POST  /admin/chargers/:id/remote-stop        chargers:control {reason, connector_no?}
+//	POST  /admin/chargers/:id/reset              chargers:control {reason, hard?}
+//	POST  /admin/chargers/:id/change-availability chargers:control {reason, connector_no, available}
+//	GET   /admin/alerts?resolved                 chargers:read, staff
+//	POST  /admin/alerts/:id/resolve {note?}      chargers:control, staff
+//	GET   /admin/customers?q, /customers/:id     customers:read, staff
+//	POST  /admin/customers/:id/wallet/adjust     wallet:adjust (Idempotency-Key) {amount, reason}
+//	POST  /admin/customers/:id/suspend|unsuspend wallet:adjust {reason}
+//	POST  /admin/customers/:id/pin/reset         customers:read and wallet:adjust {reason}
+//	GET   /admin/finance/summary?from&to&format  finance:read, staff
+//	GET   /admin/finance/reconciliation?format   finance:read, staff
+//	GET   /admin/audit-logs?actor_id&action&target&from&to  audit:read, staff
+//	GET   /admin/organizations/:id/members       orgs:write
+//	POST  /admin/organizations/:id/members {email, full_name, role} orgs:write
+//	PATCH /admin/users/:id/role {role, reason}   orgs:write
+func Mount(s *Service) server.Mount {
+	return func(r fiber.Router, _ server.Deps) {
+		read := identity.Require(identity.PermChargersRead)
+		control := identity.Require(identity.PermChargersControl)
+		custRead := identity.Require(identity.PermCustomersRead)
+		adjust := identity.Require(identity.PermWalletAdjust)
+		finance := identity.Require(identity.PermFinanceRead)
+		auditRead := identity.Require(identity.PermAuditRead)
+		orgsWrite := identity.Require(identity.PermOrgsWrite)
+		a := r.Group("/admin")
+
+		a.Get("/dashboard", read, requireStaff, s.handleDashboard)
+		a.Get("/fleet", read, s.handleFleet)
+		a.Get("/fleet/:id", read, s.handleFleetCharger)
+		a.Get("/sessions", read, requireStaff, s.handleSessions)
+
+		a.Post("/chargers/:id/remote-start", control, s.handleRemoteStart)
+		a.Post("/chargers/:id/remote-stop", control, s.handleRemoteStop)
+		a.Post("/chargers/:id/reset", control, s.handleReset)
+		a.Post("/chargers/:id/change-availability", control, s.handleChangeAvailability)
+
+		a.Get("/alerts", read, requireStaff, s.handleAlerts)
+		a.Post("/alerts/:id/resolve", control, requireStaff, s.handleResolveAlert)
+
+		a.Get("/customers", custRead, requireStaff, s.handleSearchCustomers)
+		a.Get("/customers/:id", custRead, requireStaff, s.handleCustomer)
+		a.Post("/customers/:id/wallet/adjust", adjust, requireStaff, s.handleAdjust)
+		a.Post("/customers/:id/suspend", adjust, requireStaff, s.handleSuspend(true))
+		a.Post("/customers/:id/unsuspend", adjust, requireStaff, s.handleSuspend(false))
+		a.Post("/customers/:id/pin/reset", custRead, requireStaff, requirePerm(identity.PermWalletAdjust), s.handlePINReset)
+
+		a.Get("/finance/summary", finance, requireStaff, s.handleFinanceSummary)
+		a.Get("/finance/reconciliation", finance, requireStaff, s.handleReconciliation)
+		a.Get("/audit-logs", auditRead, requireStaff, s.handleAuditLogs)
+
+		a.Get("/organizations/:id/members", orgsWrite, requireStaff, s.handleListMembers)
+		a.Post("/organizations/:id/members", orgsWrite, requireStaff, s.handleCreateMember)
+		a.Patch("/users/:id/role", orgsWrite, requireStaff, s.handleChangeRole)
+	}
+}
+
+// Common API errors.
+var (
+	errNotFound    = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that.")
+	errForbidden   = httpx.NewError(http.StatusForbidden, "forbidden", "You do not have access to this.")
+	errBadReason   = invalid("reason must be 3 to 200 characters")
+	errNoPrincipal = errors.New("admin: route reached without an authenticated principal")
+)
+
+func invalid(message string) *httpx.APIError {
+	return httpx.NewError(http.StatusBadRequest, "validation_error", message)
+}
+
+func conflict(code, message string) *httpx.APIError {
+	return httpx.NewError(http.StatusConflict, code, message)
+}
+
+// isStaff: the Enebula roles that see the whole network.
+func isStaff(r identity.Role) bool {
+	switch r {
+	case identity.RoleSuperAdmin, identity.RoleEnebulaAdmin, identity.RoleOperationsManager, identity.RoleSupportAgent:
+		return true
+	}
+	return false
+}
+
+// requireStaff runs after identity.Require: only staff roles pass.
+func requireStaff(c fiber.Ctx) error {
+	p, ok := identity.PrincipalFrom(c)
+	if !ok {
+		return errNoPrincipal
+	}
+	if !isStaff(p.Role) {
+		return errForbidden
+	}
+	return c.Next()
+}
+
+// requirePerm adds a second permission to a route (after identity.Require).
+func requirePerm(perm identity.Permission) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		p, ok := identity.PrincipalFrom(c)
+		if !ok {
+			return errNoPrincipal
+		}
+		if !identity.Can(p.Role, perm) {
+			return errForbidden
+		}
+		return c.Next()
+	}
+}
+
+func principal(c fiber.Ctx) (identity.Principal, error) {
+	p, ok := identity.PrincipalFrom(c)
+	if !ok {
+		return identity.Principal{}, errNoPrincipal
+	}
+	return p, nil
+}
+
+// pathID parses the :id path parameter; a malformed id is simply not found.
+func pathID(c fiber.Ctx) (uuid.UUID, error) {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return uuid.Nil, errNotFound
+	}
+	return id, nil
+}
+
+func pageMeta(total int, p httpx.Page) fiber.Map {
+	return fiber.Map{"total": total, "limit": p.Limit, "offset": p.Offset}
+}
+
+// phoneLike matches Rwandan mobile numbers in their usual spellings; staff
+// free text is cleaned of them before it reaches an audit row.
+var phoneLike = regexp.MustCompile(`(\+?250|0)7\d{8}`)
+
+// cleanReason trims a staff reason and checks its length (3 to 200 runes).
+func cleanReason(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if n := utf8.RuneCountInString(s); n < 3 || n > 200 {
+		return "", errBadReason
+	}
+	return s, nil
+}
+
+// redact blanks phone numbers in staff free text.
+func redact(s string) string { return phoneLike.ReplaceAllString(s, "[phone]") }
+
+// audit writes one audit row in tx (the transaction of the change).
+func (s *Service) audit(ctx context.Context, tx pgx.Tx, actor uuid.UUID, action, target string, detail any) error {
+	if err := audit.Write(ctx, tx, actor, action, target, detail); err != nil {
+		return err
+	}
+	if s.afterAudit != nil {
+		return s.afterAudit(action)
+	}
+	return nil
+}
+
+// noStore keeps a response out of every cache.
+func noStore(c fiber.Ctx) {
+	c.Set(fiber.HeaderCacheControl, "no-store")
+	c.Set(fiber.HeaderPragma, "no-cache")
+}
