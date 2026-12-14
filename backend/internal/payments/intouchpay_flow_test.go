@@ -102,6 +102,7 @@ func TestIntouchPay_CallbackFailureMarksFailedNoCredit(t *testing.T) {
 	e := newEnv(t, opt)
 	userID, walletID := e.customer()
 	p := e.startAirtel(userID, 5000)
+	i.gw.Settle(p.Reference, "1005") // the gateway confirms the failure
 	_, err := e.callback(i, p.Reference, "1005")
 	require.NoError(t, err)
 	assert.Zero(t, e.balance(walletID))
@@ -206,7 +207,7 @@ func TestCallback_WrongKeyNoCredit(t *testing.T) {
 
 // Reconcile: an ambiguous IntouchPay submission is never re-sent blindly.
 func TestReconcile_IntouchPayAmbiguousSubmissionNotSentTwice(t *testing.T) {
-	opt, i := withIntouchPay(t, "k")
+	opt, i := withIntouchPayResubmit(t)
 	e := newEnv(t, opt)
 	userID, walletID := e.customer()
 	i.gw.DropAfterProcessing(1) // the gateway created it; we never heard back
@@ -230,7 +231,7 @@ func TestReconcile_IntouchPayAmbiguousSubmissionNotSentTwice(t *testing.T) {
 }
 
 func TestReconcile_IntouchPayNeverReceivedIsSent(t *testing.T) {
-	opt, i := withIntouchPay(t, "k")
+	opt, i := withIntouchPayResubmit(t)
 	e := newEnv(t, opt)
 	userID, _ := e.customer()
 	i.gw.DropNext(1) // lost before the gateway saw it

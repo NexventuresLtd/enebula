@@ -320,7 +320,14 @@ func TestIntouchPay_StatusWithoutGatewayIDUsesReference(t *testing.T) {
 func TestIntouchPay_ResubmissionAsksTheGatewayFirst(t *testing.T) {
 	resubmit := func(p *intouchpay.Provider, ref string) (payments.CollectResult, error) {
 		return p.Collect(context.Background(), payments.CollectRequest{Reference: ref, IdempotencyKey: ref, AmountRWF: 5000,
-			Phone: "+250728000000", Resubmission: true})
+			Phone: "+250728000000", Resubmission: true, Attempt: 2})
+	}
+	newProvider := func(t *testing.T, gw *intouchpaytest.Server) *intouchpay.Provider {
+		cfg := gw.Config()
+		cfg.AllowResubmit = true
+		p, err := intouchpay.New(cfg, nil, clock.NewFake(specTime))
+		require.NoError(t, err)
+		return p
 	}
 	t.Run("known to the gateway: its status, no new request", func(t *testing.T) {
 		gw := intouchpaytest.New(t)
@@ -416,4 +423,28 @@ func TestIntouchPay_NoSecretInStringsOrErrors(t *testing.T) {
 			assert.NotContains(t, o, secret)
 		}
 	}
+}
+
+// R73: IntouchPay is not idempotent and its probe is unverified, so by
+// default it is never re-sent; with AllowResubmit, one re-send at most.
+func TestIntouchPay_ResubmitPolicy(t *testing.T) {
+	gw := intouchpaytest.New(t)
+	def := newProvider(t, gw)
+	assert.False(t, def.Resubmittable(), "default: never re-sent")
+	var _ payments.Resubmitter = def
+	_, err := def.Collect(context.Background(), payments.CollectRequest{Reference: "EBC-D", AmountRWF: 5000,
+		Phone: "+250728000000", Resubmission: true, Attempt: 2})
+	ambiguous(t, err)
+	assert.Empty(t, gw.Requests(), "no probe, no request")
+
+	cfg := gw.Config()
+	cfg.AllowResubmit = true
+	allow, err := intouchpay.New(cfg, nil, clock.NewFake(specTime))
+	require.NoError(t, err)
+	assert.True(t, allow.Resubmittable())
+	_, err = allow.Collect(context.Background(), payments.CollectRequest{Reference: "EBC-L", AmountRWF: 5000,
+		Phone: "+250728000000", Resubmission: true, Attempt: 3})
+	pe := ambiguous(t, err)
+	assert.Equal(t, "resubmit_limit", pe.Code)
+	assert.Empty(t, gw.Requests(), "past the one allowed re-send: no probe, no request")
 }

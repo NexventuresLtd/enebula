@@ -38,10 +38,10 @@ type webhookResult struct {
 // same transaction: a duplicate id is acknowledged (duplicate true) without
 // applying anything, and a failed apply rolls the claim back so the
 // provider's redelivery is processed. An unknown reference is acknowledged
-// and recorded with no effect. An event that NeedsConfirmation and claims
-// successful is first confirmed with the provider's Status read, outside any
-// transaction; unconfirmed, it is acknowledged with no effect and not
-// claimed (the reconciler or a redelivery settles it later).
+// and recorded with no effect. An event that NeedsConfirmation is first
+// confirmed with the provider's Status read, outside any transaction;
+// unconfirmed, it is acknowledged with no effect and not claimed (the
+// reconciler or a redelivery settles it later).
 // Errors: ErrNotFound (no such provider),
 // ErrWebhookUnauthorized, ErrWebhookMalformed, or an internal error (the
 // provider should retry).
@@ -64,7 +64,7 @@ func (s *Service) handleWebhook(ctx context.Context, provider string, h http.Hea
 		res.Outcome = "ignored"
 		return res, nil
 	}
-	if ev.NeedsConfirmation && ev.Status == StatusSuccessful {
+	if ev.NeedsConfirmation {
 		confirmed, err := s.confirmByPolling(ctx, wp, &ev)
 		if err != nil {
 			return webhookResult{EventID: ev.EventID, Reference: ev.Reference}, err

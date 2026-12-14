@@ -53,6 +53,7 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Empty(t, cfg.IntouchPay.PartnerPassword)
 	assert.Equal(t, 5*time.Second, cfg.SimulatorPaymentDelay)
 	assert.False(t, cfg.IntouchPay.Configured())
+	assert.False(t, cfg.IntouchPay.AllowResubmit, "IntouchPay is never re-sent by default")
 
 	assert.False(t, cfg.IsProduction())
 	assert.Empty(t, cfg.ProductionProblems())
@@ -90,6 +91,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		"INTOUCHPAY_CALLBACK_URL":     "https://charge.example.rw/cb",
 		"INTOUCHPAY_CALLBACK_SECRET":  "cbs",
 		"SIMULATOR_PAYMENT_DELAY":     "2s",
+		"INTOUCHPAY_ALLOW_RESUBMIT":   "true",
 	}))
 	require.NoError(t, err)
 
@@ -124,6 +126,7 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, "cbs", cfg.IntouchPay.CallbackSecret)
 	assert.Equal(t, 2*time.Second, cfg.SimulatorPaymentDelay)
 	assert.True(t, cfg.IntouchPay.Configured())
+	assert.True(t, cfg.IntouchPay.AllowResubmit)
 }
 
 func TestIntouchPay_Configured(t *testing.T) {
@@ -191,6 +194,7 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"bad duration":        {"OFFLINE_AFTER", "soon"},
 		"zero duration":       {"HEARTBEAT_INTERVAL", "0s"},
 		"bad simulator delay": {"SIMULATOR_PAYMENT_DELAY", "later"},
+		"bad allow resubmit":  {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
 		"bad bool":            {"OTP_DEV_ECHO", "maybe"},
 		"unknown payment":     {"PAYMENT_DEFAULT", "nexpya"},
 		"wildcard cors":       {"CORS_ORIGINS", "*"},
@@ -241,10 +245,16 @@ func TestProductionProblems(t *testing.T) {
 		{"ocpp insecure", func(c *config.Config) { c.OCPPAllowInsecure = true }, "OCPP_ALLOW_INSECURE"},
 		{"simulator payments", func(c *config.Config) { c.PaymentDefault = "simulator" }, "PAYMENT_DEFAULT"},
 		{"intouchpay without callback secret", func(c *config.Config) {
-			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p"}
+			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackURL: "https://x/cb"}
 		}, "INTOUCHPAY_CALLBACK_SECRET"},
-		{"intouchpay with callback secret is fine", func(c *config.Config) {
+		{"intouchpay without callback url", func(c *config.Config) {
 			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackSecret: "s"}
+		}, "INTOUCHPAY_CALLBACK_URL"},
+		{"intouchpay partially configured", func(c *config.Config) {
+			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a"}
+		}, "INTOUCHPAY_PARTNER_PASSWORD"},
+		{"intouchpay with everything is fine", func(c *config.Config) {
+			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackSecret: "s", CallbackURL: "https://x/cb"}
 		}, ""},
 		{"no intouchpay at all needs no callback secret", func(c *config.Config) { c.IntouchPay = config.IntouchPay{} }, ""},
 	}
@@ -272,6 +282,16 @@ func TestProductionProblems(t *testing.T) {
 		c.OCPPAllowInsecure = true
 		// JWT, database URL, ops password, nexpay key id, nexpay private key, 3 dev switches
 		assert.Len(t, c.ProductionProblems(), 8)
+	})
+
+	t.Run("a partial IntouchPay config names the variables, never the values", func(t *testing.T) {
+		c := prodOK()
+		c.IntouchPay = config.IntouchPay{Username: "visible-user-1", PartnerPassword: "secret-pw-2"}
+		problems := c.ProductionProblems()
+		require.Len(t, problems, 1)
+		assert.Contains(t, problems[0], "INTOUCHPAY_ACCOUNT_NO")
+		assert.NotContains(t, problems[0], "visible-user-1")
+		assert.NotContains(t, problems[0], "secret-pw-2")
 	})
 
 	t.Run("problems never echo secret values", func(t *testing.T) {

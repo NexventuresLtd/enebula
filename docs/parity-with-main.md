@@ -51,8 +51,12 @@ These are intentional differences, not parity gaps:
 - IntouchPay outcomes are read more cautiously than on main: a network error or timeout on
   `requestpayment` leaves the payment pending (main marked it failed; the gateway may have created
   it), an empty or unknown response code is pending (main: failed), a callback claiming success is
-  confirmed with a signed `gettransactionstatus` read before the wallet is credited, and a
-  re-submission asks the gateway about the reference first instead of sending a second request.
+  confirmed with a signed `gettransactionstatus` read before the wallet is credited (a failed
+  callback is confirmed the same way before it ends a payment), and an ambiguous submission is
+  never re-sent by default: it expires unconfirmed after 30 minutes with a staff alert unless a
+  confirmed callback settles it (`INTOUCHPAY_ALLOW_RESUBMIT=true` allows one re-send, after a
+  status check). Webhook bodies are bounded by the server-wide 1 MiB limit; declared bodies over
+  64 KiB are refused before parsing.
 - The IntouchPay callback moves to `POST /api/v1/webhooks/intouchpay`; a wrong key answers 401
   (main: 403) and the key is required in production (main: optional).
 

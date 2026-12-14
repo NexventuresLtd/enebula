@@ -28,14 +28,15 @@ import (
 //     must be in requesttransactionid, else ErrWebhookMalformed;
 //   - outcome: decided only by the callback's own responsecode (ClassifyCode).
 //     A pending or unknown code is acknowledged with no effect (Ignore). A
-//     successful one NeedsConfirmation: the callback is not signed, so the
-//     payments service confirms it with a signed Status read before crediting.
+//     successful or failed one NeedsConfirmation: the callback is not signed,
+//     so the payments service confirms the claimed outcome with a signed
+//     Status read before applying it (a forged FAILED cannot end a payment).
 //
 // IntouchPay sends no event id: EventID is "intouchpay:<reference>:<status>",
 // prefixed so it cannot collide with another provider's ids, so a redelivery
-// of the same outcome is a duplicate. ProviderRef is left empty: the stored
-// reference may lack the gateway id (a re-submission found by request id), and
-// the reference plus the confirming read identify the payment.
+// of the same outcome is a duplicate. ProviderRef packs the callback's gateway
+// transactionid (empty when absent); the service uses it only to poll a
+// payment that has no stored provider reference, and records it then.
 func (p *Provider) ParseWebhook(_ context.Context, _ http.Header, q url.Values, raw []byte) (payments.WebhookEvent, error) {
 	if !p.keyOK(q.Get("key")) {
 		return payments.WebhookEvent{}, payments.ErrWebhookUnauthorized
@@ -66,6 +67,9 @@ func (p *Provider) ParseWebhook(_ context.Context, _ http.Header, q url.Values, 
 	ev := payments.WebhookEvent{
 		EventID: "intouchpay:" + ref + ":" + string(st), EventType: "callback", Reference: ref, Status: st,
 	}
+	if gw := str(payload["transactionid"]); gw != "" && len(gw) <= maxReferenceSize {
+		ev.ProviderRef = PackReference(ref, gw)
+	}
 	switch st {
 	case payments.StatusPending:
 		// "PENDING in a completion callback is unexpected — leave the payment as-is."
@@ -74,6 +78,7 @@ func (p *Provider) ParseWebhook(_ context.Context, _ http.Header, q url.Values, 
 		ev.NeedsConfirmation = true
 	case payments.StatusFailed:
 		ev.FailureCode = failureCode(code)
+		ev.NeedsConfirmation = true
 	}
 	return ev, nil
 }

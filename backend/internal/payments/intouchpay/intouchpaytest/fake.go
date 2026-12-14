@@ -48,6 +48,7 @@ type Server struct {
 	drop        int      // close the next n connections without an answer
 	dropAfter   int      // process the next n requests, then close without an answer
 	statusHTTP  int      // a non-200 status for every gettransactionstatus
+	blindByRef  bool     // a status read without transactionid answers 3100
 	raw         map[string]string
 }
 
@@ -89,6 +90,15 @@ func (s *Server) StatusHTTP(code int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.statusHTTP = code
+}
+
+// BlindWithoutTransactionID makes a status read that names only the request
+// transaction id answer 3100 (does not exist) even for an existing payment:
+// the unverified gateway behaviour a re-submission probe must not trust.
+func (s *Server) BlindWithoutTransactionID() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.blindByRef = true
 }
 
 // DropNext closes the next n connections before processing them.
@@ -221,7 +231,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			"transactionid": s.txnIDs[ref], "requesttransactionid": ref, "message": "Transaction Pending"}
 	default:
 		code, ok := s.states[ref]
-		if !ok || (txn != "" && strconv.Itoa(s.txnIDs[ref]) != txn) {
+		if !ok || (txn != "" && strconv.Itoa(s.txnIDs[ref]) != txn) || (txn == "" && s.blindByRef) {
 			code = "3100"
 		}
 		out = map[string]any{"success": code == "01", "responsecode": code, "status": "x", "message": "status"}

@@ -105,7 +105,7 @@ func TestCallback_EventIDIsPrefixedAndStable(t *testing.T) {
 	assert.Equal(t, "intouchpay:EBC-1:failed", failed.EventID)
 	assert.Equal(t, payments.StatusFailed, failed.Status)
 	assert.Equal(t, "insufficient_funds", failed.FailureCode)
-	assert.False(t, failed.NeedsConfirmation)
+	assert.True(t, failed.NeedsConfirmation, "a failure claim is confirmed by polling too")
 	assert.True(t, strings.HasPrefix(failed.EventID, "intouchpay:"))
 }
 

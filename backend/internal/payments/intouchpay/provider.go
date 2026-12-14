@@ -11,9 +11,11 @@
 //
 // IntouchPay has no idempotency key, so a requestpayment POST is sent once
 // per call and never retried: a timeout or network error is ambiguous (the
-// gateway may have created the payment). A re-submission by the reconciler
-// first asks /gettransactionstatus/ about the request transaction id and only
-// re-sends when the gateway answers 3100 (transaction does not exist).
+// gateway may have created the payment). By default an ambiguous submission
+// is never re-sent (Resubmittable false): it expires unconfirmed after 30
+// minutes unless a confirmed callback settles it. With INTOUCHPAY_ALLOW_RESUBMIT
+// the reconciler may re-send once: it first asks /gettransactionstatus/ about
+// the request transaction id and re-sends only on 3100 (does not exist).
 //
 // The partner password, the computed hash, the callback secret and the
 // payer's number are never logged, returned or put in an error.
@@ -56,6 +58,7 @@ const maxResponseBytes = 1 << 20
 type Provider struct {
 	username, accountNo, partnerPassword string
 	baseURL, callbackURL, secret         string
+	allowResubmit                        bool
 	http                                 *http.Client
 	clk                                  clock.Clock
 	timeout                              time.Duration
@@ -104,7 +107,7 @@ func New(cfg config.IntouchPay, h *http.Client, clk clock.Clock, opts ...Option)
 	}
 	p := &Provider{
 		username: cfg.Username, accountNo: cfg.AccountNo, partnerPassword: cfg.PartnerPassword,
-		baseURL: base, callbackURL: cb, secret: cfg.CallbackSecret,
+		baseURL: base, callbackURL: cb, secret: cfg.CallbackSecret, allowResubmit: cfg.AllowResubmit,
 		http: httpClient(h), clk: clk, timeout: DefaultTimeout, log: zerolog.Nop(),
 	}
 	for _, o := range opts {
@@ -129,6 +132,11 @@ func (p Provider) String() string { return "intouchpay.Provider{base_url: " + p.
 // GoString implements fmt.GoStringer.
 func (p Provider) GoString() string { return p.String() }
 
+// Resubmittable implements payments.Resubmitter: false unless
+// INTOUCHPAY_ALLOW_RESUBMIT is set (IntouchPay has no idempotency key and the
+// re-submission probe is unverified against the real gateway).
+func (p *Provider) Resubmittable() bool { return p.allowResubmit }
+
 // Name is "intouchpay".
 func (p *Provider) Name() string { return payments.IntouchPayName }
 
@@ -143,6 +151,14 @@ func (p *Provider) Collect(ctx context.Context, r payments.CollectRequest) (paym
 		return payments.CollectResult{}, &payments.ProviderError{Code: "invalid_amount", Err: errors.New("intouchpay: amount must be positive")}
 	}
 	if r.Resubmission {
+		// At most one re-send per payment (attempt 2), and only when allowed;
+		// otherwise nothing is probed or sent and the payment stays pending.
+		switch {
+		case !p.allowResubmit:
+			return payments.CollectResult{}, ambiguous("resubmit_disabled", 0, errors.New("intouchpay: re-submission is disabled"))
+		case r.Attempt > 2:
+			return payments.CollectResult{}, ambiguous("resubmit_limit", 0, errors.New("intouchpay: already re-submitted once"))
+		}
 		res, known, err := p.probe(ctx, r.Reference)
 		if err != nil || known {
 			return res, err

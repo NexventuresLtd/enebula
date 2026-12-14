@@ -23,16 +23,19 @@ var (
 
 // webhookHandler receives provider's deliveries. The raw wire body (at most
 // MaxWebhookBody, never Content-Encoded) is verified before anything is
-// parsed. The server-wide BodyLimit (1 MiB) bounds what fasthttp buffers
-// before routing; a larger declared Content-Length is refused here unread. A 200 acknowledges ({"received":true}, plus
+// parsed. Memory is bounded by the server-wide BodyLimit (1 MiB, ruling R74):
+// fasthttp reads the whole body, up to that limit, before any handler runs.
+// The 64 KiB checks here refuse larger bodies (declared or received) before
+// they are parsed or verified; they do not save memory. A 200 acknowledges ({"received":true}, plus
 // "duplicate":true for a redelivery); a 401 never says why; a 500 makes the
 // provider retry. Only the opaque event id, the payment id and the status
 // are logged: never the body, the signature or a phone number.
 func (s *Service) webhookHandler(provider string) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		// The declared length is checked before the body is touched, and only
-		// the raw wire bytes are used: an encoded body is refused, never
-		// decoded (c.Body() would inflate it before any limit or signature).
+		// A declared length over 64 KiB is refused before any parsing or
+		// verification (the body was already buffered, within the 1 MiB
+		// server limit). Only the raw wire bytes are used: an encoded body is
+		// refused, never decoded (c.Body() would inflate it).
 		if c.Request().Header.ContentLength() > MaxWebhookBody {
 			return errWebhookTooLarge
 		}

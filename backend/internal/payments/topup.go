@@ -177,6 +177,7 @@ func insertAttempt(ctx context.Context, q db.Querier, p Payment, provider string
 func (s *Service) submit(ctx context.Context, prov Provider, p Payment, n int) (Payment, error) {
 	res, callErr := prov.Collect(ctx, CollectRequest{
 		Reference: p.Reference, IdempotencyKey: p.Reference, AmountRWF: p.AmountRWF, Phone: p.Phone, Description: topupDescription,
+		Attempt: n,
 	})
 	return s.recordSubmit(ctx, p, n, res, callErr, true)
 }

@@ -34,7 +34,7 @@ var (
 	errInvalidChannel = httpx.NewError(http.StatusUnprocessableEntity, "invalid_channel",
 		"Choose MTN Mobile Money or Airtel Money.")
 	errChannelUnavailable = httpx.NewError(http.StatusUnprocessableEntity, "channel_unavailable",
-		"This payment method is not available yet. Please use MTN Mobile Money.")
+		"This payment channel is currently unavailable.")
 	errConflict = httpx.NewError(http.StatusConflict, "idempotency_conflict",
 		"This request key was already used for a different top-up.")
 	errNotFound    = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that payment.")

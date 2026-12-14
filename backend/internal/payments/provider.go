@@ -76,6 +76,15 @@ type CollectRequest struct {
 	AmountRWF                 int64
 	Phone, Description        string
 	Resubmission              bool
+	Attempt                   int // payment_attempts number of this call (1 = first submission)
+}
+
+// Resubmitter is an optional Provider capability. Resubmittable false: an
+// ambiguous submission without a provider reference is never re-sent by the
+// reconciler; it expires unconfirmed after UnansweredExpiry (a confirmed late
+// webhook can still credit it).
+type Resubmitter interface {
+	Resubmittable() bool
 }
 
 // CollectResult is the provider's answer: its transaction id and status
@@ -97,8 +106,8 @@ type StatusResult struct {
 // WebhookEvent is a verified provider event. Ignore marks an authentic event
 // that is not about a collection (a ping, a payout): acknowledged, not applied.
 // NeedsConfirmation marks a delivery that is authenticated but not signed
-// (IntouchPay's callback): a successful status is applied only after the
-// provider's own Status read confirms it, and never otherwise.
+// (IntouchPay's callback): its status is applied only after the provider's
+// own Status read reports the same status, and never otherwise.
 type WebhookEvent struct {
 	EventID, EventType     string
 	Reference, ProviderRef string

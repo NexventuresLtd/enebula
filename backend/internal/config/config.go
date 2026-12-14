@@ -47,7 +47,39 @@ type Config struct {
 }
 
 // IntouchPay is the IntouchPay gateway's configuration (Airtel Money).
-type IntouchPay struct{ Username, AccountNo, PartnerPassword, BaseURL, CallbackURL, CallbackSecret string }
+// AllowResubmit lets the reconciler re-send an ambiguous requestpayment once
+// (default false: IntouchPay has no idempotency key).
+type IntouchPay struct {
+	Username, AccountNo, PartnerPassword, BaseURL, CallbackURL, CallbackSecret string
+	AllowResubmit                                                              bool
+}
+
+// productionProblems: a partial credential set, or a configured IntouchPay
+// without its callback URL or callback secret. Variable names only.
+func (c IntouchPay) productionProblems() []string {
+	var missing []string
+	for _, f := range []struct{ name, v string }{
+		{"INTOUCHPAY_USERNAME", c.Username}, {"INTOUCHPAY_ACCOUNT_NO", c.AccountNo}, {"INTOUCHPAY_PARTNER_PASSWORD", c.PartnerPassword},
+	} {
+		if f.v == "" {
+			missing = append(missing, f.name)
+		}
+	}
+	switch {
+	case len(missing) == 3:
+		return nil // IntouchPay is not used
+	case len(missing) > 0:
+		return []string{"IntouchPay is partially configured; also set " + strings.Join(missing, ", ") + " (or unset them all)"}
+	}
+	var p []string
+	if c.CallbackURL == "" {
+		p = append(p, "IntouchPay is configured but INTOUCHPAY_CALLBACK_URL is empty; the gateway could not report payments")
+	}
+	if c.CallbackSecret == "" {
+		p = append(p, "IntouchPay is configured but INTOUCHPAY_CALLBACK_SECRET is empty; its callback would be unauthenticated")
+	}
+	return p
+}
 
 // Configured reports whether the credentials IntouchPay needs are all set.
 func (c IntouchPay) Configured() bool {
@@ -100,6 +132,7 @@ func (c Config) IsProduction() bool {
 //	IntouchPay.BaseURL          INTOUCHPAY_BASE_URL
 //	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL  (the key is appended from the secret)
 //	IntouchPay.CallbackSecret   INTOUCHPAY_CALLBACK_SECRET
+//	IntouchPay.AllowResubmit    INTOUCHPAY_ALLOW_RESUBMIT  (bool, default false)
 //
 // ENEBULA_ENV is the primary name for Env (a bare ENV is a shell startup-file
 // variable). The legacy Python app and its deployment files used ENVIRONMENT,
@@ -150,6 +183,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.IntouchPay.BaseURL = r.str("INTOUCHPAY_BASE_URL", "https://www.intouchpay.co.rw/api")
 	c.IntouchPay.CallbackURL = r.str("INTOUCHPAY_CALLBACK_URL", "")
 	c.IntouchPay.CallbackSecret = r.str("INTOUCHPAY_CALLBACK_SECRET", "")
+	c.IntouchPay.AllowResubmit = r.boolean("INTOUCHPAY_ALLOW_RESUBMIT")
 
 	if r.err != nil {
 		return Config{}, r.err
@@ -260,9 +294,7 @@ func (c Config) ProductionProblems() []string {
 	case "simulator":
 		p = append(p, "PAYMENT_DEFAULT is simulator; the simulator must not run in production")
 	}
-	if c.IntouchPay.Configured() && c.IntouchPay.CallbackSecret == "" {
-		p = append(p, "IntouchPay is configured but INTOUCHPAY_CALLBACK_SECRET is empty; its callback would be unauthenticated")
-	}
+	p = append(p, c.IntouchPay.productionProblems()...)
 	if c.AllowSimulatedChargers {
 		p = append(p, "ALLOW_SIMULATED_CHARGERS is true; simulated chargers must not connect in production")
 	}

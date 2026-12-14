@@ -5,43 +5,58 @@ import (
 	"errors"
 )
 
-// confirmByPolling re-reads the payment a NeedsConfirmation event claims is
-// successful from the provider (an authenticated read we initiate) before
-// anything is credited. It runs outside any transaction and holds no lock.
+// confirmByPolling re-reads the payment a NeedsConfirmation event names from
+// the provider (an authenticated read we initiate) before the event's status
+// is applied. It runs outside any transaction and holds no lock.
 //
-// confirmed is true only when the provider itself says successful; ev then
-// carries the provider-read amount. Any other answer (pending, a final
-// non-success, an error) is not confirmed: the event is acknowledged with no
-// effect and the reconciler settles the payment from its own read. An unknown
-// reference, or a payment of another provider, is passed on unconfirmed-but-
-// harmless: the transaction below records unknown_reference or the mismatch
-// and applies nothing.
+// confirmed is true only when the provider itself reports the status the
+// event claims (successful, or failed); ev then carries the provider-read
+// amount and failure code. Any other answer (pending, another status, an
+// error) is not confirmed: the event is acknowledged with no effect and not
+// claimed, so a redelivery polls again and the reconciler settles the payment
+// from its own read. A forged FAILED therefore cannot end a pending payment,
+// nor a forged success credit one.
+//
+// Passed on without a poll (the transaction then applies nothing harmful):
+// an unknown reference (recorded unknown_reference), a payment of another
+// provider (recorded provider_ref_mismatch with an alert), and a payment that
+// is already successful or already in the claimed status (a no-change event).
 func (s *Service) confirmByPolling(ctx context.Context, prov Provider, ev *WebhookEvent) (bool, error) {
 	p, err := scanPayment(s.pool.QueryRow(ctx, `SELECT `+paymentColumns+` FROM payments WHERE reference = $1`, ev.Reference))
 	if errors.Is(err, ErrNotFound) {
-		return true, nil // nothing to credit; recorded as unknown_reference
+		return true, nil
 	}
 	if err != nil {
 		return false, err
 	}
 	if p.Provider != prov.Name() {
-		return true, nil // recorded as a provider mismatch, never applied
+		return true, nil
 	}
-	if p.Status == StatusSuccessful {
-		return true, nil // already credited: claimed as a no-change event
+	// The stored provider reference wins; the event's (from an unsigned
+	// delivery) is used only to poll a payment that has none, and is recorded
+	// only once that poll confirmed it.
+	pollRef := p.ProviderRef
+	if pollRef != "" {
+		ev.ProviderRef = ""
+	} else {
+		pollRef = ev.ProviderRef
 	}
-	res, err := prov.Status(ctx, p.ProviderRef, p.Reference)
+	if p.Status == StatusSuccessful || p.Status == ev.Status {
+		ev.ProviderRef = ""
+		return true, nil
+	}
+	res, err := prov.Status(ctx, pollRef, p.Reference)
 	if err != nil {
 		s.touch(ctx, p.ID)
 		s.log.Warn().Str("payment_id", p.ID.String()).Str("error_code", errCode(err)).
-			Msg("webhook success claim could not be confirmed with the provider; left for reconciliation")
+			Msg("webhook status claim could not be confirmed with the provider; left for reconciliation")
 		return false, nil
 	}
-	if normalizedStatus(res.Status) != StatusSuccessful {
-		s.log.Warn().Str("payment_id", p.ID.String()).Str("provider_status", string(normalizedStatus(res.Status))).
-			Msg("webhook claimed success but the provider does not confirm it; not applied")
+	if got := normalizedStatus(res.Status); got != ev.Status {
+		s.log.Warn().Str("payment_id", p.ID.String()).Str("claimed", string(ev.Status)).Str("provider_status", string(got)).
+			Msg("webhook status claim not confirmed by the provider; not applied")
 		return false, nil
 	}
-	ev.AmountRWF = res.AmountRWF
+	ev.AmountRWF, ev.FailureCode = res.AmountRWF, res.FailureCode
 	return true, nil
 }

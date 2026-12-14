@@ -128,13 +128,19 @@ func (s *Service) reconcileOne(ctx context.Context, p Payment) error {
 		if p.Status != StatusPending {
 			return nil
 		}
+		if rs, ok := prov.(Resubmitter); ok && !rs.Resubmittable() {
+			// Never re-sent (no idempotent replay): it waits for a confirmed
+			// webhook and otherwise expires unconfirmed.
+			s.touch(ctx, p.ID)
+			return s.expireIfUnanswered(ctx, p)
+		}
 		n, err := s.nextAttempt(ctx, p)
 		if err != nil {
 			return err
 		}
 		res, callErr := prov.Collect(ctx, CollectRequest{
 			Reference: p.Reference, IdempotencyKey: p.Reference, AmountRWF: p.AmountRWF, Phone: p.Phone, Description: topupDescription,
-			Resubmission: true,
+			Resubmission: true, Attempt: n,
 		})
 		if _, err := s.recordSubmit(ctx, p, n, res, callErr, false); err != nil {
 			return err
