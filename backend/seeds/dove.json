@@ -1,0 +1,53 @@
+{
+  "organization": {
+    "name": "Dove Hotel",
+    "kind": "partner",
+    "city": "Kigali",
+    "agreement": {
+      "model": "revenue_share",
+      "revenue_share_bps": 3000,
+      "energy_buy_price_rwf_kwh": 150,
+      "host_fee_per_session_rwf": 0,
+      "vat_bps": 1800
+    }
+  },
+  "tariff": {
+    "name": "Dove Hotel default",
+    "scope": "organization",
+    "sell_per_kwh": 350,
+    "vat_bps": 1800,
+    "tax_inclusive": true,
+    "max_session_minutes": 720,
+    "max_session_wh": 84000
+  },
+  "stations": [
+    {
+      "name": "Dove Hotel Kigali",
+      "address": "Kigali",
+      "description": "Two simulated 7 kW GB/T AC chargers for the pilot.",
+      "lat": -1.9441,
+      "lng": 30.0619,
+      "coordinates_are_placeholder": true,
+      "opening_hours": {"24h": true},
+      "amenities": [],
+      "chargers": [
+        {
+          "identity": "DOVE-01",
+          "name": "Dove charger 1",
+          "protocol": "ocpp1.6",
+          "is_simulated": true,
+          "rated_kw": 7,
+          "connectors": [{"connector_no": 1, "type": "GBT_AC"}]
+        },
+        {
+          "identity": "DOVE-02",
+          "name": "Dove charger 2",
+          "protocol": "ocpp1.6",
+          "is_simulated": true,
+          "rated_kw": 7,
+          "connectors": [{"connector_no": 1, "type": "GBT_AC"}]
+        }
+      ]
+    }
+  ]
+}

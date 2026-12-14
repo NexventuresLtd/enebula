@@ -169,7 +169,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
-	assert.EqualValues(t, 3, version, "the template is migrated to the latest version")
+	assert.EqualValues(t, 12, version, "the template is migrated to the latest version")
 	assert.Equal(t, sortedCopy(append(slices.Clone(expectedTables), gooseTable)), publicTables(t, pool))
 
 	_, err = p.DownTo(ctx, 0)
@@ -815,8 +815,8 @@ func TestMoneyAndEnergyColumnsAreBigint(t *testing.T) {
 
 	floats := strings(t, pool, `SELECT table_name || '.' || column_name FROM information_schema.columns
 		WHERE table_schema = 'public' AND data_type IN ('real', 'double precision', 'numeric') ORDER BY 1`)
-	assert.Equal(t, []string{"chargers.rated_kw", "stations.lat", "stations.lng"}, floats,
-		"only coordinates and the rated power are non-integer")
+	assert.Equal(t, []string{"chargers.rated_kw", "connectors.max_power_kw", "stations.lat", "stations.lng"}, floats,
+		"only coordinates and the rated powers are non-integer")
 
 	notTZ := strings(t, pool, `SELECT table_name || '.' || column_name FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name ~ '_at$' AND data_type <> 'timestamp with time zone'`)

@@ -19,9 +19,9 @@ func TestCost(t *testing.T) {
 		{"exact multiple 1 kWh", 1000, 350, 350, 350},
 		{"exact multiple 20 kWh", 20000, 350, 7000, 7000},
 		{"zero energy", 0, 350, 0, 0},
-		{"one Wh", 1, 350, 0, 0}, // 0.35
-		{"two Wh rounds up at half", 2, 250, 0, 1},  // 0.5 -> half up
-		{"999 Wh", 999, 350, 349, 350}, // 349.65
+		{"one Wh", 1, 350, 0, 0},                   // 0.35
+		{"two Wh rounds up at half", 2, 250, 0, 1}, // 0.5 -> half up
+		{"999 Wh", 999, 350, 349, 350},             // 349.65
 		{"just under half", 1, 499, 0, 0},
 		{"exactly half", 1, 500, 0, 1},
 		{"zero price", 1234, 0, 0, 0},
