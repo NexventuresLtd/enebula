@@ -155,7 +155,7 @@ the five outcomes, `Settle(txID, status)` and signed webhooks.
 | Reference | `ticket_<id>_<nonce>` etc.; the reference doubles as the Idempotency-Key | `EBC-` + 10 base32 chars; the pending row and a `payment_attempts` row are committed **before** the call |
 | Pending threshold | 5 minutes | reconciler reads `pending` older than 60 s (plan) |
 | No answer | `CREATED` row waits up to 24 h, then fails | 30 minutes, then `expired` (no credit), still recoverable by a late webhook inside 24 h |
-| Money out | Cash-outs and withdrawals via NexPay payroll / withdrawal requests | **None** in this stretch. NexPay API keys cannot create payouts or refunds (`403 forbidden_for_api_keys`) |
+| Money out | Organizer cash-outs through NexPay project payroll (paid at once, no approval at NexPay; Ijwi adds its own admin approval) and withdrawal requests (held for a NexPay approver) | **None** in this stretch. NexPay gives API keys no refund operation (refunds and payouts answer `403 forbidden_for_api_keys`), but project payroll can pay any MTN number, so refunds or hotel settlements by payroll are possible later: a design and risk decision (see risks) |
 | Webhook route | `/api/nexpay/webhooks` | `/api/v1/webhooks/nexpay`; event ids claimed in `payment_webhooks` |
 | Amount check | `paid < requested` is never delivered (flagged `needs_refund`) | Rule not yet written in the plan (see risks) |
 
@@ -174,8 +174,16 @@ the five outcomes, `Settle(txID, status)` and signed webhooks.
 - **Fees.** NexPay charges per transaction (Ijwi sees 4 % on tickets; `pricing_mode` can be `merchant_absorbs` or
   `customer_pays`). Enebula's rate and mode are unknown. The wallet credit should be the amount the customer paid;
   keep the raw transaction (with `charge` and `merchant_net`) in `payment_attempts` so finance can reconcile.
-- **Refunds.** Without payouts via the API, returning a customer's unused balance to mobile money is a manual NexPay
-  console action. A refund policy and the partner settlement route (NexPay payroll) are deferred (`docs/06-roadmap.md`).
+- **Refunds and money out.** NexPay offers API keys no refund operation: refunds and payouts answer
+  `403 forbidden_for_api_keys` and are console money requests. It does let a key send money out through **project
+  payroll** (paid at once from the project's available balance, to any MTN number, with no approval step at NexPay) and
+  ask for **withdrawals** (held until a NexPay approver releases them). Ijwi's organizer cash-outs run on payroll.
+  Returning a customer's unused wallet balance, or paying hotels, by payroll is therefore **possible**; it is not an
+  impossibility. Whether to do it, and which approvals, limits, audit trail and idempotency Enebula must add because
+  NexPay applies none to payroll, is a design and risk decision for the refund policy and the settlements plan
+  (`docs/06-roadmap.md`), alongside the BNR e-money question (`docs/03` section 6). Payroll payouts also carry a
+  NexPay charge (Ijwi keeps that fee as a setting, default 250 RWF) and can be stopped by a project payments block.
+  Until decided, a manual NexPay console action is the fallback.
 - **Retry arithmetic.** The plan says "full jitter"; Ijwi's code adds jitter on top of the backoff (so a wait can
   reach 8 s). Pick one in Task 9 and test it; the Retry-After cap of 4 s is common to both.
 - **Clock skew.** Both request signing and webhook verification reject timestamps beyond 300 s; the server clock
