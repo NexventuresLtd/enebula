@@ -186,7 +186,7 @@ func TestAuth_FailureLimiter(t *testing.T) {
 	assert.Equal(t, http.StatusTooManyRequests, status, "blocked even with the right password")
 	assert.NotEmpty(t, hdr.Get("Retry-After"))
 	assert.Equal(t, before, h.ver.n.Load(), "no password work for a blocked address")
-	assert.True(t, h.mr.Exists(authFailPrefix+"127.0.0.1"))
+	assert.True(t, h.mr.Exists(authFailPrefix+"127.0.0.1:"+f.id.String()))
 
 	// After the window the address may try again.
 	h.mr.FastForward(authFailWindow + time.Second)

@@ -68,10 +68,15 @@ type admission struct {
 }
 
 // admit runs every check that happens before the WebSocket upgrade, in this
-// order: path, client IP and the auth-failure limiter (no password work for a
-// blocked IP), subprotocol, transport security, credentials, then the
-// charger's own state. Unknown identity and wrong password do the same work
-// (one charger lookup, one bcrypt comparison) and get the same 401.
+// order: path, subprotocol, charger lookup, the auth-failure limiter (no
+// password work for a blocked key), transport security, credentials, then
+// the charger's own state. Unknown identity and wrong password do the same
+// work (one charger lookup, one limiter read, one bcrypt comparison) and get
+// the same 401.
+//
+// The limiter key is the client IP plus the charger id for a known identity
+// (chargers behind one NAT do not block each other), or the IP plus
+// "unknown" for any unknown identity (never the identity string itself).
 func (g *Gateway) admit(r *http.Request) (admission, *refusal) {
 	ctx, cancel := context.WithTimeout(r.Context(), authTimeout)
 	defer cancel()
@@ -81,15 +86,27 @@ func (g *Gateway) admit(r *http.Request) (admission, *refusal) {
 	if !ok || !identityPattern.MatchString(identity) || r.Method != http.MethodGet {
 		return admission{}, &refusal{status: http.StatusNotFound}
 	}
-	ip := g.clientIP(r)
-	if wait, blocked := g.authBlocked(ctx, ip); blocked {
-		return admission{}, &refusal{status: http.StatusTooManyRequests, retryAfter: wait}
-	}
 	if !offersSubprotocol(r, subprotocolOCPP16) {
 		return admission{}, &refusal{status: http.StatusBadRequest}
 	}
+	ch, lookupErr := g.lookupCharger(ctx, identity)
+	if lookupErr != nil && !errors.Is(lookupErr, pgx.ErrNoRows) {
+		g.log.Error().Err(lookupErr).Msg("ocpp: charger lookup failed")
+		return admission{}, &refusal{status: http.StatusServiceUnavailable}
+	}
+	known := lookupErr == nil
+	ip := g.clientIP(r)
+	limitKey := authFailPrefix + ip + ":unknown"
+	if known {
+		limitKey = authFailPrefix + ip + ":" + ch.id.String()
+	}
+	if wait, blocked := g.authBlocked(ctx, limitKey); blocked {
+		return admission{}, &refusal{status: http.StatusTooManyRequests, retryAfter: wait}
+	}
 	if !g.secureTransport(r) {
-		if ch, err := g.lookupCharger(ctx, identity); err == nil {
+		// Counted, so refused requests cannot grow charger_events without bound.
+		g.authFailed(limitKey)
+		if known {
 			g.recordRefusal(ch, identity, "insecure_transport_refused")
 		}
 		return admission{}, &refusal{status: http.StatusForbidden}
@@ -99,11 +116,6 @@ func (g *Gateway) admit(r *http.Request) (admission, *refusal) {
 	if !hasAuth {
 		return admission{}, &refusal{status: http.StatusUnauthorized}
 	}
-	ch, lookupErr := g.lookupCharger(ctx, identity)
-	if lookupErr != nil && !errors.Is(lookupErr, pgx.ErrNoRows) {
-		g.log.Error().Err(lookupErr).Msg("ocpp: charger lookup failed")
-		return admission{}, &refusal{status: http.StatusServiceUnavailable}
-	}
 	// Always one bcrypt comparison (the verifier uses a dummy hash for an
 	// unknown identity), even when the username is not the path identity.
 	good, err := g.verifier.VerifyChargerPassword(ctx, identity, password)
@@ -111,9 +123,9 @@ func (g *Gateway) admit(r *http.Request) (admission, *refusal) {
 		g.log.Error().Err(err).Msg("ocpp: password check failed")
 		return admission{}, &refusal{status: http.StatusServiceUnavailable}
 	}
-	if !good || user != identity || lookupErr != nil {
-		g.authFailed(ip)
-		if lookupErr == nil {
+	if !good || user != identity || !known {
+		g.authFailed(limitKey)
+		if known {
 			g.recordRefusal(ch, identity, "auth_failed")
 		} else {
 			// Never store or log an unknown identity: only how many there were.
@@ -214,15 +226,17 @@ func (g *Gateway) secureTransport(r *http.Request) bool {
 	return g.fromTrustedProxy(r) && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
 }
 
-// authBlocked reports whether ip has failed too often. No Redis, or a Redis
-// error, allows the attempt (fail open: chargers must keep connecting).
-func (g *Gateway) authBlocked(ctx context.Context, ip string) (time.Duration, bool) {
+// authBlocked reports whether the limiter key has too many failures. No
+// Redis, or a Redis error, allows the attempt (fail open: chargers must keep
+// connecting). A counter found without an expiry (left by a failure between
+// INCR and EXPIRE) is given one, so no block is ever permanent.
+func (g *Gateway) authBlocked(ctx context.Context, key string) (time.Duration, bool) {
 	if g.rdb == nil {
 		return 0, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, redisTimeout)
 	defer cancel()
-	n, err := g.rdb.Get(ctx, authFailPrefix+ip).Int()
+	n, err := g.rdb.Get(ctx, key).Int()
 	if errors.Is(err, redis.Nil) {
 		return 0, false
 	}
@@ -233,25 +247,31 @@ func (g *Gateway) authBlocked(ctx context.Context, ip string) (time.Duration, bo
 	if n < authFailLimit {
 		return 0, false
 	}
-	ttl, err := g.rdb.PTTL(ctx, authFailPrefix+ip).Result()
+	ttl, err := g.rdb.PTTL(ctx, key).Result()
+	if err == nil && ttl < 0 { // -1: no expiry
+		_ = g.rdb.PExpire(ctx, key, authFailWindow).Err()
+		ttl = authFailWindow
+	}
 	if err != nil || ttl <= 0 {
 		ttl = authFailWindow
 	}
 	return ttl, true
 }
 
-// authFailed counts one failure for ip (the window starts at the first).
-func (g *Gateway) authFailed(ip string) {
+// authFailed counts one failure for key. INCR and the expiry (set only if
+// the key has none, so the window starts at the first failure) run in one
+// MULTI/EXEC: either both apply or neither does.
+func (g *Gateway) authFailed(key string) {
 	if g.rdb == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), redisTimeout)
 	defer cancel()
-	key := authFailPrefix + ip
-	n, err := g.rdb.Incr(ctx, key).Result()
-	if err == nil && n == 1 {
-		err = g.rdb.PExpire(ctx, key, authFailWindow).Err()
-	}
+	_, err := g.rdb.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		p.Incr(ctx, key)
+		p.ExpireNX(ctx, key, authFailWindow)
+		return nil
+	})
 	if err != nil {
 		g.log.Warn().Err(err).Msg("ocpp: could not count an authentication failure")
 	}

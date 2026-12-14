@@ -47,6 +47,7 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
 		cfg.OCPPTrustedProxies)
 	assert.Equal(t, 30*time.Second, cfg.OCPPCommandTimeout)
+	assert.Equal(t, 1000, cfg.OCPPMaxConnections)
 
 	assert.Equal(t, "nexpay", cfg.PaymentDefault)
 	assert.Equal(t, "https://pay-api.nexventures.net", cfg.NexPay.BaseURL)
@@ -98,6 +99,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		"INTOUCHPAY_ALLOW_RESUBMIT":   "true",
 		"OCPP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.7,,fd00::/8",
 		"OCPP_COMMAND_TIMEOUT":        "45s",
+		"OCPP_MAX_CONNECTIONS":        "250",
 	}))
 	require.NoError(t, err)
 
@@ -136,6 +138,7 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.168.1.7/32"),
 		netip.MustParsePrefix("fd00::/8")}, cfg.OCPPTrustedProxies, "a bare address is a single-host prefix")
 	assert.Equal(t, 45*time.Second, cfg.OCPPCommandTimeout)
+	assert.Equal(t, 250, cfg.OCPPMaxConnections)
 }
 
 func TestIntouchPay_Configured(t *testing.T) {
@@ -197,20 +200,22 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 	cases := map[string]struct {
 		key, val string
 	}{
-		"bad integer":         {"MIN_TOPUP_RWF", "five thousand"},
-		"negative minimum":    {"MIN_TOPUP_RWF", "-1"},
-		"negative low stop":   {"LOW_BALANCE_STOP_RWF", "-5"},
-		"bad duration":        {"OFFLINE_AFTER", "soon"},
-		"zero duration":       {"HEARTBEAT_INTERVAL", "0s"},
-		"bad simulator delay": {"SIMULATOR_PAYMENT_DELAY", "later"},
-		"bad allow resubmit":  {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
-		"bad bool":            {"OTP_DEV_ECHO", "maybe"},
-		"unknown payment":     {"PAYMENT_DEFAULT", "nexpya"},
-		"wildcard cors":       {"CORS_ORIGINS", "*"},
-		"wildcard subdomain":  {"CORS_ORIGINS", "https://*.example.rw"},
-		"bad trusted proxy":   {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
-		"bad proxy mask":      {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
-		"bad command timeout": {"OCPP_COMMAND_TIMEOUT", "-5s"},
+		"bad integer":          {"MIN_TOPUP_RWF", "five thousand"},
+		"negative minimum":     {"MIN_TOPUP_RWF", "-1"},
+		"negative low stop":    {"LOW_BALANCE_STOP_RWF", "-5"},
+		"bad duration":         {"OFFLINE_AFTER", "soon"},
+		"zero duration":        {"HEARTBEAT_INTERVAL", "0s"},
+		"bad simulator delay":  {"SIMULATOR_PAYMENT_DELAY", "later"},
+		"bad allow resubmit":   {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
+		"bad bool":             {"OTP_DEV_ECHO", "maybe"},
+		"unknown payment":      {"PAYMENT_DEFAULT", "nexpya"},
+		"wildcard cors":        {"CORS_ORIGINS", "*"},
+		"wildcard subdomain":   {"CORS_ORIGINS", "https://*.example.rw"},
+		"bad trusted proxy":    {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
+		"bad proxy mask":       {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
+		"bad command timeout":  {"OCPP_COMMAND_TIMEOUT", "-5s"},
+		"zero max connections": {"OCPP_MAX_CONNECTIONS", "0"},
+		"bad max connections":  {"OCPP_MAX_CONNECTIONS", "many"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -116,6 +116,17 @@ type Gateway struct {
 	draining   bool
 
 	unknownAuthFailures atomic.Int64
+
+	// sinkOnline: chargers the sink was last told are online (OnConnected
+	// without a later OnDisconnected). Entries are removed when offline.
+	sinkMu     sync.Mutex
+	sinkOnline map[uuid.UUID]bool
+
+	// active counts connections, upgrades in progress included (the cap).
+	active atomic.Int64
+
+	// testHookHandler, when set, runs at the start of every inbound handler.
+	testHookHandler func(action string)
 }
 
 // New builds a gateway; Start runs it.
@@ -123,7 +134,7 @@ func New(d Deps) *Gateway {
 	g := &Gateway{
 		pool: d.Pool, cfg: d.Cfg, clock: d.Clock, sink: d.Sink, rdb: d.Redis, log: d.Log,
 		verifier: d.Verifier, cmdTimeout: d.Cfg.OCPPCommandTimeout,
-		reg: newRegistry(), ready: make(chan struct{}),
+		reg: newRegistry(), ready: make(chan struct{}), sinkOnline: map[uuid.UUID]bool{},
 		newTicker: func(d time.Duration) (<-chan time.Time, func()) {
 			t := time.NewTicker(d)
 			return t.C, t.Stop
@@ -143,6 +154,9 @@ func New(d Deps) *Gateway {
 	}
 	if g.cfg.OfflineAfter <= 0 {
 		g.cfg.OfflineAfter = 90 * time.Second
+	}
+	if g.cfg.OCPPMaxConnections <= 0 {
+		g.cfg.OCPPMaxConnections = 1000
 	}
 	return g
 }
@@ -299,6 +313,10 @@ func (g *Gateway) connectionOpened(c *conn, newClient func(ocppws.Channel)) bool
 		g.log.Error().Err(err).Str("charger_id", c.chargerID.String()).Msg("ocpp: could not record a connection")
 	} else {
 		g.setOnline(ctx, c.chargerID)
+		// Inside the charger's lock, so the sink hears connects and
+		// disconnects of one charger in the order they happened.
+		g.setSinkOnline(c.chargerID, true)
+		g.callSink("OnConnected", c.chargerID, func(ctx context.Context) error { return g.sink.OnConnected(ctx, c.chargerID) })
 	}
 	c.lastTouch.Store(now.UnixNano())
 	close(c.opened)
@@ -314,16 +332,42 @@ func (g *Gateway) connectionOpened(c *conn, newClient func(ocppws.Channel)) bool
 		Msg("ocpp: charger connected")
 	if err != nil {
 		// Without its connection row the charger would look offline: drop it
-		// and let it reconnect.
+		// and let it reconnect. The sink was not told about it.
 		c.close(websocket.CloseTryAgainLater, "store_failed")
-		return true
-	}
-	sctx, scancel := context.WithTimeout(context.Background(), sinkTimeout)
-	defer scancel()
-	if err := g.sink.OnConnected(sctx, c.chargerID); err != nil {
-		g.log.Error().Err(err).Str("charger_id", c.chargerID.String()).Msg("ocpp: session sink OnConnected failed")
 	}
 	return true
+}
+
+// setSinkOnline records what the sink was last told about a charger and
+// reports what it was before. The caller holds the charger's lock.
+func (g *Gateway) setSinkOnline(id uuid.UUID, online bool) (was bool) {
+	g.sinkMu.Lock()
+	defer g.sinkMu.Unlock()
+	was = g.sinkOnline[id]
+	if online {
+		g.sinkOnline[id] = true
+	} else {
+		delete(g.sinkOnline, id)
+	}
+	return was
+}
+
+// callSink runs one sink call with a timeout. A sink error or panic is
+// logged (without arguments: no id tags) and never reaches the charger: the
+// gateway's own data is already stored.
+func (g *Gateway) callSink(what string, chargerID uuid.UUID, fn func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.Background(), sinkTimeout)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			g.log.Error().Str("call", what).Str("charger_id", chargerID.String()).Str("panic", fmt.Sprintf("%T", r)).
+				Msg("ocpp: panic in the session sink; recovered (the data is stored)")
+		}
+	}()
+	if err := fn(ctx); err != nil {
+		g.log.Error().Err(err).Str("call", what).Str("charger_id", chargerID.String()).
+			Msg("ocpp: session sink failed; the charger was still answered (the data is stored)")
+	}
 }
 
 // connectionClosed records the end of a connection. Only the charger's
@@ -356,6 +400,11 @@ func (g *Gateway) connectionClosed(c *conn) {
 	}
 	if current {
 		g.clearOnline(ctx, c.chargerID)
+		// Only if the sink was told the charger is online (a connection whose
+		// row could not be stored was never announced).
+		if g.setSinkOnline(c.chargerID, false) {
+			g.callSink("OnDisconnected", c.chargerID, func(ctx context.Context) error { return g.sink.OnDisconnected(ctx, c.chargerID) })
+		}
 	}
 	lock.Unlock()
 
@@ -363,13 +412,6 @@ func (g *Gateway) connectionClosed(c *conn) {
 		payload: mustJSON(map[string]any{"reason": reason, "current": current}), simulated: c.simulated})
 	g.log.Info().Str("charger_id", c.chargerID.String()).Str("reason", reason).Bool("current", current).
 		Msg("ocpp: charger disconnected")
-	if current {
-		sctx, scancel := context.WithTimeout(context.Background(), sinkTimeout)
-		defer scancel()
-		if err := g.sink.OnDisconnected(sctx, c.chargerID); err != nil {
-			g.log.Error().Err(err).Str("charger_id", c.chargerID.String()).Msg("ocpp: session sink OnDisconnected failed")
-		}
-	}
 }
 
 // seen marks c alive now; last_seen_at (and the Redis TTL) follow, written at

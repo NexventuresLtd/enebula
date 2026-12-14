@@ -45,6 +45,10 @@ type Config struct {
 	// OCPPCommandTimeout bounds a CSMS-to-charger command (RemoteStart, ...).
 	OCPPCommandTimeout time.Duration
 
+	// OCPPMaxConnections caps concurrent charger connections (and upgrades
+	// in progress); more are refused with 503.
+	OCPPMaxConnections int
+
 	PaymentDefault string // "nexpay" | "simulator"
 
 	// SimulatorPaymentDelay: how long a simulated top-up stays pending (development only).
@@ -132,6 +136,7 @@ func (c Config) IsProduction() bool {
 //	OCPPTrustedProxies          OCPP_TRUSTED_PROXIES  (comma separated CIDRs or addresses,
 //	                            default 127.0.0.1/32,::1/128)
 //	OCPPCommandTimeout          OCPP_COMMAND_TIMEOUT  (Go duration, default 30s)
+//	OCPPMaxConnections          OCPP_MAX_CONNECTIONS  (whole number, 1 or more, default 1000)
 //	PaymentDefault              PAYMENT_DEFAULT  (nexpay | simulator)
 //	SimulatorPaymentDelay       SIMULATOR_PAYMENT_DELAY  (Go duration, default 5s)
 //	NexPay.BaseURL              NEXPAY_BASE_URL
@@ -181,6 +186,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.OCPPTrustedProxies = r.prefixes("OCPP_TRUSTED_PROXIES", []netip.Prefix{
 		netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")})
 	c.OCPPCommandTimeout = r.duration("OCPP_COMMAND_TIMEOUT", 30*time.Second)
+	c.OCPPMaxConnections = r.positiveInt("OCPP_MAX_CONNECTIONS", 1000)
 
 	c.PaymentDefault = r.str("PAYMENT_DEFAULT", "nexpay")
 	if c.PaymentDefault != "nexpay" && c.PaymentDefault != "simulator" {
@@ -351,6 +357,19 @@ func (r *reader) nonNegInt(key string, def int64) int64 {
 	n, err := strconv.ParseInt(v, 10, 64)
 	if err != nil || n < 0 {
 		r.fail(key, "must be a whole number of RWF, zero or more")
+		return def
+	}
+	return n
+}
+
+func (r *reader) positiveInt(key string, def int) int {
+	v := r.raw(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		r.fail(key, "must be a whole number, 1 or more")
 		return def
 	}
 	return n

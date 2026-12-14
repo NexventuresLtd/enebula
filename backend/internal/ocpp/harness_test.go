@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -66,21 +67,63 @@ type sinkCall struct {
 	stop      StopTx
 }
 
-// recSink records calls and can be told to fail.
+// recSink records calls and can be told to fail, panic or be slow.
 type recSink struct {
 	mu    sync.Mutex
 	calls []sinkCall
 	fail  map[string]bool
+	panic map[string]bool
+	delay map[string]time.Duration // sleep BEFORE recording the call
 }
 
 func (s *recSink) add(c sinkCall) error {
 	s.mu.Lock()
+	d, p := s.delay[c.kind], s.panic[c.kind]
+	s.mu.Unlock()
+	if d > 0 {
+		time.Sleep(d)
+	}
+	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.calls = append(s.calls, c)
+	if p {
+		panic("sink " + c.kind + " panicked (test)")
+	}
 	if s.fail[c.kind] {
 		return fmt.Errorf("sink %s failed (test)", c.kind)
 	}
 	return nil
+}
+
+func (s *recSink) panicOn(kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.panic == nil {
+		s.panic = map[string]bool{}
+	}
+	s.panic[kind] = true
+}
+
+func (s *recSink) slow(kind string, d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.delay == nil {
+		s.delay = map[string]time.Duration{}
+	}
+	s.delay[kind] = d
+}
+
+// connectionLog is the ordered list of connected/disconnected calls.
+func (s *recSink) connectionLog() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, c := range s.calls {
+		if c.kind == "connected" || c.kind == "disconnected" {
+			out = append(out, c.kind)
+		}
+	}
+	return out
 }
 
 func (s *recSink) failOn(kind string) {
@@ -481,3 +524,29 @@ func (h *harness) count(sql string, args ...any) int {
 func (h *harness) flush() { h.g.events.flush() }
 
 func dt(t time.Time) *types.DateTime { return types.NewDateTime(t) }
+
+// serverGoroutines lists live goroutines running gateway or dispatcher code
+// (test goroutines and charge-point clients excluded).
+func serverGoroutines() []string {
+	buf := make([]byte, 8<<20)
+	buf = buf[:runtime.Stack(buf, true)]
+	var out []string
+	for _, g := range strings.Split(string(buf), "\n\n") {
+		for _, marker := range []string{"internal/ocpp.(*wsServer)", "internal/ocpp.(*dispatcher)",
+			"internal/ocpp.(*eventWriter)", "internal/ocpp.(*Gateway)", "ocppj.(*DefaultServerDispatcher)"} {
+			if strings.Contains(g, marker) {
+				out = append(out, g)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// requireNoServerGoroutines waits until no gateway goroutine is left.
+func requireNoServerGoroutines(t *testing.T) {
+	t.Helper()
+	var left []string
+	require.Eventually(t, func() bool { left = serverGoroutines(); return len(left) == 0 }, 10*time.Second,
+		20*time.Millisecond, "leaked: %v", left)
+}

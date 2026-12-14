@@ -20,6 +20,7 @@ const (
 	floodBurst     = 50             // and in a burst
 	floodTolerance = 2 * floodBurst // frames refused within floodWindow before the connection is closed
 	floodWindow    = 10 * time.Second
+	turnWait       = handlerTimeout + 2*sinkTimeout // longest a handler can hold its connection's turn
 )
 
 // conn is one live WebSocket from a charger. key is unique per connection
@@ -53,6 +54,12 @@ type conn struct {
 
 	bootRejected atomic.Bool // a BootNotification was answered Rejected
 
+	// turn is held from the moment the read loop hands a call to the
+	// library until its handler ends: one handler at a time per connection,
+	// in arrival order.
+	turn  chan struct{}
+	gated string // id of the call holding the turn (guarded by pendingMu)
+
 	pendingMu sync.Mutex
 	inCalls   map[string]string // charger CALL id -> action (labels our CALLRESULT)
 	outCalls  map[string]string // our CALL id -> action (labels the charger's answer)
@@ -64,7 +71,7 @@ func newConn(key string, chargerID uuid.UUID, identity string, simulated bool, w
 	return &conn{
 		key: key, chargerID: chargerID, identity: identity, simulated: simulated, ws: ws,
 		out: make(chan []byte, outQueueLen), closing: make(chan struct{}), done: make(chan struct{}),
-		finished: make(chan struct{}), opened: make(chan struct{}),
+		finished: make(chan struct{}), opened: make(chan struct{}), turn: make(chan struct{}, 1),
 		inCalls: map[string]string{}, outCalls: map[string]string{},
 		bucket: tokenBucket{tokens: floodBurst, last: time.Now()},
 	}
@@ -74,6 +81,56 @@ func newConn(key string, chargerID uuid.UUID, identity string, simulated bool, w
 func (c *conn) ID() string                               { return c.key }
 func (c *conn) RemoteAddr() net.Addr                     { return c.ws.RemoteAddr() }
 func (c *conn) TLSConnectionState() *tls.ConnectionState { return nil } // TLS ends at the proxy
+
+// takeTurn waits until the previous gated call of this connection has been
+// answered (its answer written), then marks id as the call holding the turn.
+// It gives up when the connection is closing (false), and after turnWait
+// proceeds anyway (an answer that was never written must not stall the
+// charger for good).
+func (c *conn) takeTurn(id string) bool {
+	t := time.NewTimer(turnWait)
+	defer t.Stop()
+	select {
+	case c.turn <- struct{}{}:
+	case <-c.closing:
+		return false
+	case <-t.C:
+		c.releaseTurn()
+		select {
+		case c.turn <- struct{}{}:
+		case <-c.closing:
+			return false
+		}
+	}
+	c.pendingMu.Lock()
+	c.gated = id
+	c.pendingMu.Unlock()
+	return true
+}
+
+// answered hands the turn back if id is the call holding it.
+func (c *conn) answered(id string) {
+	c.pendingMu.Lock()
+	holds := c.gated == id && id != ""
+	if holds {
+		c.gated = ""
+	}
+	c.pendingMu.Unlock()
+	if holds {
+		c.releaseTurn()
+	}
+}
+
+// releaseTurn frees the turn (nil-safe).
+func (c *conn) releaseTurn() {
+	if c == nil {
+		return
+	}
+	select {
+	case <-c.turn:
+	default:
+	}
+}
 
 // close asks the write pump to send a close frame and end the connection.
 // The first reason wins.

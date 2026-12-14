@@ -21,7 +21,16 @@ const (
 	handshakeTimeout  = 10 * time.Second
 	readHeaderTimeout = 10 * time.Second
 	shutdownWait      = 10 * time.Second
+	readTimeout       = 15 * time.Second
+	idleTimeout       = 30 * time.Second
 )
+
+// handledActions are the inbound actions with a gateway handler.
+var handledActions = map[string]bool{
+	"Authorize": true, "BootNotification": true, "DataTransfer": true, "Heartbeat": true, "MeterValues": true,
+	"StartTransaction": true, "StopTransaction": true, "StatusNotification": true,
+	"DiagnosticsStatusNotification": true, "FirmwareStatusNotification": true,
+}
 
 // errNotWritable is returned by Write when a connection is gone or stuck.
 var errNotWritable = errors.New("ocpp: connection is not writable")
@@ -66,6 +75,8 @@ func newWSServer(g *Gateway, ln net.Listener) *wsServer {
 	s.httpSrv = &http.Server{
 		Handler:           http.HandlerFunc(s.handle),
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout, // upgrade requests only: hijacked sockets set their own deadlines
+		IdleTimeout:       idleTimeout,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          nil,
 	}
@@ -138,6 +149,11 @@ func (s *wsServer) Write(key string, data []byte) error {
 		return errNotWritable
 	default:
 	}
+	// An answer to the call holding the connection's turn passes it on
+	// (written or not: a failed write closes the connection anyway).
+	if f := parseFrame(data); f.ok && (f.typ == 3 || f.typ == 4) {
+		defer c.answered(f.id)
+	}
 	select {
 	case c.out <- data:
 		s.g.events.add(eventFromFrame(c, "out", data))
@@ -150,6 +166,18 @@ func (s *wsServer) Write(key string, data []byte) error {
 
 // handle is the HTTP entry point: admission, upgrade, registration.
 func (s *wsServer) handle(w http.ResponseWriter, r *http.Request) {
+	// The cap counts upgrades in progress too (they cost a bcrypt check).
+	if s.g.active.Add(1) > int64(s.g.cfg.OCPPMaxConnections) {
+		s.g.active.Add(-1)
+		refuse(w, refusal{status: http.StatusServiceUnavailable, retryAfter: 30 * time.Second})
+		return
+	}
+	registered := false
+	defer func() {
+		if !registered {
+			s.g.active.Add(-1)
+		}
+	}()
 	adm, refused := s.g.admit(r)
 	if refused != nil {
 		refuse(w, *refused)
@@ -184,6 +212,7 @@ func (s *wsServer) handle(w http.ResponseWriter, r *http.Request) {
 		_ = ws.Close()
 		return
 	}
+	registered = true // released at the end of teardown
 	go s.writePump(c)
 	go s.readPump(c)
 }
@@ -234,8 +263,19 @@ func (s *wsServer) readPump(c *conn) {
 			continue
 		}
 		s.g.events.add(eventFromFrame(c, "in", data))
-		if s.messageHandler != nil {
-			_ = s.messageHandler(c, data) // the library answered (or could not: no message id)
+		if s.messageHandler == nil {
+			continue
+		}
+		// A call that reaches one of our handlers waits for the previous one
+		// to end (the library runs each handler in its own goroutine), so a
+		// charger's calls are handled one at a time, in order.
+		f := parseFrame(data)
+		gated := f.ok && f.typ == 2 && handledActions[f.action]
+		if gated && !c.takeTurn(f.id) {
+			return
+		}
+		if err := s.messageHandler(c, data); err != nil && gated {
+			c.answered(f.id) // refused by the library: no handler will run
 		}
 	}
 }
@@ -261,6 +301,7 @@ func (s *wsServer) writePump(c *conn) {
 		case data := <-c.out:
 			_ = c.ws.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.ws.WriteMessage(websocket.TextMessage, data); err != nil {
+				c.close(websocket.CloseGoingAway, "write_failed")
 				_ = c.ws.Close()
 				return
 			}
@@ -295,6 +336,7 @@ func (s *wsServer) teardown(c *conn) {
 			s.disconnected(c)
 		}
 		s.g.connectionClosed(c)
+		s.g.active.Add(-1)
 		close(c.finished)
 	})
 }

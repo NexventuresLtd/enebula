@@ -27,8 +27,9 @@ import (
 //     settles concurrent duplicates: exactly one row, one sink call).
 //
 // The sink hears about it only after the commit.
-func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) (*core.StartTransactionConfirmation, error) {
-	c, ctx, end, err := v.begin(key)
+func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) (conf *core.StartTransactionConfirmation, err error) {
+	defer v.recovered("StartTransaction", &err)
+	c, ctx, end, err := v.begin(key, "StartTransaction")
 	if err != nil {
 		return nil, err
 	}
@@ -101,12 +102,11 @@ func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) 
 		return nil, errStore()
 	}
 	if notify {
-		sctx, cancel := context.WithTimeout(context.Background(), sinkTimeout)
-		defer cancel()
-		v.sinkErr(v.g.sink.OnTransactionStarted(sctx, StartTx{
-			ChargerID: c.chargerID, ConnectorNo: req.ConnectorId, IDTag: tag,
-			MeterStartWh: meterStart, At: startedAt, OCPPTxID: txID,
-		}), "OnTransactionStarted", c)
+		st := StartTx{ChargerID: c.chargerID, ConnectorNo: req.ConnectorId, IDTag: tag,
+			MeterStartWh: meterStart, At: startedAt, OCPPTxID: txID}
+		v.g.callSink("OnTransactionStarted", c.chargerID, func(ctx context.Context) error {
+			return v.g.sink.OnTransactionStarted(ctx, st)
+		})
 	}
 	return core.NewStartTransactionConfirmation(types.NewIdTagInfo(status), txID), nil
 }
@@ -118,8 +118,9 @@ func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) 
 // final reading. A stop timestamp before the start (a charger clock reset) is
 // stored as the start time, so the row stays valid and the charger is never
 // refused forever.
-func (v *v16) OnStopTransaction(key string, req *core.StopTransactionRequest) (*core.StopTransactionConfirmation, error) {
-	c, ctx, end, err := v.begin(key)
+func (v *v16) OnStopTransaction(key string, req *core.StopTransactionRequest) (conf *core.StopTransactionConfirmation, err error) {
+	defer v.recovered("StopTransaction", &err)
+	c, ctx, end, err := v.begin(key, "StopTransaction")
 	if err != nil {
 		return nil, err
 	}
@@ -186,9 +187,9 @@ func (v *v16) OnStopTransaction(key string, req *core.StopTransactionRequest) (*
 			simulated: c.simulated})
 	}
 	if notify {
-		sctx, cancel := context.WithTimeout(context.Background(), sinkTimeout)
-		defer cancel()
-		v.sinkErr(v.g.sink.OnTransactionStopped(sctx, stop), "OnTransactionStopped", c)
+		v.g.callSink("OnTransactionStopped", c.chargerID, func(ctx context.Context) error {
+			return v.g.sink.OnTransactionStopped(ctx, stop)
+		})
 	}
 	return core.NewStopTransactionConfirmation(), nil
 }
@@ -198,8 +199,9 @@ func (v *v16) OnStopTransaction(key string, req *core.StopTransactionRequest) (*
 // sink about each new energy reading of a known transaction: the message's
 // transactionId if it is this charger's, else the open transaction of the
 // connector. Old timestamps are accepted as they are.
-func (v *v16) OnMeterValues(key string, req *core.MeterValuesRequest) (*core.MeterValuesConfirmation, error) {
-	c, ctx, end, err := v.begin(key)
+func (v *v16) OnMeterValues(key string, req *core.MeterValuesRequest) (conf *core.MeterValuesConfirmation, err error) {
+	defer v.recovered("MeterValues", &err)
+	c, ctx, end, err := v.begin(key, "MeterValues")
 	if err != nil {
 		return nil, err
 	}
@@ -221,9 +223,7 @@ func (v *v16) OnMeterValues(key string, req *core.MeterValuesRequest) (*core.Met
 		return nil, errStore()
 	}
 	for _, s := range samples {
-		sctx, cancel := context.WithTimeout(context.Background(), sinkTimeout)
-		v.sinkErr(v.g.sink.OnMeter(sctx, s), "OnMeter", c)
-		cancel()
+		v.g.callSink("OnMeter", c.chargerID, func(ctx context.Context) error { return v.g.sink.OnMeter(ctx, s) })
 	}
 	return core.NewMeterValuesConfirmation(), nil
 }

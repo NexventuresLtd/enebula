@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -51,9 +52,11 @@ var known16Actions = map[string]bool{
 }
 
 func newV16(g *Gateway, ws ocppws.WsServer) *v16 {
-	dispatcher := ocppj.NewDefaultServerDispatcher(ocppj.NewFIFOQueueMap(0))
-	dispatcher.SetTimeout(g.cmdTimeout)
-	sv := ocppj.NewServer(ws, dispatcher, nil, core.Profile, firmware.Profile)
+	d := newDispatcher()
+	d.SetTimeout(g.cmdTimeout)
+	// The pending-request state is shared by the library's read side and the
+	// dispatcher: it needs its own lock (ocppj would create it without one).
+	sv := ocppj.NewServer(ws, d, ocppj.NewServerState(&sync.RWMutex{}), core.Profile, firmware.Profile)
 	sv.SetInvalidMessageHook(func(_ ocppws.Channel, err *ocpp.Error, _ string, fields []any) *ocpp.Error {
 		isCall := len(fields) > 2 && fields[0] == float64(2)
 		switch {
@@ -84,18 +87,42 @@ func (v *v16) run()  { v.cs.Start(0, "") }
 func (v *v16) stop() { v.cs.Stop() }
 
 // begin resolves the connection of an inbound call and registers the
-// handler as in flight. The caller must call end when ok.
-func (v *v16) begin(key string) (*conn, context.Context, context.CancelFunc, error) {
+// handler as in flight. The caller must defer end when ok. (The connection's
+// turn passes on when the answer is written: see wsServer.readPump/Write.)
+func (v *v16) begin(key, action string) (*conn, context.Context, context.CancelFunc, error) {
+	c := v.g.reg.byKeyGet(key)
 	if !v.g.enter() {
 		return nil, nil, nil, ocpp.NewError(ocppj.GenericError, "shutting down", "")
 	}
-	c := v.g.reg.byKeyGet(key)
 	if c == nil {
 		v.g.leave()
 		return nil, nil, nil, ocpp.NewError(ocppj.GenericError, "connection closed", "")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
-	return c, ctx, func() { cancel(); v.g.leave() }, nil
+	end := func() { cancel(); v.g.leave() }
+	if hook := v.g.testHookHandler; hook != nil {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					end()
+					panic(r)
+				}
+			}()
+			hook(action)
+		}()
+	}
+	return c, ctx, end, nil
+}
+
+// recovered turns a panic in an inbound handler into a CALLERROR
+// (InternalError), so one bad message never ends the process. Only the
+// action is logged: never the payload (id tags).
+func (v *v16) recovered(action string, err *error) {
+	if r := recover(); r != nil {
+		v.g.log.Error().Str("action", action).Str("panic", fmt.Sprintf("%T", r)).
+			Msg("ocpp: panic in a message handler; answered InternalError")
+		*err = ocpp.NewError(ocppj.InternalError, "internal error", "")
+	}
 }
 
 // errStore is the CALLERROR for a failure of the gateway's own persistence:
@@ -113,20 +140,14 @@ func (v *v16) now() *types.DateTime { return types.NewDateTime(v.g.clock.Now().U
 
 func (v *v16) interval() int { return int(v.g.cfg.HeartbeatInterval / time.Second) }
 
-func (v *v16) sinkErr(err error, what string, c *conn) {
-	if err != nil {
-		v.g.log.Error().Err(err).Str("charger_id", c.chargerID.String()).Str("call", what).
-			Msg("ocpp: session sink failed; the charger was still answered (the data is stored)")
-	}
-}
-
 // OnBootNotification records vendor, model, serial and firmware and accepts
 // the charger with the heartbeat interval. A charger NOT flagged simulated
 // that reports the simulator's vendor is rejected and an alert raised (a
 // simulator must never pose as a real charger); a flagged one may report any
 // vendor.
-func (v *v16) OnBootNotification(key string, req *core.BootNotificationRequest) (*core.BootNotificationConfirmation, error) {
-	c, ctx, end, err := v.begin(key)
+func (v *v16) OnBootNotification(key string, req *core.BootNotificationRequest) (conf *core.BootNotificationConfirmation, err error) {
+	defer v.recovered("BootNotification", &err)
+	c, ctx, end, err := v.begin(key, "BootNotification")
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +177,9 @@ func (v *v16) OnBootNotification(key string, req *core.BootNotificationRequest) 
 }
 
 // OnHeartbeat answers the CSMS time (liveness was recorded on receipt).
-func (v *v16) OnHeartbeat(key string, _ *core.HeartbeatRequest) (*core.HeartbeatConfirmation, error) {
-	_, _, end, err := v.begin(key)
+func (v *v16) OnHeartbeat(key string, _ *core.HeartbeatRequest) (conf *core.HeartbeatConfirmation, err error) {
+	defer v.recovered("Heartbeat", &err)
+	_, _, end, err := v.begin(key, "Heartbeat")
 	if err != nil {
 		return nil, err
 	}
@@ -168,8 +190,9 @@ func (v *v16) OnHeartbeat(key string, _ *core.HeartbeatRequest) (*core.Heartbeat
 // OnStatusNotification stores the connector's status (connectorId 0 is the
 // whole charger: the sink hears it, no connector row changes; an unknown
 // connector number is recorded in charger_events only) and tells the sink.
-func (v *v16) OnStatusNotification(key string, req *core.StatusNotificationRequest) (*core.StatusNotificationConfirmation, error) {
-	c, ctx, end, err := v.begin(key)
+func (v *v16) OnStatusNotification(key string, req *core.StatusNotificationRequest) (conf *core.StatusNotificationConfirmation, err error) {
+	defer v.recovered("StatusNotification", &err)
+	c, ctx, end, err := v.begin(key, "StatusNotification")
 	if err != nil {
 		return nil, err
 	}
@@ -190,9 +213,9 @@ func (v *v16) OnStatusNotification(key string, req *core.StatusNotificationReque
 	if req.Timestamp != nil && !req.Timestamp.IsZero() {
 		at = req.Timestamp.UTC()
 	}
-	sctx, cancel := context.WithTimeout(context.Background(), sinkTimeout)
-	defer cancel()
-	v.sinkErr(v.g.sink.OnStatus(sctx, c.chargerID, req.ConnectorId, string(req.Status), string(req.ErrorCode), at), "OnStatus", c)
+	v.g.callSink("OnStatus", c.chargerID, func(ctx context.Context) error {
+		return v.g.sink.OnStatus(ctx, c.chargerID, req.ConnectorId, string(req.Status), string(req.ErrorCode), at)
+	})
 	return core.NewStatusNotificationConfirmation(), nil
 }
 
@@ -202,8 +225,9 @@ var idTagFormat = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 // OnAuthorize accepts only an idTag with an unexpired charging authorization
 // for this charger. Unknown tags are Invalid: there is no free charging.
-func (v *v16) OnAuthorize(key string, req *core.AuthorizeRequest) (*core.AuthorizeConfirmation, error) {
-	c, ctx, end, err := v.begin(key)
+func (v *v16) OnAuthorize(key string, req *core.AuthorizeRequest) (conf *core.AuthorizeConfirmation, err error) {
+	defer v.recovered("Authorize", &err)
+	c, ctx, end, err := v.begin(key, "Authorize")
 	if err != nil {
 		return nil, err
 	}
@@ -240,8 +264,9 @@ func (g *Gateway) tagAuthorized(ctx context.Context, q interface {
 }
 
 // OnDataTransfer: no vendor extension is supported yet.
-func (v *v16) OnDataTransfer(key string, _ *core.DataTransferRequest) (*core.DataTransferConfirmation, error) {
-	_, _, end, err := v.begin(key)
+func (v *v16) OnDataTransfer(key string, _ *core.DataTransferRequest) (conf *core.DataTransferConfirmation, err error) {
+	defer v.recovered("DataTransfer", &err)
+	_, _, end, err := v.begin(key, "DataTransfer")
 	if err != nil {
 		return nil, err
 	}
@@ -251,8 +276,9 @@ func (v *v16) OnDataTransfer(key string, _ *core.DataTransferRequest) (*core.Dat
 
 // Firmware status notifications are acknowledged (stored in charger_events);
 // firmware management is not part of the first stretch.
-func (v *v16) OnDiagnosticsStatusNotification(key string, _ *firmware.DiagnosticsStatusNotificationRequest) (*firmware.DiagnosticsStatusNotificationConfirmation, error) {
-	_, _, end, err := v.begin(key)
+func (v *v16) OnDiagnosticsStatusNotification(key string, _ *firmware.DiagnosticsStatusNotificationRequest) (conf *firmware.DiagnosticsStatusNotificationConfirmation, err error) {
+	defer v.recovered("DiagnosticsStatusNotification", &err)
+	_, _, end, err := v.begin(key, "DiagnosticsStatusNotification")
 	if err != nil {
 		return nil, err
 	}
@@ -260,8 +286,9 @@ func (v *v16) OnDiagnosticsStatusNotification(key string, _ *firmware.Diagnostic
 	return firmware.NewDiagnosticsStatusNotificationConfirmation(), nil
 }
 
-func (v *v16) OnFirmwareStatusNotification(key string, _ *firmware.FirmwareStatusNotificationRequest) (*firmware.FirmwareStatusNotificationConfirmation, error) {
-	_, _, end, err := v.begin(key)
+func (v *v16) OnFirmwareStatusNotification(key string, _ *firmware.FirmwareStatusNotificationRequest) (conf *firmware.FirmwareStatusNotificationConfirmation, err error) {
+	defer v.recovered("FirmwareStatusNotification", &err)
+	_, _, end, err := v.begin(key, "FirmwareStatusNotification")
 	if err != nil {
 		return nil, err
 	}
