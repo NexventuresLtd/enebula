@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lorenzodonini/ocpp-go/ocpp"
@@ -58,19 +59,30 @@ import (
 //     appended in TryQueue in the same order SendRequest queues requests
 //     (TryQueue holds its mutex across both); a request leaves only as the
 //     queue head (one outstanding at a time); every earlier request's
-//     callback was already Dequeued (answer, timeout, all under the guard)
-//     before the next was written; and finish matches the request id, so a
-//     timer of an answered request does nothing. A late answer to a timed-out
-//     request is discarded by the library (its pending state is gone).
+//     callback was already Dequeued before the guard was released, and the
+//     next request's answer or timeout needs the guard (on the answer path
+//     CompleteRequest writes A2 BEFORE A1's Dequeue, but both happen inside
+//     the guard, so nothing about A2 can be handled in between); and finish
+//     matches the request id, so a timer of an answered request does
+//     nothing. A late answer to a timed-out request is discarded by the
+//     library (its pending state is gone).
 //   - CreateClient/DeleteClient: from ocppj.Server.onClientConnected/
-//     onClientDisconnected on the gateway's connection/teardown goroutines
-//     (teardown runs after the read loop ended: no answer is in flight); no
-//     library lock held; they never write or call back.
+//     onClientDisconnected on the gateway's connection/teardown goroutines;
+//     no library lock held; they never write or call back. LOAD-BEARING:
+//     teardown (DeleteClient, then the library's disconnect hook draining
+//     every callback) runs on the connection's read-loop goroutine after the
+//     loop has ended, so no answer can be between parse and Dequeue while
+//     the drain runs.
+//   - These invariants rest on ocpp-go v0.19.0 internals: the answer and
+//     cancel handlers Dequeue synchronously (only the callback itself runs on
+//     a new goroutine), TryQueue appends before calling SendRequest, and the
+//     disconnect hook drains in FIFO order. Re-verify them on every upgrade.
 //   - Start/Stop/Set*: setup and shutdown; they never call back.
 //   - The ServerState has its own lock; it is only ever taken after d.mu,
 //     and the library never holds it while calling the dispatcher.
-//   - safeNext and expire recover a panic: logged, treated as a failed
-//     connection.
+//   - safeNext, expire and CompleteRequest recover a panic: logged, treated
+//     as a failed connection. Every d.mu section runs through locked (a
+//     deferred unlock), so recovery never finds d.mu held.
 type dispatcher struct {
 	mu       sync.Mutex
 	running  bool
@@ -184,19 +196,30 @@ func (d *dispatcher) DeleteClient(id string) {
 	}
 }
 
-func (d *dispatcher) SendRequest(id string, req ocppj.RequestBundle) error {
+// locked runs fn holding d.mu. The unlock is deferred, so a panic inside fn
+// (in the ServerState, say) never leaves d.mu held for recoverAs (R104).
+func (d *dispatcher) locked(fn func()) {
 	d.mu.Lock()
-	if d.network == nil {
-		d.mu.Unlock()
-		return errors.New("ocpp: dispatcher has no network server")
+	defer d.mu.Unlock()
+	fn()
+}
+
+func (d *dispatcher) SendRequest(id string, req ocppj.RequestBundle) error {
+	var err error
+	d.locked(func() {
+		q := d.clients[id]
+		switch {
+		case d.network == nil:
+			err = errors.New("ocpp: dispatcher has no network server")
+		case !d.running || q == nil:
+			err = fmt.Errorf("ocpp: cannot send request %s, no client %s", req.Call.UniqueId, id)
+		default:
+			q.queue = append(q.queue, req)
+		}
+	})
+	if err != nil {
+		return err
 	}
-	q := d.clients[id]
-	if !d.running || q == nil {
-		d.mu.Unlock()
-		return fmt.Errorf("ocpp: cannot send request %s, no client %s", req.Call.UniqueId, id)
-	}
-	q.queue = append(q.queue, req)
-	d.mu.Unlock()
 	// Never on this goroutine: the caller holds the library's CallbackQueue
 	// mutex (see the calling contexts above).
 	go d.safeNext(id)
@@ -210,11 +233,12 @@ func (d *dispatcher) safeNext(id string) {
 	d.next(id)
 }
 
+// recoverAs turns a panic into a failed connection. Every d.mu section is
+// run through locked, so d.mu is free here whatever panicked.
 func (d *dispatcher) recoverAs(id string) {
 	if r := recover(); r != nil {
-		d.mu.Lock()
-		log := d.log
-		d.mu.Unlock()
+		var log func(string)
+		d.locked(func() { log = d.log })
 		if log != nil {
 			log(fmt.Sprintf("ocpp: panic in the command dispatcher (%T); closing the connection", r))
 		}
@@ -225,16 +249,17 @@ func (d *dispatcher) recoverAs(id string) {
 // failClient marks the client failed and has its connection closed; the
 // library's disconnect hook then fails its callbacks in FIFO order.
 func (d *dispatcher) failClient(id string) {
-	d.mu.Lock()
-	if q := d.clients[id]; q != nil {
-		q.failed = true
-		if q.timer != nil {
-			q.timer.Stop()
-			q.timer = nil
+	var cb func(string)
+	d.locked(func() {
+		if q := d.clients[id]; q != nil {
+			q.failed = true
+			if q.timer != nil {
+				q.timer.Stop()
+				q.timer = nil
+			}
 		}
-	}
-	cb := d.writeFailed
-	d.mu.Unlock()
+		cb = d.writeFailed
+	})
 	if cb != nil {
 		cb(id)
 	}
@@ -244,73 +269,84 @@ func (d *dispatcher) failClient(id string) {
 // the dispatcher's own goroutines, a timer or a read loop: never while a
 // library lock is held by its caller.
 func (d *dispatcher) next(id string) {
-	for {
-		d.mu.Lock()
-		q := d.clients[id]
+	var (
+		q       *clientQueue
+		b       ocppj.RequestBundle
+		network ocppws.WsServer
+		ok      bool
+	)
+	d.locked(func() {
+		q = d.clients[id]
 		if !d.running || q == nil || q.failed || q.inflight != nil || len(q.queue) == 0 {
-			d.mu.Unlock()
 			return
 		}
-		b := q.queue[0]
+		b = q.queue[0]
 		q.queue = q.queue[1:]
 		q.inflight = &b
+		network, ok = d.network, true
 		d.state.AddPendingRequest(id, b.Call.UniqueId, b.Call.Payload)
-		network := d.network
-		d.mu.Unlock()
-
-		if err := network.Write(id, b.Data); err != nil {
-			// Never cancel here (R99): a cancel Dequeues the HEAD callback of
-			// the client, which may still belong to an answered request whose
-			// response handler has not run yet. A write failure means the
-			// connection is closed or closing: the request stays outstanding
-			// (it can never be answered: its pending state is dropped) and the
-			// connection is closed; teardown fails every callback in order.
-			d.mu.Lock()
-			d.state.DeletePendingRequest(id, b.Call.UniqueId)
-			d.mu.Unlock()
-			d.failClient(id)
-			return
-		}
-		d.mu.Lock()
+	})
+	if !ok {
+		return
+	}
+	if err := network.Write(id, b.Data); err != nil {
+		// Never cancel here (R99): a cancel Dequeues the HEAD callback of
+		// the client, which may still belong to an answered request whose
+		// response handler has not run yet. A write failure means the
+		// connection is closed or closing: the request stays outstanding
+		// (it can never be answered: its pending state is dropped) and the
+		// connection is closed; teardown fails every callback in order.
+		d.locked(func() { d.state.DeletePendingRequest(id, b.Call.UniqueId) })
+		d.failClient(id)
+		return
+	}
+	d.locked(func() {
 		if q2 := d.clients[id]; q2 == q && q.inflight != nil && q.inflight.Call.UniqueId == b.Call.UniqueId && d.timeout > 0 {
 			reqID := b.Call.UniqueId
 			q.timer = time.AfterFunc(d.timeout, func() { d.expire(id, reqID) })
 		}
-		d.mu.Unlock()
-		return
-	}
+	})
 }
 
 // finish clears the outstanding request if it is reqID.
-func (d *dispatcher) finish(id, reqID string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	q := d.clients[id]
-	if q == nil || q.failed || q.inflight == nil || q.inflight.Call.UniqueId != reqID {
-		return false
-	}
-	if q.timer != nil {
-		q.timer.Stop()
-		q.timer = nil
-	}
-	q.inflight = nil
-	d.state.DeletePendingRequest(id, reqID)
-	return true
+func (d *dispatcher) finish(id, reqID string) (done bool) {
+	d.locked(func() {
+		q := d.clients[id]
+		if q == nil || q.failed || q.inflight == nil || q.inflight.Call.UniqueId != reqID {
+			return
+		}
+		if q.timer != nil {
+			q.timer.Stop()
+			q.timer = nil
+		}
+		q.inflight = nil
+		done = true
+		d.state.DeletePendingRequest(id, reqID)
+	})
+	return done
 }
 
 func (d *dispatcher) cancel(id string, b ocppj.RequestBundle, err *ocpp.Error) {
-	d.mu.Lock()
-	cb := d.onCancel
-	d.mu.Unlock()
+	var cb ocppj.CanceledRequestHandler
+	d.locked(func() { cb = d.onCancel })
 	if cb != nil {
 		cb(id, b.Call.UniqueId, b.Call.Payload, err)
 	}
 }
 
+// testHookComplete, when set, runs at the start of CompleteRequest: after
+// the library parsed the answer, before the dispatcher completes it (the
+// window the guard protects). Tests only.
+var testHookComplete atomic.Pointer[func(id, reqID string)]
+
 // CompleteRequest: an answer arrived (called from the charger's read loop,
 // before the library's response handler Dequeues the answered callback).
 // It may write the next request, never cancel.
 func (d *dispatcher) CompleteRequest(id, reqID string) {
+	defer d.recoverAs(id)
+	if hook := testHookComplete.Load(); hook != nil {
+		(*hook)(id, reqID)
+	}
 	if d.finish(id, reqID) {
 		d.next(id)
 	}
@@ -321,9 +357,8 @@ func (d *dispatcher) CompleteRequest(id, reqID string) {
 // Dequeue of its callback (see the calling contexts above).
 func (d *dispatcher) expire(id, reqID string) {
 	defer d.recoverAs(id)
-	d.mu.Lock()
-	guard := d.guard
-	d.mu.Unlock()
+	var guard func(string, func())
+	d.locked(func() { guard = d.guard })
 	if guard == nil {
 		d.expireNow(id, reqID)
 		return
@@ -332,13 +367,12 @@ func (d *dispatcher) expire(id, reqID string) {
 }
 
 func (d *dispatcher) expireNow(id, reqID string) {
-	d.mu.Lock()
-	q := d.clients[id]
 	var b ocppj.RequestBundle
-	if q != nil && q.inflight != nil && q.inflight.Call.UniqueId == reqID {
-		b = *q.inflight
-	}
-	d.mu.Unlock()
+	d.locked(func() {
+		if q := d.clients[id]; q != nil && q.inflight != nil && q.inflight.Call.UniqueId == reqID {
+			b = *q.inflight
+		}
+	})
 	if b.Call == nil || !d.finish(id, reqID) {
 		return
 	}

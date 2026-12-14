@@ -131,6 +131,7 @@ type Gateway struct {
 	testHookHandler     atomic.Pointer[func(action string)]
 	testHookTeardown    atomic.Pointer[func(c *conn)]
 	testHookBeforeWrite atomic.Pointer[func(c *conn)]
+	testHookGuardWait   atomic.Pointer[func()]
 }
 
 // New builds a gateway; Start runs it.

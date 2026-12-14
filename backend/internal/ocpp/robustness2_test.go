@@ -3,7 +3,9 @@ package ocpp
 import (
 	"context"
 	"hash/fnv"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,11 +21,23 @@ import (
 func TestCommandInTeardownWindow(t *testing.T) {
 	h := newHarness(t).start()
 	a, b := h.rawCharger(true), h.rawCharger(true)
+	d := h.g.v.(*v16).d
 	got := make(chan error, 1)
+	var inWindow atomic.Bool
 	h.g.testHookTeardown.Store(ptr(func(c *conn) {
-		if c.chargerID == a.f.id { // the registry still has a as current here
-			go func() { got <- h.g.Reset(context.Background(), a.f.id, false) }()
-			time.Sleep(50 * time.Millisecond) // let it reach the dispatcher inside the window
+		if c.chargerID != a.f.id { // the registry still has a as current here
+			return
+		}
+		go func() { got <- h.g.Reset(context.Background(), a.f.id, false) }()
+		// Stay in the window until the command reached the dispatcher and its
+		// write failed there (the client is marked failed): no sleeping.
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			if clientFailed(d, c.key) {
+				inWindow.Store(true)
+				return
+			}
+			runtime.Gosched()
 		}
 	}))
 	a.close()
@@ -33,7 +47,12 @@ func TestCommandInTeardownWindow(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the command in the teardown window hung")
 	}
+	require.True(t, inWindow.Load(), "the command must land inside the teardown window")
 	h.waitDisconnected(a.f.id)
+	var reason string
+	require.NoError(t, h.pool.QueryRow(h.ctx, `SELECT close_reason FROM charger_connections WHERE charger_id = $1`,
+		a.f.id).Scan(&reason))
+	assert.Equal(t, "closed_by_charger", reason, "a failed write after the peer closed keeps the real reason")
 	begin := time.Now()
 	require.NoError(t, h.g.Reset(context.Background(), b.f.id, false), "another charger is not blocked")
 	assert.Less(t, time.Since(begin), time.Second)

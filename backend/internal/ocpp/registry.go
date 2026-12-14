@@ -22,6 +22,11 @@ const (
 	turnWait       = handlerTimeout + 2*sinkTimeout // longest a handler can hold its connection's turn
 )
 
+// floodLimits are the inbound limits new connections get. A variable only so
+// a test that drives commands faster than 50 answers a second can raise it
+// (before the gateway starts); production never changes it.
+var floodLimits = struct{ rate, burst float64 }{floodRate, floodBurst}
+
 // conn is one live WebSocket from a charger. key is unique per connection
 // (never reused), so the library's per-client state (request queue, pending
 // calls, callbacks) of a replaced connection can never mix with its
@@ -77,7 +82,7 @@ func newConn(key string, chargerID uuid.UUID, identity string, simulated bool, w
 		out: make(chan []byte, outQueueLen), closing: make(chan struct{}), done: make(chan struct{}),
 		finished: make(chan struct{}), opened: make(chan struct{}), turn: make(chan struct{}, 1),
 		inCalls: map[string]string{}, outCalls: map[string]string{},
-		bucket: tokenBucket{tokens: floodBurst, last: time.Now()},
+		bucket: tokenBucket{rate: floodLimits.rate, burst: floodLimits.burst, tokens: floodLimits.burst, last: time.Now()},
 	}
 }
 
@@ -194,6 +199,7 @@ func (c *conn) answeredCall(inbound bool, id string) string {
 // charger following OCPP (one call at a time, waiting for each answer) never
 // comes near it.
 type tokenBucket struct {
+	rate, burst float64
 	tokens      float64
 	last        time.Time
 	windowStart time.Time
@@ -203,9 +209,9 @@ type tokenBucket struct {
 // allow takes one token; it reports whether the frame may be handled and
 // whether the sender was refused so often within floodWindow that it must go.
 func (b *tokenBucket) allow(now time.Time) (ok, abusive bool) {
-	b.tokens += now.Sub(b.last).Seconds() * floodRate
-	if b.tokens > floodBurst {
-		b.tokens = floodBurst
+	b.tokens += now.Sub(b.last).Seconds() * b.rate
+	if b.tokens > b.burst {
+		b.tokens = b.burst
 	}
 	b.last = now
 	if b.tokens >= 1 {

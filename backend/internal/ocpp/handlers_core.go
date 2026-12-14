@@ -32,6 +32,7 @@ type v16 struct {
 	g  *Gateway
 	cs ocpp16.CentralSystem
 	sv *ocppj.Server
+	d  *dispatcher
 }
 
 // known16Actions are every action name of OCPP 1.6 (with the security
@@ -52,21 +53,46 @@ var known16Actions = map[string]bool{
 	"UpdateFirmware": true,
 }
 
+// writeFailed closes a connection whose write failed (R99), unless its
+// teardown has already begun (the peer closed it: that reason is kept).
+func (g *Gateway) writeFailed(key string) {
+	c := g.reg.byKeyGet(key)
+	if c == nil {
+		return
+	}
+	select {
+	case <-c.done:
+		return
+	default:
+	}
+	c.close(websocket.CloseGoingAway, "write_failed")
+}
+
+// guardConn runs fn holding the connection's response lock, which the read
+// loop holds while it hands an answer to the library (server.go). This is
+// what keeps a command timeout out of the window between the library's
+// parse of an answer and its Dequeue (dispatcher.go).
+func (g *Gateway) guardConn(key string, fn func()) {
+	c := g.reg.byKeyGet(key)
+	if c == nil {
+		fn()
+		return
+	}
+	if !c.respMu.TryLock() {
+		if hook := g.testHookGuardWait.Load(); hook != nil {
+			(*hook)() // tests: the timeout is waiting for an answer in progress
+		}
+		c.respMu.Lock()
+	}
+	defer c.respMu.Unlock()
+	fn()
+}
+
 func newV16(g *Gateway, ws ocppws.WsServer) *v16 {
 	d := newDispatcher()
 	d.SetTimeout(g.cmdTimeout)
 	d.log = func(msg string) { g.log.Error().Msg(msg) }
-	d.SetConnectionHooks(func(key string) {
-		if c := g.reg.byKeyGet(key); c != nil {
-			c.close(websocket.CloseGoingAway, "write_failed")
-		}
-	}, func(key string, fn func()) {
-		if c := g.reg.byKeyGet(key); c != nil {
-			c.respMu.Lock()
-			defer c.respMu.Unlock()
-		}
-		fn()
-	})
+	d.SetConnectionHooks(g.writeFailed, g.guardConn)
 	// The pending-request state is shared by the library's read side and the
 	// dispatcher: it needs its own lock (ocppj would create it without one).
 	sv := ocppj.NewServer(ws, d, ocppj.NewServerState(&sync.RWMutex{}), core.Profile, firmware.Profile)
@@ -87,7 +113,7 @@ func newV16(g *Gateway, ws ocppws.WsServer) *v16 {
 		return nil
 	})
 	cs := ocpp16.NewCentralSystem(sv, ws)
-	v := &v16{g: g, cs: cs, sv: sv}
+	v := &v16{g: g, cs: cs, sv: sv, d: d}
 	cs.SetCoreHandler(v)
 	cs.SetFirmwareManagementHandler(v)
 	// Setting this hook makes the library fail the pending commands of a

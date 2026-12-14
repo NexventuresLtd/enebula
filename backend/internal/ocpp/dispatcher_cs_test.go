@@ -143,7 +143,15 @@ func newCSEnv(t *testing.T, timeout time.Duration, clients ...string) *csEnv {
 	e := &csEnv{t: t, ws: &failingWS{fail: map[string]bool{}, written: map[string][]string{}, stop: make(chan struct{})}}
 	e.d = newDispatcher()
 	e.d.SetTimeout(timeout)
-	e.d.SetConnectionHooks(func(id string) { go e.ws.disconnect(id) }, func(_ string, fn func()) {
+	e.d.SetConnectionHooks(func(id string) {
+		// As in production, where teardown runs on the read-loop goroutine:
+		// never while an answer is being handed to the library.
+		go func() {
+			e.guard.Lock()
+			defer e.guard.Unlock()
+			e.ws.disconnect(id)
+		}()
+	}, func(_ string, fn func()) {
 		e.guard.Lock()
 		defer e.guard.Unlock()
 		fn()

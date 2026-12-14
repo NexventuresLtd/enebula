@@ -80,7 +80,7 @@ func TestCleanTextAndAction(t *testing.T) {
 }
 
 func TestTokenBucket(t *testing.T) {
-	b := tokenBucket{tokens: floodBurst, last: t0}
+	b := tokenBucket{rate: floodRate, burst: floodBurst, tokens: floodBurst, last: t0}
 	for i := 0; i < floodBurst; i++ {
 		ok, _ := b.allow(t0)
 		require.True(t, ok, i)
@@ -96,7 +96,7 @@ func TestTokenBucket(t *testing.T) {
 	assert.True(t, ok)
 
 	// Refusals spread out (a token now and then) still add up within the window.
-	b = tokenBucket{tokens: 0, last: t0}
+	b = tokenBucket{rate: floodRate, burst: floodBurst, tokens: 0, last: t0}
 	at := t0
 	for i := 0; i < floodTolerance*2 && !abusive; i++ {
 		at = at.Add(time.Millisecond)
