@@ -1,0 +1,250 @@
+// Package config loads the process configuration from environment variables.
+// It never reads .env files (scripts/dev.sh exports .env.local) and never logs
+// or prints secret values.
+package config
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// DevJWTSecret is the development default for JWTSecret. ProductionProblems
+// rejects it, so a production process cannot start with a forgeable token key.
+const DevJWTSecret = "dev-only-change-me"
+
+// Config is the full runtime configuration. Defaults are tuned for development;
+// ProductionProblems lists what must be changed before a production boot.
+type Config struct {
+	Env, HTTPAddr, OCPPAddr, PublicBaseURL, DatabaseURL, RedisURL, JWTSecret string
+
+	CORSOrigins []string
+
+	MinTopupRWF, LowBalanceStopRWF int64
+
+	OfflineAfter, HeartbeatInterval, InterruptedGrace time.Duration
+
+	OpsAdminEmail, OpsAdminPassword string
+
+	AllowSimulatedChargers, OTPDevEcho, OCPPAllowInsecure bool
+
+	PaymentDefault string // "nexpay" | "simulator"
+
+	NexPay struct{ BaseURL, KeyID, PrivateKey, WebhookKey string }
+
+	IntouchPay struct{ Username, AccountNo, PartnerPassword, BaseURL, CallbackURL, CallbackSecret string }
+}
+
+// IsProduction reports whether the process runs outside development. Anything
+// other than development, dev or test (case-insensitive, an empty value included)
+// counts as production, so a typo fails safe.
+func (c Config) IsProduction() bool {
+	switch strings.ToLower(strings.TrimSpace(c.Env)) {
+	case "development", "dev", "test":
+		return false
+	}
+	return true
+}
+
+// Load builds a Config from getenv (normally os.Getenv). Unset or empty
+// variables take the development default. The environment variable name is the
+// UPPER_SNAKE of the field path (Env is the one exception):
+//
+//	Env                         ENEBULA_ENV  (plain ENV is too generic a name to own)
+//	HTTPAddr                    HTTP_ADDR
+//	OCPPAddr                    OCPP_ADDR
+//	PublicBaseURL               PUBLIC_BASE_URL
+//	DatabaseURL                 DATABASE_URL
+//	RedisURL                    REDIS_URL
+//	JWTSecret                   JWT_SECRET
+//	CORSOrigins                 CORS_ORIGINS  (comma separated list of exact origins)
+//	MinTopupRWF                 MIN_TOPUP_RWF
+//	LowBalanceStopRWF           LOW_BALANCE_STOP_RWF
+//	OfflineAfter                OFFLINE_AFTER  (Go duration, e.g. 90s)
+//	HeartbeatInterval           HEARTBEAT_INTERVAL
+//	InterruptedGrace            INTERRUPTED_GRACE
+//	OpsAdminEmail               OPS_ADMIN_EMAIL
+//	OpsAdminPassword            OPS_ADMIN_PASSWORD
+//	AllowSimulatedChargers      ALLOW_SIMULATED_CHARGERS  (bool)
+//	OTPDevEcho                  OTP_DEV_ECHO              (bool)
+//	OCPPAllowInsecure           OCPP_ALLOW_INSECURE       (bool)
+//	PaymentDefault              PAYMENT_DEFAULT  (nexpay | simulator)
+//	NexPay.BaseURL              NEXPAY_BASE_URL
+//	NexPay.KeyID                NEXPAY_KEY_ID
+//	NexPay.PrivateKey           NEXPAY_PRIVATE_KEY  (file path or PEM)
+//	NexPay.WebhookKey           NEXPAY_WEBHOOK_KEY
+//	IntouchPay.Username         INTOUCHPAY_USERNAME
+//	IntouchPay.AccountNo        INTOUCHPAY_ACCOUNT_NO
+//	IntouchPay.PartnerPassword  INTOUCHPAY_PARTNER_PASSWORD
+//	IntouchPay.BaseURL          INTOUCHPAY_BASE_URL
+//	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL
+//	IntouchPay.CallbackSecret   INTOUCHPAY_CALLBACK_SECRET
+//
+// Errors name the offending variable but never echo its value.
+func Load(getenv func(string) string) (Config, error) {
+	r := reader{getenv: getenv}
+	var c Config
+
+	c.Env = r.str("ENEBULA_ENV", "development")
+	c.HTTPAddr = r.str("HTTP_ADDR", ":8000")
+	c.OCPPAddr = r.str("OCPP_ADDR", ":9000")
+	c.PublicBaseURL = r.str("PUBLIC_BASE_URL", "http://localhost:5173")
+	c.DatabaseURL = r.str("DATABASE_URL", "")
+	c.RedisURL = r.str("REDIS_URL", "redis://127.0.0.1:6379/7")
+	c.JWTSecret = r.str("JWT_SECRET", DevJWTSecret)
+	c.CORSOrigins = r.origins("CORS_ORIGINS", []string{"http://localhost:5173"})
+
+	c.MinTopupRWF = r.nonNegInt("MIN_TOPUP_RWF", 5000)
+	c.LowBalanceStopRWF = r.nonNegInt("LOW_BALANCE_STOP_RWF", 100)
+	c.OfflineAfter = r.duration("OFFLINE_AFTER", 90*time.Second)
+	c.HeartbeatInterval = r.duration("HEARTBEAT_INTERVAL", 30*time.Second)
+	c.InterruptedGrace = r.duration("INTERRUPTED_GRACE", 10*time.Minute)
+
+	c.OpsAdminEmail = r.str("OPS_ADMIN_EMAIL", "admin@enebula.local")
+	c.OpsAdminPassword = r.str("OPS_ADMIN_PASSWORD", "")
+	c.AllowSimulatedChargers = r.boolean("ALLOW_SIMULATED_CHARGERS")
+	c.OTPDevEcho = r.boolean("OTP_DEV_ECHO")
+	c.OCPPAllowInsecure = r.boolean("OCPP_ALLOW_INSECURE")
+
+	c.PaymentDefault = r.str("PAYMENT_DEFAULT", "nexpay")
+	if c.PaymentDefault != "nexpay" && c.PaymentDefault != "simulator" {
+		r.fail("PAYMENT_DEFAULT", `must be "nexpay" or "simulator"`)
+	}
+	c.NexPay.BaseURL = r.str("NEXPAY_BASE_URL", "https://pay-api.nexventures.net")
+	c.NexPay.KeyID = r.str("NEXPAY_KEY_ID", "")
+	c.NexPay.PrivateKey = r.str("NEXPAY_PRIVATE_KEY", "")
+	c.NexPay.WebhookKey = r.str("NEXPAY_WEBHOOK_KEY", "")
+
+	c.IntouchPay.Username = r.str("INTOUCHPAY_USERNAME", "")
+	c.IntouchPay.AccountNo = r.str("INTOUCHPAY_ACCOUNT_NO", "")
+	c.IntouchPay.PartnerPassword = r.str("INTOUCHPAY_PARTNER_PASSWORD", "")
+	c.IntouchPay.BaseURL = r.str("INTOUCHPAY_BASE_URL", "https://www.intouchpay.co.rw/api")
+	c.IntouchPay.CallbackURL = r.str("INTOUCHPAY_CALLBACK_URL", "")
+	c.IntouchPay.CallbackSecret = r.str("INTOUCHPAY_CALLBACK_SECRET", "")
+
+	if r.err != nil {
+		return Config{}, r.err
+	}
+	return c, nil
+}
+
+// ProductionProblems lists every reason this configuration is unsafe for a
+// production boot; an empty result means it may start. It returns nothing in
+// development. Messages name the variable to fix and never include its value.
+// It mirrors legacy/app/config.py check_production_safety (parity row P13).
+func (c Config) ProductionProblems() []string {
+	if !c.IsProduction() {
+		return nil
+	}
+	var p []string
+	if c.JWTSecret == "" || c.JWTSecret == DevJWTSecret {
+		p = append(p, "JWT_SECRET is empty or still the development default; set a strong unique value")
+	}
+	if c.OpsAdminPassword == "" {
+		p = append(p, "OPS_ADMIN_PASSWORD is empty; set it to enable the ops console")
+	}
+	switch c.PaymentDefault {
+	case "nexpay":
+		if c.NexPay.KeyID == "" {
+			p = append(p, "PAYMENT_DEFAULT is nexpay but NEXPAY_KEY_ID is empty")
+		}
+		if c.NexPay.PrivateKey == "" {
+			p = append(p, "PAYMENT_DEFAULT is nexpay but NEXPAY_PRIVATE_KEY is empty")
+		}
+	case "simulator":
+		p = append(p, "PAYMENT_DEFAULT is simulator; the simulator must not run in production")
+	}
+	if c.AllowSimulatedChargers {
+		p = append(p, "ALLOW_SIMULATED_CHARGERS is true; simulated chargers must not connect in production")
+	}
+	if c.OTPDevEcho {
+		p = append(p, "OTP_DEV_ECHO is true; one-time codes must not be returned by the API in production")
+	}
+	if c.OCPPAllowInsecure {
+		p = append(p, "OCPP_ALLOW_INSECURE is true; unauthenticated chargers must not connect in production")
+	}
+	return p
+}
+
+// reader accumulates the first error so Load stays a flat list of fields.
+type reader struct {
+	getenv func(string) string
+	err    error
+}
+
+func (r *reader) fail(key, why string) {
+	if r.err == nil {
+		r.err = fmt.Errorf("config: %s %s", key, why)
+	}
+}
+
+func (r *reader) raw(key string) string { return strings.TrimSpace(r.getenv(key)) }
+
+func (r *reader) str(key, def string) string {
+	if v := r.raw(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func (r *reader) nonNegInt(key string, def int64) int64 {
+	v := r.raw(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 {
+		r.fail(key, "must be a whole number of RWF, zero or more")
+		return def
+	}
+	return n
+}
+
+func (r *reader) duration(key string, def time.Duration) time.Duration {
+	v := r.raw(key)
+	if v == "" {
+		return def
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		r.fail(key, "must be a positive duration such as 90s or 10m")
+		return def
+	}
+	return d
+}
+
+func (r *reader) boolean(key string) bool {
+	v := r.raw(key)
+	if v == "" {
+		return false
+	}
+	b, err := strconv.ParseBool(v)
+	if err != nil {
+		r.fail(key, "must be true or false")
+		return false
+	}
+	return b
+}
+
+// origins parses a comma separated origin list. Wildcards are refused because
+// the API sends credentialed (cookie) CORS responses.
+func (r *reader) origins(key string, def []string) []string {
+	v := r.raw(key)
+	if v == "" {
+		return def
+	}
+	var out []string
+	for _, o := range strings.Split(v, ",") {
+		o = strings.TrimSpace(o)
+		if o == "" {
+			continue
+		}
+		if strings.Contains(o, "*") {
+			r.fail(key, "must list exact origins, wildcards are not allowed")
+			return def
+		}
+		out = append(out, strings.TrimRight(o, "/"))
+	}
+	return out
+}

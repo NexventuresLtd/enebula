@@ -1,0 +1,238 @@
+package config_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/enebula/charge/internal/config"
+)
+
+// env builds a getenv function over a fixed map.
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestLoad_Defaults(t *testing.T) {
+	cfg, err := config.Load(env(nil))
+	require.NoError(t, err)
+
+	assert.Equal(t, "development", cfg.Env)
+	assert.Equal(t, ":8000", cfg.HTTPAddr)
+	assert.Equal(t, ":9000", cfg.OCPPAddr)
+	assert.Equal(t, "http://localhost:5173", cfg.PublicBaseURL)
+	assert.Equal(t, []string{"http://localhost:5173"}, cfg.CORSOrigins)
+	assert.Equal(t, "redis://127.0.0.1:6379/7", cfg.RedisURL)
+	assert.Equal(t, "dev-only-change-me", cfg.JWTSecret)
+	assert.Empty(t, cfg.DatabaseURL)
+
+	assert.Equal(t, int64(5000), cfg.MinTopupRWF)
+	assert.Equal(t, int64(100), cfg.LowBalanceStopRWF)
+	assert.Equal(t, 90*time.Second, cfg.OfflineAfter)
+	assert.Equal(t, 30*time.Second, cfg.HeartbeatInterval)
+	assert.Equal(t, 10*time.Minute, cfg.InterruptedGrace)
+
+	assert.Equal(t, "admin@enebula.local", cfg.OpsAdminEmail)
+	assert.Empty(t, cfg.OpsAdminPassword)
+	assert.False(t, cfg.AllowSimulatedChargers)
+	assert.False(t, cfg.OTPDevEcho)
+	assert.False(t, cfg.OCPPAllowInsecure)
+
+	assert.Equal(t, "nexpay", cfg.PaymentDefault)
+	assert.Equal(t, "https://pay-api.nexventures.net", cfg.NexPay.BaseURL)
+	assert.Empty(t, cfg.NexPay.KeyID)
+	assert.Empty(t, cfg.NexPay.PrivateKey)
+	assert.Empty(t, cfg.NexPay.WebhookKey)
+	assert.Equal(t, "https://www.intouchpay.co.rw/api", cfg.IntouchPay.BaseURL)
+	assert.Empty(t, cfg.IntouchPay.PartnerPassword)
+
+	assert.False(t, cfg.IsProduction())
+	assert.Empty(t, cfg.ProductionProblems())
+}
+
+func TestLoad_EnvNames(t *testing.T) {
+	cfg, err := config.Load(env(map[string]string{
+		"ENEBULA_ENV":                 "production",
+		"HTTP_ADDR":                   ":8100",
+		"OCPP_ADDR":                   ":9100",
+		"PUBLIC_BASE_URL":             "https://charge.example.rw",
+		"DATABASE_URL":                "postgres://u:p@h/db",
+		"REDIS_URL":                   "redis://r:6379/3",
+		"JWT_SECRET":                  "s3cret",
+		"CORS_ORIGINS":                "https://a.example.rw, https://b.example.rw,,",
+		"MIN_TOPUP_RWF":               "7000",
+		"LOW_BALANCE_STOP_RWF":        "250",
+		"OFFLINE_AFTER":               "2m",
+		"HEARTBEAT_INTERVAL":          "45s",
+		"INTERRUPTED_GRACE":           "15m",
+		"OPS_ADMIN_EMAIL":             "ops@example.rw",
+		"OPS_ADMIN_PASSWORD":          "pw",
+		"ALLOW_SIMULATED_CHARGERS":    "true",
+		"OTP_DEV_ECHO":                "1",
+		"OCPP_ALLOW_INSECURE":         "true",
+		"PAYMENT_DEFAULT":             "simulator",
+		"NEXPAY_BASE_URL":             "http://localhost:8099",
+		"NEXPAY_KEY_ID":               "key-1",
+		"NEXPAY_PRIVATE_KEY":          "/keys/nexpay.pem",
+		"NEXPAY_WEBHOOK_KEY":          "whk",
+		"INTOUCHPAY_USERNAME":         "iu",
+		"INTOUCHPAY_ACCOUNT_NO":       "ia",
+		"INTOUCHPAY_PARTNER_PASSWORD": "ip",
+		"INTOUCHPAY_BASE_URL":         "https://ip.example/api",
+		"INTOUCHPAY_CALLBACK_URL":     "https://charge.example.rw/cb",
+		"INTOUCHPAY_CALLBACK_SECRET":  "cbs",
+	}))
+	require.NoError(t, err)
+
+	assert.Equal(t, "production", cfg.Env)
+	assert.Equal(t, ":8100", cfg.HTTPAddr)
+	assert.Equal(t, ":9100", cfg.OCPPAddr)
+	assert.Equal(t, "https://charge.example.rw", cfg.PublicBaseURL)
+	assert.Equal(t, "postgres://u:p@h/db", cfg.DatabaseURL)
+	assert.Equal(t, "redis://r:6379/3", cfg.RedisURL)
+	assert.Equal(t, "s3cret", cfg.JWTSecret)
+	assert.Equal(t, []string{"https://a.example.rw", "https://b.example.rw"}, cfg.CORSOrigins)
+	assert.Equal(t, int64(7000), cfg.MinTopupRWF)
+	assert.Equal(t, int64(250), cfg.LowBalanceStopRWF)
+	assert.Equal(t, 2*time.Minute, cfg.OfflineAfter)
+	assert.Equal(t, 45*time.Second, cfg.HeartbeatInterval)
+	assert.Equal(t, 15*time.Minute, cfg.InterruptedGrace)
+	assert.Equal(t, "ops@example.rw", cfg.OpsAdminEmail)
+	assert.Equal(t, "pw", cfg.OpsAdminPassword)
+	assert.True(t, cfg.AllowSimulatedChargers)
+	assert.True(t, cfg.OTPDevEcho)
+	assert.True(t, cfg.OCPPAllowInsecure)
+	assert.Equal(t, "simulator", cfg.PaymentDefault)
+	assert.Equal(t, "http://localhost:8099", cfg.NexPay.BaseURL)
+	assert.Equal(t, "key-1", cfg.NexPay.KeyID)
+	assert.Equal(t, "/keys/nexpay.pem", cfg.NexPay.PrivateKey)
+	assert.Equal(t, "whk", cfg.NexPay.WebhookKey)
+	assert.Equal(t, "iu", cfg.IntouchPay.Username)
+	assert.Equal(t, "ia", cfg.IntouchPay.AccountNo)
+	assert.Equal(t, "ip", cfg.IntouchPay.PartnerPassword)
+	assert.Equal(t, "https://ip.example/api", cfg.IntouchPay.BaseURL)
+	assert.Equal(t, "https://charge.example.rw/cb", cfg.IntouchPay.CallbackURL)
+	assert.Equal(t, "cbs", cfg.IntouchPay.CallbackSecret)
+}
+
+func TestLoad_RejectsInvalidValues(t *testing.T) {
+	cases := map[string]struct {
+		key, val string
+	}{
+		"bad integer":        {"MIN_TOPUP_RWF", "five thousand"},
+		"negative minimum":   {"MIN_TOPUP_RWF", "-1"},
+		"negative low stop":  {"LOW_BALANCE_STOP_RWF", "-5"},
+		"bad duration":       {"OFFLINE_AFTER", "soon"},
+		"zero duration":      {"HEARTBEAT_INTERVAL", "0s"},
+		"bad bool":           {"OTP_DEV_ECHO", "maybe"},
+		"unknown payment":    {"PAYMENT_DEFAULT", "nexpya"},
+		"wildcard cors":      {"CORS_ORIGINS", "*"},
+		"wildcard subdomain": {"CORS_ORIGINS", "https://*.example.rw"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := config.Load(env(map[string]string{tc.key: tc.val}))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.key)
+		})
+	}
+}
+
+// prodOK is a production configuration with nothing wrong with it.
+func prodOK() config.Config {
+	var c config.Config
+	c.Env = "production"
+	c.JWTSecret = "a-long-random-production-secret-0123456789"
+	c.OpsAdminPassword = "correct horse battery staple"
+	c.PaymentDefault = "nexpay"
+	c.NexPay.KeyID = "key-1"
+	c.NexPay.PrivateKey = "/keys/nexpay.pem"
+	return c
+}
+
+func TestProductionProblems(t *testing.T) {
+	t.Run("a correct production config has no problems", func(t *testing.T) {
+		assert.Empty(t, prodOK().ProductionProblems())
+	})
+
+	cases := []struct {
+		name   string
+		mutate func(*config.Config)
+		want   string // substring expected in exactly one problem
+	}{
+		{"default JWT secret", func(c *config.Config) { c.JWTSecret = "dev-only-change-me" }, "JWT_SECRET"},
+		{"empty JWT secret", func(c *config.Config) { c.JWTSecret = "" }, "JWT_SECRET"},
+		{"empty ops admin password", func(c *config.Config) { c.OpsAdminPassword = "" }, "OPS_ADMIN_PASSWORD"},
+		{"nexpay without key id", func(c *config.Config) { c.NexPay.KeyID = "" }, "NEXPAY_KEY_ID"},
+		{"nexpay without private key", func(c *config.Config) { c.NexPay.PrivateKey = "" }, "NEXPAY_PRIVATE_KEY"},
+		{"simulated chargers", func(c *config.Config) { c.AllowSimulatedChargers = true }, "ALLOW_SIMULATED_CHARGERS"},
+		{"otp dev echo", func(c *config.Config) { c.OTPDevEcho = true }, "OTP_DEV_ECHO"},
+		{"ocpp insecure", func(c *config.Config) { c.OCPPAllowInsecure = true }, "OCPP_ALLOW_INSECURE"},
+		{"simulator payments", func(c *config.Config) { c.PaymentDefault = "simulator" }, "PAYMENT_DEFAULT"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := prodOK()
+			tc.mutate(&c)
+			problems := c.ProductionProblems()
+			require.Len(t, problems, 1, "problems: %v", problems)
+			assert.Contains(t, problems[0], tc.want)
+		})
+	}
+
+	t.Run("every problem is reported, not just the first", func(t *testing.T) {
+		var c config.Config
+		c.Env = "production"
+		c.JWTSecret = "dev-only-change-me"
+		c.PaymentDefault = "nexpay"
+		c.AllowSimulatedChargers = true
+		c.OTPDevEcho = true
+		c.OCPPAllowInsecure = true
+		// JWT, ops password, nexpay key id, nexpay private key, 3 dev switches
+		assert.Len(t, c.ProductionProblems(), 7)
+	})
+
+	t.Run("problems never echo secret values", func(t *testing.T) {
+		c := prodOK()
+		c.JWTSecret = "dev-only-change-me"
+		c.NexPay.PrivateKey = ""
+		c.NexPay.WebhookKey = "super-secret-webhook-key"
+		for _, p := range c.ProductionProblems() {
+			assert.NotContains(t, p, "super-secret-webhook-key")
+		}
+	})
+
+	t.Run("development tolerates everything", func(t *testing.T) {
+		for _, e := range []string{"development", "dev", "test", "DEV", " Test "} {
+			var c config.Config
+			c.Env = e
+			c.JWTSecret = "dev-only-change-me"
+			c.PaymentDefault = "simulator"
+			c.AllowSimulatedChargers = true
+			c.OTPDevEcho = true
+			c.OCPPAllowInsecure = true
+			assert.False(t, c.IsProduction(), e)
+			assert.Empty(t, c.ProductionProblems(), e)
+		}
+	})
+
+	t.Run("anything that is not development counts as production", func(t *testing.T) {
+		for _, e := range []string{"production", "prod", "staging", "", "Production"} {
+			c := config.Config{Env: e}
+			assert.True(t, c.IsProduction(), "%q", e)
+			assert.NotEmpty(t, c.ProductionProblems(), "%q", e)
+		}
+	})
+
+	t.Run("a production config loaded from defaults is refused", func(t *testing.T) {
+		cfg, err := config.Load(env(map[string]string{"ENEBULA_ENV": "production"}))
+		require.NoError(t, err)
+		joined := strings.Join(cfg.ProductionProblems(), "\n")
+		assert.Contains(t, joined, "JWT_SECRET")
+		assert.Contains(t, joined, "OPS_ADMIN_PASSWORD")
+		assert.Contains(t, joined, "NEXPAY_KEY_ID")
+	})
+}

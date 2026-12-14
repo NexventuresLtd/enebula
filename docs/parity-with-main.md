@@ -22,7 +22,7 @@ passes), or a recorded reason if a row is intentionally not carried over. A task
 | P10 | OCPP 1.6J gateway with Heartbeat interval 30 s | Task 12 `TestBoot_AcceptedInterval30`, `TestHeartbeatMonitor_Offline90s` | todo |
 | P11 | Charger simulator | Task 13 | todo |
 | P12 | QR sticker generator | Task 8 `TestSticker_IsPNG` | todo |
-| P13 | Production safety check: refuses default secret, empty ops admin password, missing provider credentials | Task 3 `TestProductionProblems` | todo |
+| P13 | Production safety check: refuses default secret, empty ops admin password, missing provider credentials | Task 3 `TestProductionProblems` | done |
 | P14 | IntouchPay MoMo and Airtel payments, callback protected by a `?key=` secret | Task 11 `TestIntouchPay_<legacy case>` (one per case in `legacy/tests/test_intouchpay.py`), `TestCallback_WrongKeyRejected` | todo |
 | P15 | Manager / admin sign-in with email + password (bcrypt) | Task 5 `TestStaffLogin_BcryptCost12` | todo |
 | P16 | ESP32 firmware (`firmware/`) is untouched | Task 26 check: `git diff main -- firmware` is empty | todo |
