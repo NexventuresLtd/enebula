@@ -49,6 +49,18 @@ type Config struct {
 	// in progress); more are refused with 503.
 	OCPPMaxConnections int
 
+	// AuthLifetime is how long a charging authorization's id_tag is valid
+	// (the charger's StartTransaction must arrive within it).
+	AuthLifetime time.Duration
+
+	// StartTimeout: a session asked to start that has not begun charging
+	// within it is failed and its hold released. Must be < AuthLifetime.
+	StartTimeout time.Duration
+
+	// MaxHoldRWF caps the wallet hold placed at authorization; 0 means no cap
+	// (the whole available balance is held).
+	MaxHoldRWF int64
+
 	PaymentDefault string // "nexpay" | "simulator"
 
 	// SimulatorPaymentDelay: how long a simulated top-up stays pending (development only).
@@ -137,6 +149,9 @@ func (c Config) IsProduction() bool {
 //	                            default 127.0.0.1/32,::1/128)
 //	OCPPCommandTimeout          OCPP_COMMAND_TIMEOUT  (Go duration, default 30s)
 //	OCPPMaxConnections          OCPP_MAX_CONNECTIONS  (whole number, 1 or more, default 1000)
+//	AuthLifetime                AUTH_LIFETIME  (Go duration, default 5m)
+//	StartTimeout                START_TIMEOUT  (Go duration, default 120s; must be < AUTH_LIFETIME)
+//	MaxHoldRWF                  MAX_HOLD_RWF  (whole RWF, default 0 = no cap)
 //	PaymentDefault              PAYMENT_DEFAULT  (nexpay | simulator)
 //	SimulatorPaymentDelay       SIMULATOR_PAYMENT_DELAY  (Go duration, default 5s)
 //	NexPay.BaseURL              NEXPAY_BASE_URL
@@ -187,6 +202,12 @@ func Load(getenv func(string) string) (Config, error) {
 		netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")})
 	c.OCPPCommandTimeout = r.duration("OCPP_COMMAND_TIMEOUT", 30*time.Second)
 	c.OCPPMaxConnections = r.positiveInt("OCPP_MAX_CONNECTIONS", 1000)
+	c.AuthLifetime = r.duration("AUTH_LIFETIME", 5*time.Minute)
+	c.StartTimeout = r.duration("START_TIMEOUT", 120*time.Second)
+	c.MaxHoldRWF = r.nonNegInt("MAX_HOLD_RWF", 0)
+	if c.StartTimeout >= c.AuthLifetime {
+		r.fail("START_TIMEOUT", "must be shorter than AUTH_LIFETIME")
+	}
 
 	c.PaymentDefault = r.str("PAYMENT_DEFAULT", "nexpay")
 	if c.PaymentDefault != "nexpay" && c.PaymentDefault != "simulator" {
