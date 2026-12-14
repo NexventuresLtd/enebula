@@ -1,0 +1,243 @@
+package ocpp
+
+import (
+	"crypto/tls"
+	"hash/fnv"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
+)
+
+// Per-connection limits.
+const (
+	outQueueLen    = 64             // frames waiting to be written; a full queue closes the connection
+	maxPendingIDs  = 128            // message ids remembered to label responses in charger_events
+	floodRate      = 50             // inbound frames per second, sustained
+	floodBurst     = 50             // and in a burst
+	floodTolerance = 2 * floodBurst // frames refused within floodWindow before the connection is closed
+	floodWindow    = 10 * time.Second
+)
+
+// conn is one live WebSocket from a charger. key is unique per connection
+// (never reused), so the library's per-client state (request queue, pending
+// calls, callbacks) of a replaced connection can never mix with its
+// successor's.
+type conn struct {
+	key       string
+	chargerID uuid.UUID
+	identity  string
+	simulated bool
+	remoteIP  string
+	userAgent string
+	ws        *websocket.Conn
+
+	rowID uuid.UUID // its charger_connections row
+
+	out      chan []byte
+	closing  chan struct{} // closed by close(): the write pump sends the close frame
+	done     chan struct{} // closed when the read side has ended (teardown started)
+	finished chan struct{} // closed when teardown (state, DB, sink) is complete
+	opened   chan struct{} // closed when connectionOpened has recorded it
+
+	closeOnce    sync.Once
+	teardownOnce sync.Once
+	closeCode    int
+	closeReason  string // ours (replaced, heartbeat_timeout, ...); "" means the peer or the network ended it
+
+	lastSeen  atomic.Int64 // clock.Now().UnixNano() of the last inbound frame or ping
+	lastTouch atomic.Int64 // when last_seen_at was last written
+
+	bootRejected atomic.Bool // a BootNotification was answered Rejected
+
+	pendingMu sync.Mutex
+	inCalls   map[string]string // charger CALL id -> action (labels our CALLRESULT)
+	outCalls  map[string]string // our CALL id -> action (labels the charger's answer)
+
+	bucket tokenBucket
+}
+
+func newConn(key string, chargerID uuid.UUID, identity string, simulated bool, ws *websocket.Conn) *conn {
+	return &conn{
+		key: key, chargerID: chargerID, identity: identity, simulated: simulated, ws: ws,
+		out: make(chan []byte, outQueueLen), closing: make(chan struct{}), done: make(chan struct{}),
+		finished: make(chan struct{}), opened: make(chan struct{}),
+		inCalls: map[string]string{}, outCalls: map[string]string{},
+		bucket: tokenBucket{tokens: floodBurst, last: time.Now()},
+	}
+}
+
+// ws.Channel.
+func (c *conn) ID() string                               { return c.key }
+func (c *conn) RemoteAddr() net.Addr                     { return c.ws.RemoteAddr() }
+func (c *conn) TLSConnectionState() *tls.ConnectionState { return nil } // TLS ends at the proxy
+
+// close asks the write pump to send a close frame and end the connection.
+// The first reason wins.
+func (c *conn) close(code int, reason string) {
+	c.closeOnce.Do(func() {
+		c.closeCode, c.closeReason = code, reason
+		close(c.closing)
+	})
+}
+
+// reason is why the connection ended, for charger_connections.close_reason.
+func (c *conn) reason() string {
+	select {
+	case <-c.closing:
+		return c.closeReason
+	default:
+		return "closed_by_charger"
+	}
+}
+
+// remember records a CALL id with its action, bounded.
+func remember(m map[string]string, id, action string) {
+	if len(m) >= maxPendingIDs {
+		clear(m)
+	}
+	m[id] = action
+}
+
+func (c *conn) rememberCall(inbound bool, id, action string) {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
+	if inbound {
+		remember(c.inCalls, id, action)
+	} else {
+		remember(c.outCalls, id, action)
+	}
+}
+
+// answeredCall returns (and forgets) the action of the CALL a response answers.
+func (c *conn) answeredCall(inbound bool, id string) string {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
+	m := c.inCalls
+	if inbound { // an inbound response answers one of our outbound calls
+		m = c.outCalls
+	}
+	a, ok := m[id]
+	if !ok {
+		return "unknown"
+	}
+	delete(m, id)
+	return a
+}
+
+// tokenBucket is a per-connection inbound flood limiter (wall-clock time: it
+// protects the process, not business logic). Only the read pump uses it. A
+// charger following OCPP (one call at a time, waiting for each answer) never
+// comes near it.
+type tokenBucket struct {
+	tokens      float64
+	last        time.Time
+	windowStart time.Time
+	refused     int // frames refused since windowStart
+}
+
+// allow takes one token; it reports whether the frame may be handled and
+// whether the sender was refused so often within floodWindow that it must go.
+func (b *tokenBucket) allow(now time.Time) (ok, abusive bool) {
+	b.tokens += now.Sub(b.last).Seconds() * floodRate
+	if b.tokens > floodBurst {
+		b.tokens = floodBurst
+	}
+	b.last = now
+	if b.tokens >= 1 {
+		b.tokens--
+		return true, false
+	}
+	if now.Sub(b.windowStart) > floodWindow {
+		b.windowStart, b.refused = now, 0
+	}
+	b.refused++
+	return false, b.refused > floodTolerance
+}
+
+// registry holds the live connections: by key (every open socket) and by
+// charger (the current one; a newer connection replaces an older one).
+type registry struct {
+	mu        sync.Mutex
+	byKey     map[string]*conn
+	byCharger map[uuid.UUID]*conn
+	closed    bool
+
+	// locks serialise connect and disconnect bookkeeping per charger (striped,
+	// so the memory is bounded however many chargers exist).
+	locks [64]sync.Mutex
+}
+
+func newRegistry() *registry {
+	return &registry{byKey: map[string]*conn{}, byCharger: map[uuid.UUID]*conn{}}
+}
+
+func (r *registry) lockFor(id uuid.UUID) *sync.Mutex {
+	h := fnv.New32a()
+	_, _ = h.Write(id[:])
+	return &r.locks[h.Sum32()%uint32(len(r.locks))]
+}
+
+// add registers c as the current connection of its charger and returns the
+// connection it replaces (nil if none). It refuses after shutdown.
+func (r *registry) add(c *conn) (old *conn, ok bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil, false
+	}
+	r.byKey[c.key] = c
+	old = r.byCharger[c.chargerID]
+	r.byCharger[c.chargerID] = c
+	return old, true
+}
+
+// remove forgets c and reports whether it was its charger's current
+// connection (only then is the charger offline).
+func (r *registry) remove(c *conn) (wasCurrent bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.byKey, c.key)
+	if r.byCharger[c.chargerID] == c {
+		delete(r.byCharger, c.chargerID)
+		return true
+	}
+	return false
+}
+
+func (r *registry) byKeyGet(key string) *conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byKey[key]
+}
+
+func (r *registry) current(chargerID uuid.UUID) *conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byCharger[chargerID]
+}
+
+func (r *registry) currentAll() []*conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]*conn, 0, len(r.byCharger))
+	for _, c := range r.byCharger {
+		out = append(out, c)
+	}
+	return out
+}
+
+// shut refuses new registrations and returns every open connection.
+func (r *registry) shut() []*conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.closed = true
+	out := make([]*conn, 0, len(r.byKey))
+	for _, c := range r.byKey {
+		out = append(out, c)
+	}
+	return out
+}

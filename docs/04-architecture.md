@@ -93,7 +93,7 @@ docs/        00-06 reports, parity-with-main.md, ui-checklist.md, safety-policy.
 | `geo` | nearby search, PostGIS or earthdistance behind one interface | `Repo.Nearby`, `Detect` | 8 |
 | `qr` | opaque tokens (32 random bytes, SHA-256 stored, revocable) and sticker PNG | `Issue`, `Resolve`, `Regenerate` | 8 |
 | `payments` | `Service`, `Provider` and `WebhookProvider` interfaces; `nexpay/`, `intouchpay/`, `simulator/` providers; reconciler | `StartTopup`, `ApplyStatus`, `HandleWebhook`, `Reconcile` | 9-11 |
-| `ocpp` | OCPP 1.6J gateway, registry, heartbeat monitor, command correlation; allocates transaction ids from `ocpp_transaction_seq` and drops duplicates; ships `NoopSink` until `sessions` is wired | `Gateway`, `SessionSink` | 12 |
+| `ocpp` | OCPP 1.6J gateway, registry, heartbeat monitor, command correlation; allocates transaction ids from `ocpp_transaction_seq` and drops duplicates (`ocpp_transactions`); ships `NoopSink` until `sessions` is wired. `ocpp-go` supplies OCPP-J framing, validation, the 1.6 messages and the per-charger command queue; the socket layer is the gateway's own `ws.WsServer` (host binding, refusal before upgrade, frame cap, connection replacement) | `Gateway`, `SessionSink` | 12 |
 | `sessions` | state machine (12 states), authorization, metering, watchdog, reconciliation; implements `ocpp.SessionSink` (start side in Task 14, the rest in Task 15) | `Authorize`, `Start`, `Stop` | 14, 15 |
 | `alerts` | writes `notifications` rows with `kind='alert'` (unbilled shortfall, unresolved session, lost contact); published on `admin:alerts` | `Raise(ctx, q, kind, subjectID, detail)` | 15 |
 | `realtime` | WebSocket hub over Redis pub/sub, one-use tickets | `Hub.Publish` | 16 |

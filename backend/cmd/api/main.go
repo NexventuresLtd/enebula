@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
@@ -22,6 +23,7 @@ import (
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/ocpp"
 	"github.com/enebula/charge/internal/payments"
 	"github.com/enebula/charge/internal/payments/intouchpay"
 	"github.com/enebula/charge/internal/payments/nexpay"
@@ -78,6 +80,13 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// runCtx also ends when the OCPP gateway fails, which stops the HTTP server.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+	var (
+		ocppErr error
+		ocppWG  sync.WaitGroup
+	)
 
 	// Production always has a DATABASE_URL (ProductionProblems); development
 	// may run without one, with /health reporting db:false and no auth routes.
@@ -86,7 +95,7 @@ func run() error {
 		mounts []server.Mount
 	)
 	if cfg.DatabaseURL == "" {
-		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth, wallet, network admin, discovery and QR routes are disabled (development only)")
+		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth, wallet, network admin, discovery and QR routes and the OCPP gateway are disabled (development only)")
 	} else {
 		if pool, err = db.Open(ctx, cfg.DatabaseURL); err != nil {
 			return err
@@ -135,6 +144,17 @@ func run() error {
 		}
 		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
 			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
+
+		// The gateway stops (and is waited for) before the pool closes.
+		ocppDone := startOCPP(runCtx, cfg, pool, rdb, stationSvc, logger)
+		defer ocppWG.Wait()
+		defer cancelRun()
+		ocppWG.Go(func() {
+			if err := <-ocppDone; err != nil {
+				ocppErr = err
+				cancelRun()
+			}
+		})
 	}
 
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger}, mounts...)
@@ -142,14 +162,44 @@ func run() error {
 	logger.Info().Str("addr", cfg.HTTPAddr).Str("env", cfg.Env).Msg("api listening")
 	err = app.Listen(cfg.HTTPAddr, fiber.ListenConfig{
 		DisableStartupMessage: true,
-		GracefulContext:       ctx,
+		GracefulContext:       runCtx,
 		ShutdownTimeout:       shutdownTimeout,
 	})
+	cancelRun()
+	ocppWG.Wait()
 	if err != nil {
 		return err
 	}
+	if ocppErr != nil {
+		return ocppErr
+	}
 	logger.Info().Msg("api stopped")
 	return nil
+}
+
+// startOCPP runs the OCPP 1.6J gateway on cfg.OCPPAddr until ctx ends and
+// returns a channel with Start's result. Sessions are not wired yet
+// (NoopSink; Tasks 14 and 15). Rotating a charger's credentials drops its
+// live connection (R81). It logs one line with the listen address.
+func startOCPP(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client,
+	st *stations.Service, logger zerolog.Logger) <-chan error {
+	gw := ocpp.New(ocpp.Deps{Pool: pool, Cfg: cfg, Clock: clock.Real, Sink: ocpp.NoopSink{}, Redis: rdb,
+		Log: logger, Verifier: st})
+	st.SetOnCredentialsRotated(func(ctx context.Context, id uuid.UUID) {
+		if err := gw.Disconnect(ctx, id); err != nil {
+			logger.Warn().Err(err).Str("charger_id", id.String()).Msg("ocpp: could not drop the connection after a credential rotation")
+		}
+	})
+	done := make(chan error, 1)
+	go func() { done <- gw.Start(ctx) }()
+	go func() {
+		select {
+		case <-gw.Ready():
+			logger.Info().Str("addr", gw.Addr()).Msg("ocpp gateway listening")
+		case <-ctx.Done():
+		}
+	}()
+	return done
 }
 
 // buildPayments builds the payments service with its channel registry:

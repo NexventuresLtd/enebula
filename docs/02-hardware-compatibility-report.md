@@ -109,6 +109,23 @@ All of the following are assumptions until U6 to U15 are closed.
 | Energy from `MeterValues` `Energy.Active.Import.Register`, kWh converted to Wh, `meterStart`/`meterStop` in Wh | legacy `_extract_kwh`, plan Task 12 |
 | `Heartbeat`, `StatusNotification`, `Authorize`, `ChangeAvailability`, `Reset` supported | plan Task 12 |
 
+### 5.1 What the Task 12 gateway does that the hardware must be checked against
+
+The gateway (`backend/internal/ocpp`) implements the OCPP 1.6 specification; none of this has been tested
+against a WeGood charger or its WiFi module. Check each at commissioning (U6 to U15):
+
+| Gateway behaviour | Unknown |
+|---|---|
+| Upgrade needs HTTP Basic auth with username = Pile Number = path identity (exact case); in production a plain `ws://` upgrade is accepted only through the trusted Nginx with `X-Forwarded-Proto: https` | U8, U9 |
+| Only subprotocol `ocpp1.6` is accepted; a client that offers none is refused (400) | U6 |
+| Frames over 64 KiB close the connection; more than 50 calls per second are refused | U6, U11 |
+| Energy readings: only `Energy.Active.Import.Register` without a phase (default measurand), unit `Wh` or `kWh` (and power `W`/`kW`); per-phase, `SignedData` and other measurands are kept only in the raw event | U11 |
+| Values below 1 Wh (for example `12.3456` kWh) are truncated, never rounded up | U11 |
+| A `StopTransaction` timestamp earlier than the start (a clock reset) is stored as the start time; `meterStop` below `meterStart` is kept and flagged `meter_anomaly` | U15 |
+| A queued `StartTransaction` replayed after a reconnect gets the same transaction id | U15 |
+| Silence (no frame, no WebSocket ping) for more than 90 s closes the connection | U15, U17 |
+| `ChangeAvailability` answered `Scheduled` is treated as not accepted | U7 |
+
 ## 6. Commissioning questionnaire for the manufacturer
 
 Send in writing, with the two serial numbers. Replaces and extends the seven questions in

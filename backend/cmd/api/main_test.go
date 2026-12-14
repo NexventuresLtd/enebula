@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -10,12 +12,14 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db/dbtest"
 	"github.com/enebula/charge/internal/payments"
 	"github.com/enebula/charge/internal/payments/intouchpay/intouchpaytest"
 	"github.com/enebula/charge/internal/payments/nexpay/nexpaytest"
+	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/wallet"
 )
 
@@ -169,4 +173,70 @@ func TestBuildPayments_Registry(t *testing.T) {
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "secretpw")
 	})
+}
+
+// syncBuf is a log sink safe for concurrent writes.
+type syncBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestStartOCPP_ListensWiresRotationAndStops(t *testing.T) {
+	pool := dbtest.New(t)
+	logs := &syncBuf{}
+	logger := zerolog.New(logs)
+	st, err := stations.NewService(stations.Options{Pool: pool, BcryptCost: bcrypt.MinCost})
+	require.NoError(t, err)
+	cfg := config.Config{Env: "development", OCPPAddr: "127.0.0.1:0", OfflineAfter: 90 * time.Second,
+		HeartbeatInterval: 30 * time.Second, OCPPCommandTimeout: time.Second}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := startOCPP(ctx, cfg, pool, nil, st, logger)
+	require.Eventually(t, func() bool { return strings.Count(logs.String(), "ocpp gateway listening") == 1 },
+		5*time.Second, 10*time.Millisecond, "one line with the listen address")
+	assert.Contains(t, logs.String(), `"addr":"127.0.0.1:`)
+
+	// The rotation hook is wired (a charger that is not connected: a no-op).
+	org, err := st.CreateOrganization(ctx, stations.OrganizationInput{Name: "OCPP Wire", Kind: "partner", City: "Kigali"}, nil)
+	require.NoError(t, err)
+	lat, lng := -1.9, 30.1
+	station, err := st.CreateStation(ctx, stations.ScopeAll(), stations.StationInput{OrganizationID: org.ID, Name: "S", Lat: &lat, Lng: &lng})
+	require.NoError(t, err)
+	ch, _, err := st.CreateCharger(ctx, stations.ScopeAll(), stations.ChargerInput{StationID: station.ID, Identity: "WIRE-01", RatedKW: 7})
+	require.NoError(t, err)
+	_, err = st.RotateCredentials(ctx, stations.ScopeAll(), ch.ID)
+	require.NoError(t, err)
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the gateway did not stop")
+	}
+
+	// A listen failure is returned, not swallowed.
+	cfg.OCPPAddr = "256.0.0.1:1"
+	st2, err := stations.NewService(stations.Options{Pool: pool, BcryptCost: bcrypt.MinCost})
+	require.NoError(t, err)
+	ctx2, cancel2 := context.WithCancel(context.Background())
+	defer cancel2()
+	select {
+	case err := <-startOCPP(ctx2, cfg, pool, nil, st2, zerolog.Nop()):
+		require.Error(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("no listen error")
+	}
 }
