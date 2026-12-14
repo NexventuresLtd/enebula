@@ -6,8 +6,13 @@ import { LEGAL_LAST_UPDATED } from './meta'
 import en from '../i18n/en.json'
 import rw from '../i18n/rw.json'
 import fr from '../i18n/fr.json'
+import legalEn from './locales/en.json'
+import legalRw from './locales/rw.json'
+import legalFr from './locales/fr.json'
 
-const CATALOGUES = { en, rw, fr } as const
+/** The app-wide catalogue plus the legal texts, which are merged in when the legal pages load. */
+const withLegal = <T extends { legal: object }, L extends { legal: object }>(main: T, legal: L) => ({ ...main, legal: { ...main.legal, ...legal.legal } }) as T & L & { legal: T['legal'] & L['legal'] }
+const CATALOGUES = { en: withLegal(en, legalEn), rw: withLegal(rw, legalRw), fr: withLegal(fr, legalFr) } as const
 
 describe('legal pages are public and translated', () => {
   it('LEGAL_LAST_UPDATED is 2026-12-14', () => {

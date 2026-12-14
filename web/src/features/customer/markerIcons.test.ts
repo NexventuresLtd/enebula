@@ -23,6 +23,18 @@ describe('map markers', () => {
     for (const state of STATES) expect(html(state)).toContain('aria-hidden="true"')
   })
 
+  it('every pin has a dark halo under its white outline, so it reads on satellite imagery as well as on pale tiles', () => {
+    for (const state of STATES) {
+      const h = html(state)
+      const halo = h.indexOf('stroke-navy-950')
+      const outline = h.indexOf('stroke-white')
+      expect(halo, state).toBeGreaterThan(-1)
+      expect(outline, state).toBeGreaterThan(halo) // the halo is drawn first, i.e. underneath
+    }
+    expect(String(clusterIcon(3).options.html)).toContain('ring-navy-950')
+    expect(String(userIcon.options.html)).toContain('ring-navy-950')
+  })
+
   it('the selected station is drawn larger, and icons are cached', () => {
     expect(html('available', true)).toContain('scale-125')
     expect(html('available', false)).not.toContain('scale-125')

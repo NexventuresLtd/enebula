@@ -19,6 +19,8 @@ const LOOK: Record<StationState, { fill: string; glyph: string }> = {
   unverified: { fill: 'fill-slate-500', glyph: 'M9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.7.4-1.1.9-1.1 1.8m0 3h.01' }, // question
 }
 
+const PIN = 'M18 43C18 43 33 28 33 16 33 7.7 26.3 1 18 1S3 7.7 3 16c0 12 15 27 15 27Z'
+
 const cache = new Map<string, L.DivIcon>()
 
 /** The pin for a station state; the selected station is larger. */
@@ -34,7 +36,9 @@ export function markerIcon(state: StationState, selected: boolean): L.DivIcon {
       html:
         `<div class="${selected ? 'origin-bottom scale-125 drop-shadow-lg' : 'drop-shadow'}">` +
         `<svg viewBox="0 0 36 44" width="36" height="44" aria-hidden="true" focusable="false">` +
-        `<path d="M18 43C18 43 33 28 33 16 33 7.7 26.3 1 18 1S3 7.7 3 16c0 12 15 27 15 27Z" class="${fill} stroke-white" stroke-width="2"/>` +
+        // a dark halo under the white outline, so the pin reads on pale tiles and on satellite imagery alike
+        `<path d="${PIN}" class="fill-none stroke-navy-950/70" stroke-width="5" stroke-linejoin="round"/>` +
+        `<path d="${PIN}" class="${fill} stroke-white" stroke-width="2"/>` +
         `<g transform="translate(9 7) scale(0.75)" class="fill-none stroke-white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">` +
         `<path d="${glyph}"/></g></svg></div>`,
     })
@@ -48,7 +52,7 @@ export function clusterIcon(count: number): L.DivIcon {
   return L.divIcon({
     className: 'ebc-cluster',
     iconSize: [40, 40],
-    html: `<span class="tabular flex size-10 items-center justify-center rounded-full border-2 border-white bg-navy-800 text-sm font-semibold text-white shadow">${Number(count)}</span>`,
+    html: `<span class="tabular flex size-10 items-center justify-center rounded-full border-2 border-white bg-navy-800 text-sm font-semibold text-white shadow ring-2 ring-navy-950/50">${Number(count)}</span>`,
   })
 }
 
@@ -56,5 +60,5 @@ export function clusterIcon(count: number): L.DivIcon {
 export const userIcon = L.divIcon({
   className: 'ebc-user',
   iconSize: [20, 20],
-  html: '<span class="block size-5 rounded-full border-[3px] border-white bg-navy-900 shadow-md"></span>',
+  html: '<span class="block size-5 rounded-full border-[3px] border-white bg-navy-900 shadow-md ring-2 ring-navy-950/50"></span>',
 })

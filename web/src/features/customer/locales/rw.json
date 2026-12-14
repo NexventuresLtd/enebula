@@ -28,7 +28,11 @@
     "leafletTitle": "Isomero rya JavaScript ry’amakarita aguhuza",
     "mapFailed": "Ikarita ntiyashoboye gufungurwa.",
     "mapFailedHint": "Urutonde rwa sitasiyo rurakora.",
-    "loadingMap": "Turimo gufungura ikarita…"
+    "loadingMap": "Turimo gufungura ikarita…",
+    "layerLabel": "Ubwoko bw’ikarita",
+    "layerMap": "Ikarita",
+    "layerSatellite": "Satelite",
+    "satelliteCredit": "Amashusho © {{esri}} — Inkomoko: Esri, Maxar, Earthstar Geographics n’abakoresha GIS (GIS User Community)"
   },
   "geo": {
     "prompt": "Emera gusangiza aho uri mushakisha igihe ibisabye, kugira ngo ubone sitasiyo ziri hafi n'intera iziriho.",

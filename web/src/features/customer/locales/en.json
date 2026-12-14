@@ -28,7 +28,11 @@
     "leafletTitle": "A JavaScript library for interactive maps",
     "mapFailed": "The map could not be loaded.",
     "mapFailedHint": "The list of stations still works.",
-    "loadingMap": "Loading the map…"
+    "loadingMap": "Loading the map…",
+    "layerLabel": "Map layer",
+    "layerMap": "Map",
+    "layerSatellite": "Satellite",
+    "satelliteCredit": "Tiles © {{esri}} — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
   },
   "geo": {
     "prompt": "Allow location when your browser asks, to see stations near you and how far they are.",

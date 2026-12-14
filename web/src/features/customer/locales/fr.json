@@ -28,7 +28,11 @@
     "leafletTitle": "Une bibliothèque JavaScript pour les cartes interactives",
     "mapFailed": "La carte n’a pas pu être chargée.",
     "mapFailedHint": "La liste des stations fonctionne toujours.",
-    "loadingMap": "Chargement de la carte…"
+    "loadingMap": "Chargement de la carte…",
+    "layerLabel": "Fond de carte",
+    "layerMap": "Plan",
+    "layerSatellite": "Satellite",
+    "satelliteCredit": "Tuiles © {{esri}} — Source : Esri, Maxar, Earthstar Geographics et la communauté des utilisateurs SIG"
   },
   "geo": {
     "prompt": "Autorisez la localisation quand votre navigateur le demande, pour voir les stations proches et leur distance.",

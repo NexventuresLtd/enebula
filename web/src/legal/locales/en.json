@@ -1,0 +1,206 @@
+{
+  "legal": {
+    "terms": {
+      "title": "Terms & Conditions",
+      "intro": "These terms apply when you use Enebula Charge: the web app and the chargers of the Enebula network in Rwanda. By creating an account or starting a charging session you accept them.",
+      "sections": {
+        "service": {
+          "title": "1. The service",
+          "body": [
+            "Enebula Charge lets you find chargers, scan a charger's QR code, pay from a prepaid wallet and charge an electric vehicle. Enebula operates the chargers; some are hosted by partner sites such as hotels.",
+            "Availability shown in the app is information only, not a reservation."
+          ]
+        },
+        "account": {
+          "title": "2. Your account",
+          "body": [
+            "You sign in with your mobile number and a one-time code sent by SMS. Keep your phone and your wallet PIN safe: you are responsible for what is done with your account.",
+            "Tell us at once if you think someone else used your account. We may suspend an account that breaks these terms."
+          ]
+        },
+        "wallet": {
+          "title": "3. Prepaid wallet",
+          "body": [
+            "Charging is prepaid. You top up a wallet in Rwandan francs (RWF) with mobile money, and each session is paid from it.",
+            "The minimum top-up amount is set by Enebula and is shown in the app before you pay.",
+            "A top-up is credited only after the payment provider confirms the payment.",
+            "The wallet balance is not a bank deposit, earns no interest and cannot be transferred to another person.",
+            "A 4-digit wallet PIN protects charging. After 3 wrong PINs the wallet is locked until you top up again."
+          ]
+        },
+        "charging": {
+          "title": "4. Charging and safety",
+          "body": [
+            "The price per kWh is shown before you start and includes VAT. You pay for the energy delivered, as measured by the charger.",
+            "While you charge, an amount may be held in your wallet; the unused part is released when the session ends.",
+            "A session stops when you stop it, when the vehicle or the cable ends it, or automatically when your wallet balance runs low.",
+            "Follow the safety instructions at the station, use only undamaged equipment and the right connector, and report any damage or danger to the site staff and to us. In an emergency, stop charging and move away from the equipment.",
+            "You are responsible for your vehicle and for its compatibility with the charger."
+          ]
+        },
+        "refunds": {
+          "title": "5. Refunds and disputes",
+          "body": [
+            "If a session was billed wrongly, or a payment was taken but not credited to your wallet, contact us with the receipt number or payment reference. We investigate every request and correct confirmed errors in your wallet.",
+            "You may ask for the refund of an unused wallet balance. Enebula sets how refunds are paid, in line with the law."
+          ]
+        },
+        "acceptableUse": {
+          "title": "6. Acceptable use",
+          "body": [
+            "Do not tamper with chargers, try to access other people's accounts, disrupt the service or make fraudulent payments.",
+            "Move your vehicle when your session ends so others can charge."
+          ]
+        },
+        "liability": {
+          "title": "7. Liability",
+          "body": [
+            "We work to keep the chargers and the app available but cannot guarantee an uninterrupted service.",
+            "As far as the law allows, Enebula is not liable for indirect losses, or for damage caused by misuse, incompatible vehicles or events outside our control. Nothing in these terms limits the rights you have under Rwandan consumer law."
+          ]
+        },
+        "law": {
+          "title": "8. Governing law",
+          "body": [
+            "These terms are governed by the laws of the Republic of Rwanda. We will first try to settle any dispute amicably; otherwise it goes to the competent courts of Rwanda."
+          ]
+        },
+        "changes": {
+          "title": "9. Changes to these terms",
+          "body": [
+            "We may change these terms. The date at the top shows the current version, and important changes are announced in the app before they apply."
+          ]
+        },
+        "contact": {
+          "title": "10. Contact",
+          "body": [
+            "Questions about these terms: info@enebularw.com."
+          ]
+        }
+      }
+    },
+    "privacy": {
+      "title": "Privacy Policy",
+      "intro": "This policy explains what personal data Enebula Charge stores, why, who can see it, how long we keep it and what your rights are under Law N° 058/2021 of 13/10/2021 on the protection of personal data and privacy (Rwanda).",
+      "sections": {
+        "controller": {
+          "title": "1. Who we are",
+          "body": [
+            "Enebula operates the Enebula Charge network of electric-vehicle chargers in Rwanda and is the controller of the personal data described here. Contact: info@enebularw.com."
+          ]
+        },
+        "data": {
+          "title": "2. Personal data we store",
+          "body": [
+            "We store only what we need to run your account, your wallet and your charging sessions:"
+          ],
+          "items": [
+            "Your phone number: it identifies your account and receives your sign-in codes. Where other people see it in our tools, for example partner sites, it is shown masked (like +25078*****56).",
+            "Your name, if you choose to give it (optional).",
+            "Your email address, only if you give one (optional). Staff accounts sign in with email.",
+            "Your wallet and its ledger: balance, every credit and debit, and a hash of your wallet PIN (never the PIN itself).",
+            "Payment records for your top-ups: amount, channel (MTN MoMo or Airtel Money), status, our reference, the payment provider's reference, and the phone number used for the mobile-money payment.",
+            "Payment provider records: the raw responses from payment providers and the notifications (webhooks) they send us about your payments, kept with the payment for reconciliation and audit.",
+            "Your charging history: station and connector, start and end times, energy delivered, cost, and receipts.",
+            "Notifications we send you in the app, for example about a charging session or a payment.",
+            "Account status: when you last signed in and whether the account is suspended.",
+            "The IP address of your device: it is used to limit repeated attempts (for example code requests) and is kept only in short-lived rate-limit counters; it is not written to our audit logs. Audit logs record privileged actions by staff: who acted, what changed and when.",
+            "Sign-in codes, stored only as hashes together with the phone number they were sent to (even when sign-in is never completed), and session (refresh) tokens, stored only as hashes. Codes expire after minutes and session tokens after days; expired records, including the phone number a code was sent to, are deleted automatically shortly afterwards (typically within a day for codes and about a month for tokens)."
+          ]
+        },
+        "notStored": {
+          "title": "3. What we do not store",
+          "body": [
+            "Your location. If you allow it, your device's position is used only to find stations near you: it is sent with that search and is never stored or linked to your account.",
+            "Your mobile-money PIN or any bank card details.",
+            "Your language and map layer choices: they stay on your device and are not sent to us."
+          ]
+        },
+        "purposes": {
+          "title": "4. Why we use it",
+          "items": [
+            "To create and protect your account and sign you in with one-time codes.",
+            "To run your prepaid wallet and process top-ups with our payment providers.",
+            "To start, monitor, stop and bill charging sessions and to issue receipts.",
+            "To account for and pay partner sites that host our chargers.",
+            "To keep the service safe: preventing fraud and misuse, investigating incidents, keeping audit records.",
+            "To meet our legal, accounting and tax obligations.",
+            "To answer your questions and complaints."
+          ]
+        },
+        "legalBasis": {
+          "title": "5. Legal basis",
+          "body": [
+            "We process your data to perform our contract with you (account, wallet and charging), to comply with legal obligations (financial and tax records), and for our legitimate interest in keeping the service secure, as Law N° 058/2021 allows. Where we rely on your consent, such as for your device location, you can withdraw it at any time."
+          ]
+        },
+        "recipients": {
+          "title": "6. Who sees your data",
+          "items": [
+            "Enebula staff, only as their role requires: support and operations staff see account, wallet and session data to help you; finance staff see payments; administrators manage the system. Privileged actions are recorded in an audit log.",
+            "Partner sites (for example hotels) that host chargers see the sessions on their own chargers, with energy and billing amounts and your phone number masked. They do not see your wallet or your payments.",
+            "Payment providers (NexPay, IntouchPay and the mobile-money operators) receive the phone number, amount and reference needed to collect a top-up.",
+            "Our SMS provider receives your phone number and the code it delivers.",
+            "Our hosting providers store data for us under contract.",
+            "Map providers: OpenStreetMap (the standard map) and Esri (the satellite layer, only if you choose it). They supply the map pictures (tiles) from their own servers, so when you open the map your browser sends each of them a request that carries your device's IP address and the map area you are viewing. We send them no account data: no name, phone number or wallet information.",
+            "Public authorities, when the law requires it."
+          ],
+          "body": [
+            "We do not sell your personal data. Where a provider processes data outside Rwanda, we do so only as Law N° 058/2021 allows, including any authorisation required from the National Cyber Security Authority (NCSA)."
+          ]
+        },
+        "retention": {
+          "title": "7. How long we keep it",
+          "body": [
+            "Account data: while your account is open.",
+            "Financial records (wallet ledger, payments and receipts): for as long as Rwandan law requires for accounting and tax records.",
+            "Security and audit logs: for the limited period needed to protect the service.",
+            "Sign-in codes and session tokens: codes expire after minutes and session tokens after days; expired records, including the phone number a code was sent to, are deleted automatically shortly afterwards (typically within a day for codes and about a month for tokens).",
+            "Exact retention periods are to be confirmed by counsel and will be published here."
+          ]
+        },
+        "security": {
+          "title": "8. How we protect it",
+          "items": [
+            "Encrypted connections (HTTPS) between your device and our service.",
+            "Sign-in with one-time codes, short-lived access tokens kept only in the app's memory, and a refresh token in a secure HttpOnly cookie.",
+            "Wallet PINs, passwords, codes and tokens are stored only as one-way hashes.",
+            "Role-based access: staff see only what their role needs; partners see only their own sites, with masked phone numbers.",
+            "Audit logs of privileged actions and limits on repeated attempts."
+          ]
+        },
+        "rights": {
+          "title": "9. Your rights",
+          "body": [
+            "Under Law N° 058/2021 you have the right to:"
+          ],
+          "items": [
+            "access the personal data we hold about you;",
+            "have inaccurate data corrected (rectification);",
+            "have your data erased, except records we must keep by law, such as financial records;",
+            "object to the processing of your data or ask us to restrict it;",
+            "receive your data in a portable format (portability);",
+            "withdraw your consent where we rely on it;",
+            "not to be subject to a decision based solely on automated processing that significantly affects you;",
+            "lodge a complaint with the National Cyber Security Authority (NCSA), Rwanda's supervisory authority for personal data protection."
+          ],
+          "footer": [
+            "To use these rights, write to info@enebularw.com from the phone number or email of your account."
+          ]
+        },
+        "changes": {
+          "title": "10. Changes to this policy",
+          "body": [
+            "We may update this policy. The date at the top shows the current version, and important changes are announced in the app."
+          ]
+        },
+        "contact": {
+          "title": "11. Contact",
+          "body": [
+            "Questions or requests: info@enebularw.com. Supervisory authority: National Cyber Security Authority (NCSA), Kigali, Rwanda."
+          ]
+        }
+      }
+    }
+  }
+}

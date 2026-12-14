@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button'
 import { Field, TextInput } from '../../components/Field'
+import { SecretInput } from '../../components/SecretInput'
 import { FormError } from '../../components/FormError'
 import { homeFor } from '../../app/roles'
 import { safeNext, staffLogin } from '../../lib/auth'
@@ -58,7 +59,7 @@ export default function StaffSignIn() {
           {(p) => <TextInput {...p} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />}
         </Field>
         <Field label={t('auth.passwordLabel')}>
-          {(p) => <TextInput {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+          {(p) => <SecretInput {...p} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
         <FormError>{error}</FormError>
         <Button type="submit" block busy={busy}>

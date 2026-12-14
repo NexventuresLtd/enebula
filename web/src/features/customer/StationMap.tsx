@@ -2,24 +2,35 @@ import 'leaflet/dist/leaflet.css'
 import 'react-leaflet-cluster/dist/assets/MarkerCluster.css'
 import './map.css'
 import './leafletIcons'
-import { memo, useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
+import type { TFunction } from 'i18next'
 import L from 'leaflet'
 import { AttributionControl, MapContainer, Marker, TileLayer, ZoomControl, useMap } from 'react-leaflet'
 import MarkerClusterGroup from 'react-leaflet-cluster'
 import { useTranslation } from './i18n'
 import { useReducedMotion } from '../../lib/useReducedMotion'
+import { MapLayerSwitch } from './MapLayerSwitch'
+import { OSM_TILE_URL, configuredSatelliteAttribution, readLayer, satelliteTileUrl, saveLayer, type MapLayer } from './mapLayers'
 import { mapTestAttributes } from './mapTestAttributes'
 import { clusterIcon, markerIcon, userIcon } from './markerIcons'
 import { stationState } from './stationFormat'
 import type { Coords, StationDto } from './stationTypes'
 
+const escapeText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const escapeAttr = (v: string) => escapeText(v).replace(/"/g, '&quot;')
+
 /** OpenStreetMap standard tiles. Their usage policy requires this visible attribution. */
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
+const OSM_CREDIT = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'
+
+const ESRI_LINK = '<a href="https://www.esri.com" target="_blank" rel="noopener noreferrer">Esri</a>'
+
+/** The satellite credit: the configured plain text, or the translated provider credit with a link to Esri. */
+function satelliteCredit(t: TFunction): string {
+  const configured = configuredSatelliteAttribution()
+  return configured ? escapeText(configured) : t('map.satelliteCredit', { esri: ESRI_LINK })
+}
 
 /** Leaflet's credit, with its tooltip in the person's language (the name itself is a name). */
-const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const leafletCredit = (title: string) => `<a href="https://leafletjs.com" title="${escapeAttr(title)}" target="_blank" rel="noopener noreferrer">Leaflet</a>`
 
 const ZOOM_NEAR = 13 // around the person
@@ -117,6 +128,11 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
   const { t, i18n } = useTranslation()
   const reduceMotion = useReducedMotion()
   const lng = i18n.resolvedLanguage ?? i18n.language
+  const [layer, setLayer] = useState<MapLayer>(readLayer)
+  const chooseLayer = (next: MapLayer) => {
+    setLayer(next)
+    saveLayer(next)
+  }
   return (
     <div role="region" aria-label={t('map.region')} {...mapTestAttributes(center)} className="ebc-map absolute inset-0 isolate">
       {/* Leaflet reads its options (control titles, credit) once, when it is created: a new language starts a new map. */}
@@ -132,9 +148,15 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
         markerZoomAnimation={!reduceMotion}
         className="size-full"
       >
-        <TileLayer url={TILE_URL} attribution={ATTRIBUTION} maxZoom={19} />
         <ZoomControl position="topleft" zoomInTitle={t('map.zoomIn')} zoomOutTitle={t('map.zoomOut')} />
+        {/* The attribution control must exist before the base layer: it only follows (and later removes) the credit of layers added after it. */}
         <AttributionControl position="bottomright" prefix={leafletCredit(t('map.leafletTitle'))} />
+        {/* One base layer at a time, keyed so its credit replaces the other's in the attribution control. */}
+        {layer === 'satellite' ? (
+          <TileLayer key="satellite" url={satelliteTileUrl()} attribution={satelliteCredit(t)} maxZoom={19} maxNativeZoom={18} />
+        ) : (
+          <TileLayer key="map" url={OSM_TILE_URL} attribution={OSM_CREDIT} maxZoom={19} />
+        )}
         <MarkerClusterGroup chunkedLoading showCoverageOnHover={false} maxClusterRadius={50} animate={!reduceMotion} iconCreateFunction={createClusterIcon}>
           {stations.map((s) => (
             <StationMarker key={s.id} station={s} selected={s.id === selectedId} onSelect={onSelect} />
@@ -143,6 +165,8 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
         {user && <UserMarker at={user} title={t('map.myLocation')} />}
         <ViewportController center={center} stations={stations} selectedId={selectedId} fitToken={fitToken} hasUser={!!user} />
       </MapContainer>
+      {/* Above Leaflet's controls (z-index up to 1000), on the side away from the zoom buttons. */}
+      <MapLayerSwitch value={layer} onChange={chooseLayer} className="absolute top-3 right-3 z-[1100]" />
     </div>
   )
 }

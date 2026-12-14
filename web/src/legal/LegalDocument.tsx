@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next'
+import { useTranslation } from './i18n'
 import { formatDate } from '../lib/format'
 import { LEGAL_LAST_UPDATED } from './meta'
 

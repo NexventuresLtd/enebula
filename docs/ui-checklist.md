@@ -99,6 +99,16 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
       config (legacy hardcoded 5000 — not allowed here).
 - [ ] PIN entry: 4 separate digit boxes, auto-advance, backspace moves back,
       `type="password"`, `inputmode="numeric"` (guest). Later task builds it.
+- [ ] Every password or PIN field has a show/hide button inside it:
+      `components/SecretInput` (`kind="password"` or `"pin"`, used inside a
+      `Field`). A real `<button type="button">` (never submits, one Tab stop, no
+      trap), `aria-pressed` for the state and an accessible name that follows it
+      ("Show password" / "Hide password", "Show PIN" / "Hide PIN"; the secret is
+      never in the name), 44 px wide inside a field at least 44 px tall, visible
+      focus ring. The field is masked again when its form is submitted or reset
+      and when it unmounts. A four-box PIN uses one button with this same
+      pattern for the whole group. No raw `type="password"` input outside
+      `SecretInput` (a test fails if one appears).
 
 ## Key labels and messages (reuse these words)
 
@@ -260,6 +270,21 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       the same data does not rebuild markers or collapse an opened cluster.
 - [ ] Images from the API go through `lib/safeUrl.safeImageUrl`: absolute
       `https:` URLs or single-slash same-origin paths only.
+- [ ] The map has a Map / Satellite switch (`MapLayerSwitch`): two native radio
+      buttons styled as a segmented control (arrow keys move between them),
+      each segment at least 44 px, top right over the map, above Leaflet's own
+      controls. The choice is remembered on the device under `ebc.map.layer`
+      (a display preference, written only when the person chooses; default Map).
+      One base layer at a time, and its credit replaces the other's in the
+      attribution control: OpenStreetMap's "© OpenStreetMap contributors", or on
+      satellite "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and
+      the GIS User Community" (translated; the provider names are not). The
+      attribution control must be added before the base layer or Leaflet never
+      removes the old credit. Tile URL and credit are build-time settings
+      (`VITE_SATELLITE_TILE_URL`, `VITE_SATELLITE_ATTRIBUTION`, documented in
+      `web/.env.example`); an invalid URL falls back to the default.
+- [ ] Pins, clusters and the position dot carry a dark halo under their white
+      outline so they read on satellite imagery as well as on the pale map.
 - [ ] Links that leave the app (Directions) open in a new tab with
       `rel="noopener noreferrer"`, and their accessible name says "(opens in a
       new tab)". Directions go to Google Maps
@@ -274,6 +299,9 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       The same rules apply: identical keys and `{{placeholders}}` in all three
       languages (`locales.parity.test.ts`), no key that collides with the
       app-wide catalogue, rw/fr are drafts for native review.
+      The long Terms and Privacy texts follow the same pattern
+      (`src/legal/locales`, `src/legal/i18n.ts`): only the legal pages download
+      them.
 
 ## Cost of this read
 

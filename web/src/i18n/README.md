@@ -24,3 +24,9 @@ so the sign-in and legal pages do not download them. They follow the rules
 above (`features/customer/locales.parity.test.ts` checks keys, placeholders and
 empty strings, and that no key collides with these app-wide files). Their rw and
 fr texts are drafts for native review too.
+
+The long Terms and Privacy texts (`legal.terms.*`, `legal.privacy.*`) live in
+`src/legal/locales/{en,rw,fr}.json`, merged the same way when the legal pages
+load (`src/legal/i18n.ts`); `src/legal/locales.parity.test.ts` checks them. The
+short legal strings (`legal.backToApp`, `legal.draftNotice`, `legal.lastUpdated`,
+`legal.contents`) stay in the app-wide files.
