@@ -30,7 +30,6 @@ var (
 	errCurrentRequired = httpx.NewError(http.StatusBadRequest, "current_pin_required", "Enter your current PIN to change it.")
 	errPINLocked       = httpx.NewError(http.StatusLocked, "pin_locked", "Your wallet is locked after 3 wrong PINs. Top up to unlock it.")
 	errWalletNotFound  = httpx.NewError(http.StatusNotFound, "wallet_not_found", "We could not find your wallet.")
-	errForbidden       = httpx.NewError(http.StatusForbidden, "forbidden", "You do not have access to this.")
 	errNoPrincipal     = errors.New("wallet: route reached without an authenticated principal")
 )
 
@@ -48,26 +47,15 @@ func Mount(svc *Service, rl *redis.Client) server.Mount {
 	return func(r fiber.Router, _ server.Deps) {
 		// The permission alone is not enough: super_admin and enebula_admin
 		// hold every permission, sessions:read_own included, and staff have
-		// no wallet. customerOnly narrows it to the customer role.
+		// no wallet. RequireCustomer narrows it to the customer role.
 		own := identity.Require(identity.PermSessionsReadOwn)
+		customerOnly := identity.RequireCustomer()
 		pinLimit := ratelimit.Limit(rl, "wallet_pin", pinRequestsPerWindow, pinWindow, principalKey)
 		r.Get("/wallet", own, customerOnly, svc.handleWallet)
 		r.Get("/wallet/ledger", own, customerOnly, svc.handleLedger)
 		r.Post("/wallet/pin", own, customerOnly, pinLimit, svc.handleSetPIN)
 		r.Post("/wallet/pin/verify", own, customerOnly, pinLimit, svc.handleVerifyPIN)
 	}
-}
-
-// customerOnly lets only the customer role through (403 forbidden otherwise).
-func customerOnly(c fiber.Ctx) error {
-	p, ok := identity.PrincipalFrom(c)
-	if !ok {
-		return errNoPrincipal
-	}
-	if p.Role != identity.RoleCustomer {
-		return errForbidden
-	}
-	return c.Next()
 }
 
 // principalKey keys the PIN limiter on the user id (not personal data).

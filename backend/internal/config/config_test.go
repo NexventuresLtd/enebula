@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Equal(t, 90*time.Second, cfg.OfflineAfter)
 	assert.Equal(t, 30*time.Second, cfg.HeartbeatInterval)
 	assert.Equal(t, 10*time.Minute, cfg.InterruptedGrace)
+	assert.Equal(t, 5*time.Minute, cfg.ReconcileInterval)
 
 	assert.Equal(t, "admin@enebula.local", cfg.OpsAdminEmail)
 	assert.Empty(t, cfg.OpsAdminPassword)
@@ -291,4 +293,34 @@ func TestProductionProblems(t *testing.T) {
 		assert.Contains(t, joined, "NEXPAY_KEY_ID")
 		assert.Contains(t, joined, "DATABASE_URL")
 	})
+}
+
+func TestConfig_StringMasksSecrets(t *testing.T) {
+	cfg, err := config.Load(env(map[string]string{
+		"DATABASE_URL":                "postgres://enebula:db-pass-123@db.internal:5432/enebula?sslmode=require",
+		"REDIS_URL":                   "redis://:redis-pass-456@cache.internal:6379/7",
+		"JWT_SECRET":                  "jwt-secret-789-abcdefghijklmnopqrstuvwxyz",
+		"OPS_ADMIN_PASSWORD":          "ops-pass-000",
+		"NEXPAY_KEY_ID":               "pk_test_visible",
+		"NEXPAY_PRIVATE_KEY":          "-----BEGIN PRIVATE KEY-----\nnexpay-private-111\n-----END PRIVATE KEY-----",
+		"NEXPAY_WEBHOOK_KEY":          "webhook-key-222",
+		"INTOUCHPAY_PARTNER_PASSWORD": "intouch-pass-333",
+		"INTOUCHPAY_CALLBACK_SECRET":  "intouch-secret-444",
+	}))
+	require.NoError(t, err)
+	secrets := []string{"db-pass-123", "enebula:", "redis-pass-456", "jwt-secret-789", "ops-pass-000",
+		"nexpay-private-111", "webhook-key-222", "intouch-pass-333", "intouch-secret-444"}
+	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
+		out := fmt.Sprintf(format, cfg)
+		for _, s := range secrets {
+			assert.NotContains(t, out, s, "format %s leaks %q", format, s)
+		}
+		assert.Contains(t, out, "db.internal", "format %s keeps the database host", format)
+		assert.Contains(t, out, "cache.internal", "format %s keeps the redis host", format)
+		assert.Contains(t, out, "pk_test_visible", "format %s keeps non-secret fields", format)
+		pout := fmt.Sprintf(format, &cfg)
+		for _, s := range secrets {
+			assert.NotContains(t, pout, s, "format %s on a pointer leaks %q", format, s)
+		}
+	}
 }

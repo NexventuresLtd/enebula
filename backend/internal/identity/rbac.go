@@ -126,6 +126,7 @@ var (
 	errUnauthorized = httpx.NewError(http.StatusUnauthorized, "unauthorized", "Please sign in again.")
 	errForbidden    = httpx.NewError(http.StatusForbidden, "forbidden", "You do not have access to this.")
 	errNotMounted   = errors.New("identity: Require used on a route without the identity middleware (mount identity first)")
+	errNoPrincipal  = errors.New("identity: RequireCustomer used on a route without Require before it")
 )
 
 // Require authenticates the bearer access token and checks that its role
@@ -140,6 +141,24 @@ func Require(p Permission) fiber.Handler {
 			return err
 		}
 		if !Can(pr.Role, p) {
+			return errForbidden
+		}
+		return c.Next()
+	}
+}
+
+// RequireCustomer lets only the customer role through (403 forbidden
+// otherwise). It runs after Require, which authenticates: a permission alone
+// is not enough for customer routes, because super_admin and enebula_admin
+// hold every permission (sessions:read_own included) but have no wallet or
+// payments of their own. Without an authenticated principal it fails closed.
+func RequireCustomer() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		p, ok := PrincipalFrom(c)
+		if !ok {
+			return errNoPrincipal
+		}
+		if p.Role != RoleCustomer {
 			return errForbidden
 		}
 		return c.Next()

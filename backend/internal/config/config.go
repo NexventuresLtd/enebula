@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,8 @@ type Config struct {
 	MinTopupRWF, LowBalanceStopRWF int64
 
 	OfflineAfter, HeartbeatInterval, InterruptedGrace time.Duration
+
+	ReconcileInterval time.Duration // payments reconciler cadence
 
 	OpsAdminEmail, OpsAdminPassword string
 
@@ -67,6 +70,7 @@ func (c Config) IsProduction() bool {
 //	OfflineAfter                OFFLINE_AFTER  (Go duration, e.g. 90s)
 //	HeartbeatInterval           HEARTBEAT_INTERVAL
 //	InterruptedGrace            INTERRUPTED_GRACE
+//	ReconcileInterval           RECONCILE_INTERVAL  (Go duration, default 5m)
 //	OpsAdminEmail               OPS_ADMIN_EMAIL
 //	OpsAdminPassword            OPS_ADMIN_PASSWORD
 //	AllowSimulatedChargers      ALLOW_SIMULATED_CHARGERS  (bool)
@@ -109,6 +113,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.OfflineAfter = r.duration("OFFLINE_AFTER", 90*time.Second)
 	c.HeartbeatInterval = r.duration("HEARTBEAT_INTERVAL", 30*time.Second)
 	c.InterruptedGrace = r.duration("INTERRUPTED_GRACE", 10*time.Minute)
+	c.ReconcileInterval = r.duration("RECONCILE_INTERVAL", 5*time.Minute)
 
 	c.OpsAdminEmail = r.str("OPS_ADMIN_EMAIL", "admin@enebula.local")
 	c.OpsAdminPassword = r.str("OPS_ADMIN_PASSWORD", "")
@@ -136,6 +141,51 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, r.err
 	}
 	return c, nil
+}
+
+const redacted = "[redacted]"
+
+// configPlain has Config's fields without its methods, so String can format it.
+type configPlain Config
+
+// String keeps secrets out of every %v / %+v / %s output: the JWT secret, the
+// ops admin password, NexPay's private and webhook keys and IntouchPay's
+// password and callback secret print as [redacted] when set, and the database
+// and Redis URLs as scheme://host only (they can embed credentials).
+func (c Config) String() string {
+	m := configPlain(c)
+	m.DatabaseURL = urlHostOnly(c.DatabaseURL)
+	m.RedisURL = urlHostOnly(c.RedisURL)
+	m.JWTSecret = mask(c.JWTSecret)
+	m.OpsAdminPassword = mask(c.OpsAdminPassword)
+	m.NexPay.PrivateKey = mask(c.NexPay.PrivateKey)
+	m.NexPay.WebhookKey = mask(c.NexPay.WebhookKey)
+	m.IntouchPay.PartnerPassword = mask(c.IntouchPay.PartnerPassword)
+	m.IntouchPay.CallbackSecret = mask(c.IntouchPay.CallbackSecret)
+	return fmt.Sprintf("config.Config%+v", m)
+}
+
+// GoString implements fmt.GoStringer (%#v) with the same masking.
+func (c Config) GoString() string { return c.String() }
+
+func mask(s string) string {
+	if s == "" {
+		return ""
+	}
+	return redacted
+}
+
+// urlHostOnly reduces a connection URL to scheme://host; anything that does
+// not parse as one is redacted whole.
+func urlHostOnly(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return redacted
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // ProductionProblems lists every reason this configuration is unsafe for a
