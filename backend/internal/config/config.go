@@ -6,6 +6,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -161,23 +162,47 @@ const redacted = "[redacted]"
 // configPlain has Config's fields without its methods, so String can format it.
 type configPlain Config
 
-// String keeps secrets out of every %v / %+v / %s output: the JWT secret, the
-// ops admin password, NexPay's private and webhook keys and IntouchPay's
-// password, callback secret and callback URL (it may carry ?key=) print as
-// [redacted] when set, and the database
-// and Redis URLs as scheme://host only (they can embed credentials).
+// shownAsIs is the allow-list of configuration printed unmasked: names that
+// are not secret and not personal data. Every other string or string-list
+// field prints [redacted] (when set), including any field added later; the
+// database and Redis URLs print as scheme://host only.
+var shownAsIs = map[string]bool{
+	"Env": true, "HTTPAddr": true, "OCPPAddr": true, "PublicBaseURL": true, "PaymentDefault": true,
+	"CORSOrigins": true, "NexPay.BaseURL": true, "NexPay.KeyID": true, "IntouchPay.BaseURL": true,
+}
+
+// hostOnly are the connection URLs reduced to scheme://host.
+var hostOnly = map[string]bool{"DatabaseURL": true, "RedisURL": true}
+
+// String keeps secrets and personal data out of every %v / %+v / %s output:
+// it is secret-by-default (see shownAsIs), walking the fields by reflection.
 func (c Config) String() string {
 	m := configPlain(c)
-	m.DatabaseURL = urlHostOnly(c.DatabaseURL)
-	m.RedisURL = urlHostOnly(c.RedisURL)
-	m.JWTSecret = mask(c.JWTSecret)
-	m.OpsAdminPassword = mask(c.OpsAdminPassword)
-	m.NexPay.PrivateKey = mask(c.NexPay.PrivateKey)
-	m.NexPay.WebhookKey = mask(c.NexPay.WebhookKey)
-	m.IntouchPay.PartnerPassword = mask(c.IntouchPay.PartnerPassword)
-	m.IntouchPay.CallbackSecret = mask(c.IntouchPay.CallbackSecret)
-	m.IntouchPay.CallbackURL = mask(c.IntouchPay.CallbackURL)
+	redact(reflect.ValueOf(&m).Elem(), "")
 	return fmt.Sprintf("config.Config%+v", m)
+}
+
+// redact masks v's string and []string fields in place (recursively into
+// structs). Slices are replaced, never written through: the copy shares
+// their backing arrays with the caller's Config.
+func redact(v reflect.Value, prefix string) {
+	for i := 0; i < v.NumField(); i++ {
+		path := prefix + v.Type().Field(i).Name
+		f := v.Field(i)
+		switch {
+		case shownAsIs[path] || !f.CanSet():
+		case f.Kind() == reflect.String && hostOnly[path]:
+			f.SetString(urlHostOnly(f.String()))
+		case f.Kind() == reflect.String:
+			f.SetString(mask(f.String()))
+		case f.Kind() == reflect.Slice && f.Type().Elem().Kind() == reflect.String:
+			if f.Len() > 0 {
+				f.Set(reflect.ValueOf([]string{redacted}).Convert(f.Type()))
+			}
+		case f.Kind() == reflect.Struct:
+			redact(f, path+".")
+		}
+	}
 }
 
 // GoString implements fmt.GoStringer (%#v) with the same masking.

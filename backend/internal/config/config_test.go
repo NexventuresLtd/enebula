@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -351,4 +352,50 @@ func TestConfig_StringMasksSecrets(t *testing.T) {
 			assert.NotContains(t, pout, s, "format %s on a pointer leaks %q", format, s)
 		}
 	}
+}
+
+// nonSecret is the only configuration printed as is; every other string (and
+// string list) field, including any added later, prints redacted.
+var nonSecret = map[string]bool{
+	"Env": true, "HTTPAddr": true, "OCPPAddr": true, "PublicBaseURL": true, "PaymentDefault": true,
+	"CORSOrigins": true, "NexPay.BaseURL": true, "NexPay.KeyID": true, "IntouchPay.BaseURL": true,
+}
+
+// stringFields sets every string and []string field of v (recursively) to a
+// unique marker and returns marker by field path.
+func stringFields(v reflect.Value, prefix string, out map[string]string) {
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Type().Field(i)
+		path := prefix + f.Name
+		fv := v.Field(i)
+		switch {
+		case fv.Kind() == reflect.String:
+			out[path] = "MARK-" + strings.ReplaceAll(path, ".", "-") + "-Z"
+			fv.SetString(out[path])
+		case fv.Kind() == reflect.Slice && fv.Type().Elem().Kind() == reflect.String:
+			out[path] = "MARK-" + strings.ReplaceAll(path, ".", "-") + "-Z"
+			fv.Set(reflect.ValueOf([]string{out[path]}))
+		case fv.Kind() == reflect.Struct && fv.Type().PkgPath() != "time":
+			stringFields(fv, path+".", out)
+		}
+	}
+}
+
+func TestConfig_SecretByDefault(t *testing.T) {
+	var c config.Config
+	marks := map[string]string{}
+	stringFields(reflect.ValueOf(&c).Elem(), "", marks)
+	require.Greater(t, len(marks), 20, "every string field is covered")
+	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
+		for _, out := range []string{fmt.Sprintf(format, c), fmt.Sprintf(format, &c)} {
+			for path, mark := range marks {
+				if nonSecret[path] {
+					assert.Contains(t, out, mark, "%s: %s is not secret and is shown", format, path)
+				} else {
+					assert.NotContains(t, out, mark, "%s: %s must print redacted", format, path)
+				}
+			}
+		}
+	}
+	assert.Equal(t, "MARK-CORSOrigins-Z", c.CORSOrigins[0], "masking never mutates the config")
 }

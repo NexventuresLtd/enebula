@@ -21,14 +21,26 @@ var (
 	errWebhookInternal     = errors.New("payments: webhook processing failed")
 )
 
-// webhookHandler receives provider's deliveries. The raw body is verified
-// before anything is parsed. A 200 acknowledges ({"received":true}, plus
+// webhookHandler receives provider's deliveries. The raw wire body (at most
+// MaxWebhookBody, never Content-Encoded) is verified before anything is
+// parsed. The server-wide BodyLimit (1 MiB) bounds what fasthttp buffers
+// before routing; a larger declared Content-Length is refused here unread. A 200 acknowledges ({"received":true}, plus
 // "duplicate":true for a redelivery); a 401 never says why; a 500 makes the
 // provider retry. Only the opaque event id, the payment id and the status
 // are logged: never the body, the signature or a phone number.
 func (s *Service) webhookHandler(provider string) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		raw := c.Body()
+		// The declared length is checked before the body is touched, and only
+		// the raw wire bytes are used: an encoded body is refused, never
+		// decoded (c.Body() would inflate it before any limit or signature).
+		if c.Request().Header.ContentLength() > MaxWebhookBody {
+			return errWebhookTooLarge
+		}
+		if len(c.Request().Header.Peek(fiber.HeaderContentEncoding)) > 0 {
+			s.log.Warn().Str("provider", provider).Msg("webhook refused: encoded body")
+			return errWebhookMalformed
+		}
+		raw := c.BodyRaw()
 		if len(raw) > MaxWebhookBody {
 			return errWebhookTooLarge
 		}

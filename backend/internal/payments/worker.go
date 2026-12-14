@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -56,7 +57,14 @@ func (w *Worker) Run(ctx context.Context) {
 	}
 }
 
+// once runs one reconcile. A panic inside it is recovered and logged
+// without its value or stack (they may carry payment data); the loop goes on.
 func (w *Worker) once(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.log.Error().Str("panic_type", fmt.Sprintf("%T", r)).Msg("payments reconcile panicked; continuing at the next tick")
+		}
+	}()
 	n, err := w.r.Reconcile(ctx)
 	if err != nil {
 		w.log.Warn().Int("checked", n).Str("error_code", errCode(err)).Msg("payments reconcile finished with errors")

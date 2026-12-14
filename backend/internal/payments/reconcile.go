@@ -6,6 +6,9 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/enebula/charge/internal/alerts"
+	"github.com/enebula/charge/internal/db"
 )
 
 // ReconcileLockKey is the Postgres advisory lock that keeps two instances
@@ -50,12 +53,20 @@ func (s *Service) Reconcile(ctx context.Context) (int, error) {
 	}()
 
 	now := s.clock.Now()
+	registered := make([]string, 0, len(s.byName))
+	for name := range s.byName {
+		registered = append(registered, name)
+	}
+	orphans, oerr := s.expireOrphans(ctx, registered)
+	// Only rows a registered provider can settle take batch slots: an orphan
+	// (its provider is not configured in this process) never blocks newer rows.
 	rows, err := s.pool.Query(ctx, `SELECT `+paymentColumns+` FROM payments
-		WHERE (status = 'pending' AND created_at < $1)
+		WHERE provider = ANY($5)
+		  AND ((status = 'pending' AND created_at < $1)
 		   OR (status IN ('failed', 'cancelled', 'expired') AND provider_ref IS NOT NULL AND created_at >= $2
-		       AND (last_checked_at IS NULL OR last_checked_at < $3))
+		       AND (last_checked_at IS NULL OR last_checked_at < $3)))
 		ORDER BY created_at, id LIMIT $4`,
-		now.Add(-ReconcileMinAge), now.Add(-LateApprovalWindow), now.Add(-FailedRecheckEvery), s.batch)
+		now.Add(-ReconcileMinAge), now.Add(-LateApprovalWindow), now.Add(-FailedRecheckEvery), s.batch, registered)
 	if err != nil {
 		return 0, fmt.Errorf("payments: reconcile: selecting: %w", err)
 	}
@@ -63,7 +74,7 @@ func (s *Service) Reconcile(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("payments: reconcile: selecting: %w", err)
 	}
-	var first error
+	first := oerr
 	for _, p := range list {
 		if ctx.Err() != nil {
 			break
@@ -73,6 +84,35 @@ func (s *Service) Reconcile(ctx context.Context) (int, error) {
 			if first == nil {
 				first = fmt.Errorf("payments: reconcile %s: %w", p.ID, err)
 			}
+		}
+	}
+	return orphans + len(list), first
+}
+
+// orphanBatch bounds one run's orphan expiries (no provider call each).
+const orphanBatch = 1000
+
+// expireOrphans expires pending payments whose provider is not registered in
+// this process once they are UnansweredExpiry old (no credit; always a
+// payment_unconfirmed alert): nothing here can settle them, so they are not
+// retried forever. At most orphanBatch per run.
+func (s *Service) expireOrphans(ctx context.Context, registered []string) (int, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+paymentColumns+` FROM payments
+		WHERE status = 'pending' AND created_at < $1 AND NOT (provider = ANY($2))
+		ORDER BY created_at, id LIMIT $3`, s.clock.Now().Add(-UnansweredExpiry), registered, orphanBatch)
+	if err != nil {
+		return 0, fmt.Errorf("payments: reconcile: selecting orphans: %w", err)
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Payment, error) { return scanPayment(r) })
+	if err != nil {
+		return 0, fmt.Errorf("payments: reconcile: selecting orphans: %w", err)
+	}
+	var first error
+	for _, p := range list {
+		s.log.Warn().Str("payment_id", p.ID.String()).Str("provider", p.Provider).
+			Msg("pending payment of an unregistered provider expired unconfirmed")
+		if err := s.expireUnconfirmed(ctx, p, true); err != nil && first == nil {
+			first = fmt.Errorf("payments: reconcile %s: %w", p.ID, err)
 		}
 	}
 	return len(list), first
@@ -124,9 +164,18 @@ func (s *Service) nextAttempt(ctx context.Context, p Payment) (int, error) {
 }
 
 // expireIfUnanswered expires p if it is still pending UnansweredExpiry after
-// creation. ApplyStatus re-checks the status under the row lock, so a
-// webhook that settled it meanwhile wins.
+// creation. The row lock (applyTx) re-checks the status, so a webhook that
+// settled it meanwhile wins. A payment expired without a provider reference
+// was never acknowledged by the provider: staff get a payment_unconfirmed
+// alert (ids only, no phone) in the same transaction, to check with the
+// provider whether money moved.
 func (s *Service) expireIfUnanswered(ctx context.Context, p Payment) error {
+	return s.expireUnconfirmed(ctx, p, false)
+}
+
+// expireUnconfirmed is expireIfUnanswered; orphan (no registered provider)
+// always alerts, with or without a provider reference.
+func (s *Service) expireUnconfirmed(ctx context.Context, p Payment, orphan bool) error {
 	if p.Status != StatusPending || s.clock.Now().Sub(p.CreatedAt) < UnansweredExpiry {
 		return nil
 	}
@@ -134,6 +183,17 @@ func (s *Service) expireIfUnanswered(ctx context.Context, p Payment) error {
 	if err != nil || cur.Status != StatusPending {
 		return err
 	}
-	_, err = s.ApplyStatus(ctx, p.Reference, StatusExpired, ApplyEvidence{Source: SourceReconcile, FailureCode: "unconfirmed"})
-	return err
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		out, changed, err := s.applyTx(ctx, tx, p.Reference, StatusExpired, ApplyEvidence{Source: SourceReconcile, FailureCode: "unconfirmed"})
+		if err != nil || !changed || (out.ProviderRef != "" && !orphan) {
+			return err
+		}
+		why := "without any answer from " + out.Provider
+		if orphan {
+			why = "because its provider " + out.Provider + " is not configured"
+		}
+		return alerts.Raise(ctx, tx, "payment_unconfirmed", "payment:"+out.ID.String(),
+			fmt.Sprintf("payment %s (%s, %s, %d RWF) expired unconfirmed after %s %s; check with the provider whether it was collected",
+				out.ID, out.Reference, out.Channel, out.AmountRWF, UnansweredExpiry, why))
+	})
 }
