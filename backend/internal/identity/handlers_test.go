@@ -283,3 +283,73 @@ func TestStaffLogin_OverHTTP_SameErrorForUnknownEmail(t *testing.T) {
 	assert.Nil(t, wrong.cookie("ebc_rt"))
 	assert.False(t, strings.Contains(string(wrong.raw), "ops@enebula.test"))
 }
+
+// TestVerifyOTP_StaffPhoneMustUseStaffLogin: SMS possession alone never signs
+// a staff account in. After a correct code the answer is 403 use_staff_login
+// with no tokens and no cookie; a wrong code looks like any unknown phone.
+func TestVerifyOTP_StaffPhoneMustUseStaffLogin(t *testing.T) {
+	for _, role := range []string{"super_admin", "partner_admin", "operations_manager", "support_agent"} {
+		t.Run(role, func(t *testing.T) {
+			h := newHarness(t, devCfg())
+			ctx := context.Background()
+			const staffPhone = "+250788111222"
+			id := h.addStaff(role+"@enebula.test", "staff-password", role, bcrypt.MinCost)
+			_, err := h.pool.Exec(ctx, `UPDATE users SET phone = $2 WHERE id = $1`, id, staffPhone)
+			require.NoError(t, err)
+
+			// Wrong code: identical to a phone nobody owns.
+			r := h.do(http.MethodPost, "/api/v1/auth/otp/request", map[string]string{"phone": staffPhone})
+			require.Equal(t, http.StatusOK, r.status)
+			r = h.do(http.MethodPost, "/api/v1/auth/otp/request", map[string]string{"phone": "0788999000"})
+			require.Equal(t, http.StatusOK, r.status)
+			wrong := func(p string) string {
+				if h.sender.lastCode(t, p) == "000000" {
+					return "111111"
+				}
+				return "000000"
+			}
+			staffWrong := h.do(http.MethodPost, "/api/v1/auth/otp/verify", map[string]string{"phone": staffPhone, "code": wrong(staffPhone)})
+			unknownWrong := h.do(http.MethodPost, "/api/v1/auth/otp/verify", map[string]string{"phone": "0788999000", "code": wrong("+250788999000")})
+			assert.Equal(t, http.StatusUnauthorized, staffWrong.status)
+			assert.Equal(t, "otp_invalid", staffWrong.errCode())
+			assert.Equal(t, stripRequestID(unknownWrong), stripRequestID(staffWrong))
+
+			// Correct code: refused, nothing minted.
+			code := h.sender.lastCode(t, staffPhone)
+			r = h.do(http.MethodPost, "/api/v1/auth/otp/verify", map[string]string{"phone": staffPhone, "code": code})
+			assert.Equal(t, http.StatusForbidden, r.status)
+			assert.Equal(t, "use_staff_login", r.errCode())
+			assert.Nil(t, r.cookie("ebc_rt"), "no refresh cookie")
+			assert.Empty(t, r.header.Values("Set-Cookie"))
+			assert.NotContains(t, string(r.raw), "access_token")
+
+			var tokens, wallets, profiles int
+			require.NoError(t, h.pool.QueryRow(ctx, `SELECT count(*) FROM refresh_tokens WHERE user_id = $1`, id).Scan(&tokens))
+			require.NoError(t, h.pool.QueryRow(ctx, `SELECT count(*) FROM wallets WHERE user_id = $1`, id).Scan(&wallets))
+			require.NoError(t, h.pool.QueryRow(ctx, `SELECT count(*) FROM customer_profiles WHERE user_id = $1`, id).Scan(&profiles))
+			assert.Equal(t, 0, tokens)
+			assert.Equal(t, 0, wallets)
+			assert.Equal(t, 0, profiles)
+
+			// The code was consumed.
+			r = h.do(http.MethodPost, "/api/v1/auth/otp/verify", map[string]string{"phone": staffPhone, "code": code})
+			assert.Equal(t, "otp_invalid", r.errCode())
+
+			// Service level too.
+			require.NoError(t, h.svc.RequestOTP(ctx, staffPhone, "192.0.2.1"))
+			pair, err := h.svc.VerifyOTP(ctx, staffPhone, h.sender.lastCode(t, staffPhone))
+			assert.Equal(t, "use_staff_login", apiCode(err))
+			assert.Empty(t, pair.AccessToken)
+			assert.Empty(t, pair.RefreshToken)
+
+			// Staff login with the password still works.
+			_, err = h.svc.StaffLogin(ctx, role+"@enebula.test", "staff-password")
+			assert.NoError(t, err)
+
+			// The customer path is unchanged.
+			r = h.loginCustomer("0788999000")
+			assert.Equal(t, "customer", r.data()["user"].(map[string]any)["role"])
+			assert.NotNil(t, r.cookie("ebc_rt"))
+		})
+	}
+}

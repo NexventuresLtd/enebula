@@ -251,13 +251,21 @@ func TestLogout_RevokesTheFamily(t *testing.T) {
 func TestStaffLogin_BcryptCost12(t *testing.T) {
 	h := newHarness(t, devCfg())
 	ctx := context.Background()
+	// This test uses a service with the production default cost (no
+	// BcryptCost override); the harness's own service uses MinCost.
+	quiet := zerolog.Nop()
+	svc, err := identity.NewService(identity.Options{
+		Cfg: devCfg(), Pool: h.pool, Redis: h.rdb, Clock: h.clk, Sender: h.sender, Logger: &quiet,
+	})
+	require.NoError(t, err)
+	h.svc = svc
 
 	require.NoError(t, h.svc.EnsureOpsAdmin(ctx, "ops@enebula.test", "correct horse battery"))
 	var hash string
 	require.NoError(t, h.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE email = 'ops@enebula.test'`).Scan(&hash))
 	cost, err := bcrypt.Cost([]byte(hash))
 	require.NoError(t, err)
-	assert.Equal(t, 12, cost)
+	assert.Equal(t, 12, cost, "the default cost is 12")
 
 	pair, err := h.svc.StaffLogin(ctx, "OPS@enebula.test", "correct horse battery")
 	require.NoError(t, err, "email is case-insensitive")
@@ -314,16 +322,15 @@ func TestOpsAdminBootstrap(t *testing.T) {
 	require.NoError(t, h.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE email = $1`, email).Scan(&hash2))
 	assert.Equal(t, hash1, hash2)
 
-	// Changed password: re-hashed, old one stops working, role restored.
-	_, err = h.pool.Exec(ctx, `UPDATE users SET role = 'support_agent' WHERE email = $1`, email)
-	require.NoError(t, err)
+	// Changed password: re-hashed, old one stops working.
 	require.NoError(t, h.svc.EnsureOpsAdmin(ctx, email, "second-password"))
+	var hash3 string
+	require.NoError(t, h.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE email = $1`, email).Scan(&hash3))
+	assert.NotEqual(t, hash1, hash3)
 	_, err = h.svc.StaffLogin(ctx, email, "first-password")
 	assert.Equal(t, "invalid_credentials", apiCode(err))
 	_, err = h.svc.StaffLogin(ctx, email, "second-password")
 	require.NoError(t, err)
-	require.NoError(t, h.pool.QueryRow(ctx, `SELECT role FROM users WHERE email = $1`, email).Scan(&role))
-	assert.Equal(t, "super_admin", role)
 
 	// Empty password later: does nothing and does not disable the account.
 	require.NoError(t, h.svc.EnsureOpsAdmin(ctx, email, ""))
@@ -332,6 +339,54 @@ func TestOpsAdminBootstrap(t *testing.T) {
 
 	require.NoError(t, h.pool.QueryRow(ctx, `SELECT count(*) FROM users`).Scan(&n))
 	assert.Equal(t, 1, n)
+
+	// A deliberately demoted ops account is never silently re-promoted.
+	_, err = h.pool.Exec(ctx, `UPDATE users SET role = 'support_agent' WHERE email = $1`, email)
+	require.NoError(t, err)
+	err = h.svc.EnsureOpsAdmin(ctx, email, "third-password")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), email)
+	assert.NotContains(t, err.Error(), "support_agent")
+	require.NoError(t, h.pool.QueryRow(ctx, `SELECT role, password_hash FROM users WHERE email = $1`, email).Scan(&role, &hash2))
+	assert.Equal(t, "support_agent", role)
+	assert.Equal(t, hash3, hash2)
+}
+
+// TestOpsAdminBootstrap_NeverTakesOverAnotherAccount: an OPS_ADMIN_EMAIL that
+// already belongs to a non-admin is refused, and that account is untouched.
+func TestOpsAdminBootstrap_NeverTakesOverAnotherAccount(t *testing.T) {
+	h := newHarness(t, devCfg())
+	ctx := context.Background()
+
+	const partner = "manager@dove.test"
+	h.addStaff(partner, "partner-own-password", "partner_admin", bcrypt.MinCost)
+	var hashBefore string
+	require.NoError(t, h.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE email = $1`, partner).Scan(&hashBefore))
+
+	err := h.svc.EnsureOpsAdmin(ctx, partner, "attacker-chosen")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), partner, "the error never echoes the email")
+	assert.NotContains(t, err.Error(), "partner_admin", "or the role")
+
+	var role, hashAfter string
+	require.NoError(t, h.pool.QueryRow(ctx, `SELECT role, password_hash FROM users WHERE email = $1`, partner).Scan(&role, &hashAfter))
+	assert.Equal(t, "partner_admin", role)
+	assert.Equal(t, hashBefore, hashAfter)
+	_, err = h.svc.StaffLogin(ctx, partner, "partner-own-password")
+	assert.NoError(t, err)
+
+	// A customer who has an email is not taken over either.
+	const customerEmail = "guest@example.rw"
+	pair := h.verifyViaService("0788123456")
+	require.NotEmpty(t, pair.AccessToken)
+	_, err = h.pool.Exec(ctx, `UPDATE users SET email = $1 WHERE phone = '+250788123456'`, customerEmail)
+	require.NoError(t, err)
+	err = h.svc.EnsureOpsAdmin(ctx, customerEmail, "attacker-chosen")
+	require.Error(t, err)
+	var hash *string
+	require.NoError(t, h.pool.QueryRow(ctx, `SELECT role, password_hash FROM users WHERE email = $1`, customerEmail).Scan(&role, &hash))
+	assert.Equal(t, "customer", role)
+	assert.Nil(t, hash)
 }
 
 func TestLogSenderRefusedInProduction(t *testing.T) {
@@ -340,6 +395,7 @@ func TestLogSenderRefusedInProduction(t *testing.T) {
 	quiet := zerolog.Nop()
 	base := identity.Options{Pool: pool, Redis: h.rdb, Clock: clock.NewFake(start), Logger: &quiet}
 
+	base.BcryptCost = bcrypt.MinCost
 	o := base
 	o.Cfg = prodCfg()
 	o.Sender = identity.LogSender{Logger: quiet}

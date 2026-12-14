@@ -119,6 +119,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 
 	svc, err := identity.NewService(identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Sender: sender, Logger: &quiet,
+		BcryptCost: bcrypt.MinCost, // fast tests; TestStaffLogin_BcryptCost12 checks the default
 	})
 	require.NoError(t, err)
 

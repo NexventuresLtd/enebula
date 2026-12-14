@@ -15,7 +15,6 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,7 +39,7 @@ const (
 	OTPMaxAttempts     = 5  // wrong codes before a code is burned
 	OTPPerPhonePerHour = 5  // OTP requests per normalised phone
 	OTPPerIPPerHour    = 20 // OTP requests per client IP
-	BcryptCost         = 12
+	DefaultBcryptCost  = 12
 
 	limiterTimeout = time.Second
 )
@@ -56,6 +55,11 @@ var (
 	errRefreshReuse       = httpx.NewError(http.StatusUnauthorized, "refresh_reuse_detected", "Your session has ended for your security. Please sign in again.")
 	errInvalidCredentials = httpx.NewError(http.StatusUnauthorized, "invalid_credentials", "Email or password is incorrect.")
 	errSuspended          = httpx.NewError(http.StatusForbidden, "account_suspended", "This account is suspended. Contact info@enebularw.com.")
+	errUseStaffLogin      = httpx.NewError(http.StatusForbidden, "use_staff_login", "This number belongs to a staff account. Sign in with your email and password.")
+
+	// errOpsEmailTaken stops the boot rather than take over an account. It
+	// names neither the email nor the account's role.
+	errOpsEmailTaken = errors.New("identity: OPS_ADMIN_EMAIL belongs to an existing account that is not a super_admin; refusing to take it over (use another email or fix the account by hand)")
 
 	// errUnavailable marks failures of a dependency the request cannot be
 	// served safely without (the OTP limiter's Redis, the SMS gateway).
@@ -75,6 +79,11 @@ type Options struct {
 	Clock  clock.Clock   // defaults to clock.Real
 	Sender Sender
 	Logger *zerolog.Logger // defaults to the global logger
+
+	// BcryptCost is the cost for new password hashes, the upgrade threshold
+	// and the unknown-email dummy hash. Zero means DefaultBcryptCost (12);
+	// tests lower it for speed.
+	BcryptCost int
 }
 
 // Service implements sign-in and token handling.
@@ -89,24 +98,9 @@ type Service struct {
 
 	otpKey   []byte // HMAC key for stored OTP hashes
 	limitKey []byte // HMAC key turning phone numbers into limiter keys
-}
 
-var (
-	dummyOnce sync.Once
-	dummyHash []byte
-)
-
-// dummy is a cost-12 hash compared against when an email is unknown, so an
-// unknown email costs as much time as a wrong password.
-func dummy() []byte {
-	dummyOnce.Do(func() {
-		h, err := bcrypt.GenerateFromPassword([]byte("enebula-timing-equaliser"), BcryptCost)
-		if err != nil {
-			panic(err)
-		}
-		dummyHash = h
-	})
-	return dummyHash
+	cost  int    // bcrypt cost for new hashes and the upgrade threshold
+	dummy []byte // hash at cost, compared against for unknown emails so they take as long as a wrong password
 }
 
 // NewService checks its options and builds the service. It refuses a
@@ -123,6 +117,16 @@ func NewService(o Options) (*Service, error) {
 		return nil, errors.New("identity: JWT_SECRET is empty")
 	case o.Redis == nil && o.Cfg.IsProduction():
 		return nil, errors.New("identity: Redis is required in production for the OTP rate limits")
+	case o.BcryptCost != 0 && (o.BcryptCost < bcrypt.MinCost || o.BcryptCost > bcrypt.MaxCost):
+		return nil, fmt.Errorf("identity: BcryptCost must be between %d and %d", bcrypt.MinCost, bcrypt.MaxCost)
+	}
+	cost := o.BcryptCost
+	if cost == 0 {
+		cost = DefaultBcryptCost
+	}
+	dummyHash, err := bcrypt.GenerateFromPassword([]byte("enebula-timing-equaliser"), cost)
+	if err != nil {
+		return nil, fmt.Errorf("identity: dummy hash: %w", err)
 	}
 	l := log.Logger
 	if o.Logger != nil {
@@ -136,12 +140,13 @@ func NewService(o Options) (*Service, error) {
 		l.Warn().Msg("identity: no Redis client; OTP requests are not rate limited (development only)")
 	}
 	secret := []byte(o.Cfg.JWTSecret)
-	dummy()
 	return &Service{
 		cfg: o.Cfg, pool: o.Pool, rdb: o.Redis, clock: clk, sender: o.Sender, log: l,
 		tokens:   tokens{key: secret, clock: clk},
 		otpKey:   derive(secret, "enebula otp v1"),
 		limitKey: derive(secret, "enebula ratelimit phone v1"),
+		cost:     cost,
+		dummy:    dummyHash,
 	}, nil
 }
 
@@ -206,7 +211,10 @@ func (s *Service) requestOTP(ctx context.Context, rawPhone, ip string) (string, 
 // VerifyOTP checks the latest code sent to phone. The fifth wrong code burns
 // it (otp_locked until a new code is requested). On success the customer is
 // created on first sign-in, with a customer profile and an empty wallet, and a
-// new token family is started.
+// new token family is started. OTP sign-in is for customers only: a correct
+// code for a number owned by a staff account is consumed and answered with
+// use_staff_login, with no tokens (SMS possession alone, e.g. after a SIM
+// swap, must never yield staff access).
 func (s *Service) VerifyOTP(ctx context.Context, rawPhone, code string) (TokenPair, error) {
 	e164, err := phone.Normalize(rawPhone)
 	if err != nil {
@@ -266,6 +274,10 @@ func (s *Service) VerifyOTP(ctx context.Context, rawPhone, code string) (TokenPa
 		userID, role, suspended, err := ensureCustomer(ctx, tx, e164)
 		if err != nil {
 			return err
+		}
+		if role != RoleCustomer {
+			result = errUseStaffLogin
+			return nil
 		}
 		if suspended {
 			result = errSuspended
@@ -563,7 +575,7 @@ func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, erro
 
 // StaffLogin signs a staff member in with email and password. Unknown email
 // and wrong password give the same error after the same bcrypt work. A hash
-// weaker than cost 12 is upgraded on success.
+// weaker than the configured cost is upgraded on success.
 func (s *Service) StaffLogin(ctx context.Context, email, password string) (TokenPair, error) {
 	email = strings.TrimSpace(email)
 	var (
@@ -586,7 +598,7 @@ func (s *Service) StaffLogin(ctx context.Context, email, password string) (Token
 		}
 	}
 	if !found {
-		_ = bcrypt.CompareHashAndPassword(dummy(), []byte(password))
+		_ = bcrypt.CompareHashAndPassword(s.dummy, []byte(password))
 		return TokenPair{}, errInvalidCredentials
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil || Role(role) == RoleCustomer {
@@ -597,8 +609,8 @@ func (s *Service) StaffLogin(ctx context.Context, email, password string) (Token
 	}
 
 	var newHash []byte
-	if cost, err := bcrypt.Cost([]byte(hash)); err != nil || cost < BcryptCost {
-		if newHash, err = bcrypt.GenerateFromPassword([]byte(password), BcryptCost); err != nil {
+	if cost, err := bcrypt.Cost([]byte(hash)); err != nil || cost < s.cost {
+		if newHash, err = bcrypt.GenerateFromPassword([]byte(password), s.cost); err != nil {
 			return TokenPair{}, fmt.Errorf("identity: rehashing: %w", err)
 		}
 	}
@@ -629,8 +641,11 @@ func (s *Service) StaffLogin(ctx context.Context, email, password string) (Token
 // EnsureOpsAdmin makes sure a super_admin with this email exists and signs in
 // with this password (OPS_ADMIN_EMAIL / OPS_ADMIN_PASSWORD at startup). An
 // empty password does nothing, and in particular does not disable an
-// existing account. A changed password is re-hashed; an unchanged one keeps
-// its hash.
+// existing account. It creates the account, or updates the password of a
+// row that is already super_admin (an unchanged password keeps its hash).
+// It never takes over another account: if the email belongs to any other
+// role (including an ops account that was deliberately demoted) it changes
+// nothing and returns an error, and the API refuses to boot.
 func (s *Service) EnsureOpsAdmin(ctx context.Context, email, password string) error {
 	if password == "" {
 		return nil
@@ -649,24 +664,30 @@ func (s *Service) EnsureOpsAdmin(ctx context.Context, email, password string) er
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return fmt.Errorf("identity: ops admin: %w", err)
-	default:
-		if Role(role) == RoleSuperAdmin && hash != nil &&
-			bcrypt.CompareHashAndPassword([]byte(*hash), []byte(password)) == nil {
-			if cost, err := bcrypt.Cost([]byte(*hash)); err == nil && cost >= BcryptCost {
-				return nil
-			}
+	case Role(role) != RoleSuperAdmin:
+		return errOpsEmailTaken
+	case hash != nil && bcrypt.CompareHashAndPassword([]byte(*hash), []byte(password)) == nil:
+		if cost, err := bcrypt.Cost([]byte(*hash)); err == nil && cost >= s.cost {
+			return nil
 		}
 	}
 
-	newHash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
+	newHash, err := bcrypt.GenerateFromPassword([]byte(password), s.cost)
 	if err != nil {
 		return fmt.Errorf("identity: ops admin password: %w", err)
 	}
-	if _, err := s.pool.Exec(ctx, `
+	// The WHERE on the conflict branch guards the race with a concurrent
+	// change of role: a non-super_admin row is never updated.
+	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO users (email, role, password_hash) VALUES ($1, 'super_admin', $2)
-		ON CONFLICT (email) DO UPDATE SET role = 'super_admin', password_hash = EXCLUDED.password_hash`,
-		email, string(newHash)); err != nil {
+		ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash
+		WHERE users.role = 'super_admin'`,
+		email, string(newHash))
+	if err != nil {
 		return fmt.Errorf("identity: ops admin: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errOpsEmailTaken
 	}
 	s.log.Info().Msg("identity: ops admin account created or its password updated")
 	return nil

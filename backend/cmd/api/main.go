@@ -83,16 +83,8 @@ func run() error {
 		}
 		defer pool.Close()
 
-		// No SMS gateway is integrated yet: LogSender only logs codes and
-		// NewService refuses it in production.
-		svc, err := identity.NewService(identity.Options{
-			Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real,
-			Sender: identity.LogSender{Logger: logger}, Logger: &logger,
-		})
+		svc, err := bootstrapIdentity(ctx, cfg, pool, rdb, logger)
 		if err != nil {
-			return err
-		}
-		if err := svc.EnsureOpsAdmin(ctx, cfg.OpsAdminEmail, cfg.OpsAdminPassword); err != nil {
 			return err
 		}
 		mounts = append(mounts, identity.Mount(svc)) // first: Require depends on it
@@ -126,4 +118,23 @@ func redisClient(cfg config.Config, logger zerolog.Logger) (*redis.Client, error
 		return nil, nil
 	}
 	return redis.NewClient(opts), nil
+}
+
+// bootstrapIdentity builds the identity service and ensures the ops admin.
+// An error (for example OPS_ADMIN_EMAIL owned by a non-admin account) stops
+// the boot. No SMS gateway is integrated yet: LogSender only logs codes and
+// NewService refuses it in production. The bcrypt cost is the production
+// default (12).
+func bootstrapIdentity(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, logger zerolog.Logger) (*identity.Service, error) {
+	svc, err := identity.NewService(identity.Options{
+		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real,
+		Sender: identity.LogSender{Logger: logger}, Logger: &logger,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := svc.EnsureOpsAdmin(ctx, cfg.OpsAdminEmail, cfg.OpsAdminPassword); err != nil {
+		return nil, err
+	}
+	return svc, nil
 }
