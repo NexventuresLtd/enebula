@@ -23,9 +23,10 @@ export const stationKey = (id: string) => ['station', id] as const
  * above the last one is dropped; the sequence starts over when the socket
  * (re)opens, and then the station is fetched again, so an event missed while
  * offline is reconciled by a snapshot requested after the subscription.
- * The socket closes when the page does.
+ * The socket closes when the page does. `enabled=false` fetches and subscribes
+ * to nothing (a page that only sometimes needs the station).
  */
-export function useStation(id: string) {
+export function useStation(id: string, enabled = true) {
   const qc = useQueryClient()
   /** One counter for fetch starts and accepted events (see liveStatus.ts). */
   const order = useRef(0)
@@ -33,6 +34,7 @@ export function useStation(id: string) {
 
   const query = useQuery({
     queryKey: stationKey(id),
+    enabled,
     queryFn: async ({ signal }) => {
       const startedAt = ++order.current
       const fresh = normalizeStation(await api.get<StationDto>(`/stations/${encodeURIComponent(id)}`, { signal }))
@@ -47,6 +49,7 @@ export function useStation(id: string) {
   })
 
   useEffect(() => {
+    if (!enabled) return
     const liveMap = live.current
     liveMap.clear()
     let lastSeq: number | null = null
@@ -76,7 +79,7 @@ export function useStation(id: string) {
       conn.close()
       liveMap.clear()
     }
-  }, [id, qc])
+  }, [id, qc, enabled])
 
   return query
 }

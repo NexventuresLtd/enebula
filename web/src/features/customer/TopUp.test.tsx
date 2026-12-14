@@ -294,6 +294,7 @@ describe('TopUp: after the request', () => {
   })
 
   it('a live "payment.updated" event only makes the app ask the API again; the screen never trusts the event itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     FakeWebSocket.install()
     let apiStatus = 'pending'
     let reads = 0
@@ -310,18 +311,22 @@ describe('TopUp: after the request', () => {
     act(() => ws.serverOpen())
     const userId = useAuth.getState().user!.id
     expect(ws.topics).toEqual([`user:${userId}`])
+    // subscribing makes the app read the payment again; let that read land first
+    await act(async () => void (await vi.advanceTimersByTimeAsync(200)))
+    await waitFor(() => expect(reads).toBeGreaterThanOrEqual(2))
 
     // the event claims success; the API still says pending: nothing is shown as paid
     const before = reads
     act(() => ws.serverMessage({ topic: `user:${userId}`, type: 'payment.updated', seq: 1, data: { ...pending(), status: 'successful' } }))
     await waitFor(() => expect(reads).toBeGreaterThan(before))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100))) // anything that was going to be shown has reached the screen
     expect(screen.queryByText('Top-up successful')).toBeNull()
     expect(screen.getByText('Waiting for approval')).toBeInTheDocument()
 
     // an event about another payment is ignored
     const seen = reads
     act(() => ws.serverMessage({ topic: `user:${userId}`, type: 'payment.updated', seq: 2, data: { ...pending(), id: 'other', status: 'successful' } }))
-    await act(async () => {})
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)))
     expect(reads).toBe(seen)
 
     // once the API says successful, so does the screen

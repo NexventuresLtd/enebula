@@ -22,6 +22,10 @@ const QrLanding = lazy(() => import('../features/customer/QrLanding'))
 const Wallet = lazy(() => import('../features/customer/Wallet'))
 const PinSettings = lazy(() => import('../features/customer/PinSettings'))
 const TopUp = lazy(() => import('../features/customer/TopUp'))
+const Charge = lazy(() => import('../features/customer/Charge'))
+const StationCharge = lazy(() => import('../features/customer/StationCharge'))
+// The live session and the receipt are their own chunks, fetched when a session or receipt is opened.
+const LiveSession = lazy(() => import('../features/customer/LiveSession'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
 const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
@@ -74,8 +78,9 @@ export const routes: RouteObject[] = [
               { path: 'wallet', element: page(<Wallet />) },
               { path: 'wallet/topup', element: page(<TopUp />) },
               { path: 'wallet/pin', element: page(<PinSettings />) },
-              { path: 'charge/:connectorId', element: soon('pages.charge') },
-              { path: 'session/:id', element: soon('pages.session') },
+              { path: 'charge/:connectorId', element: page(<Charge />) },
+              { path: 'stations/:id/charge', element: page(<StationCharge />) },
+              { path: 'session/:id', element: page(<LiveSession />) },
               { path: 'receipts/:id', element: soon('pages.receipt') },
               { path: 'history', element: soon('pages.history') },
               { path: 'account', element: <Account /> },

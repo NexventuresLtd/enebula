@@ -48,10 +48,16 @@ export function wattHoursToCentikwh(wh: number): number {
   return whole + (w % 10 >= 5 ? 1 : 0)
 }
 
+/** The parts of an energy figure, for a big number with its unit beside it: "12.35" and "kWh". */
+export function formatKwhParts(wh: number, lng: string): { value: string; unit: string } {
+  const centi = wattHoursToCentikwh(wh)
+  return { value: new Intl.NumberFormat(intlLocale(lng), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(centi / 100), unit: 'kWh' }
+}
+
 /** "12.35 kWh": energy always to 2 decimals, grouped for the locale. */
 export function formatKwh(wh: number, lng: string): string {
-  const centi = wattHoursToCentikwh(wh)
-  return `${new Intl.NumberFormat(intlLocale(lng), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(centi / 100)} kWh`
+  const { value, unit } = formatKwhParts(wh, lng)
+  return `${value} ${unit}`
 }
 
 /** "7.4 kW": a power in W shown in kW with at most one decimal. */

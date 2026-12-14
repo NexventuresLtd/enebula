@@ -28,8 +28,15 @@ const DYNAMIC = [
   ...['pending', 'successful', 'failed', 'cancelled', 'expired', 'reversed', 'refunded', 'other'].map((s) => `topup.status.${s}`),
   ...['successful', 'failed', 'cancelled', 'expired', 'reversed', 'refunded'].flatMap((s) => [`topup.outcome.${s}.title`, `topup.outcome.${s}.body`]),
   ...['deposit', 'charge', 'refund', 'reversal', 'adjustment', 'other'].map((x) => `wallet.entryType.${x}`),
+  ...['starting', 'charging', 'stopping', 'interrupted', 'finalising', 'completed', 'failed', 'unknown'].map((x) => `session.state.${x}`),
+  ...[
+    'guest_request', 'low_balance', 'max_duration', 'max_energy', 'charger_fault', 'admin', 'lost_contact', 'ev_disconnected',
+    'remote_start_rejected', 'remote_start_failed', 'charger_offline', 'start_timeout', 'other',
+  ].map((x) => `session.stopReason.${x}`),
   // error.code → message (the API's codes; the app never shows status text)
   ...[
+    'connector_busy', 'qr_mismatch', 'qr_invalid', 'balance_too_low', 'charger_offline', 'connector_unavailable', 'connector_reserved',
+    'tariff_unavailable', 'charging_unavailable', 'session_not_found', 'not_stoppable',
     'pin_locked', 'no_pin', 'invalid_pin', 'account_suspended', 'idempotency_conflict', 'channel_unavailable', 'invalid_channel',
     'payments_unavailable', 'wallet_not_found', 'current_pin_required', 'wrong_pin_locked', 'wrong_pin_unknown', 'rate_limited', 'network_error',
   ].map((c) => `errors.${c}`),
