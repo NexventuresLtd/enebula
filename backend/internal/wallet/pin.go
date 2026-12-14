@@ -191,3 +191,19 @@ func (s *Service) UnlockPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID) er
 	}
 	return nil
 }
+
+// ClearPIN removes userID's PIN, its failed attempts and its lock, in the
+// caller's transaction (an admin reset, audited by the caller). The customer
+// then sets a new PIN with SetPIN. ErrNoProfile when there is no profile.
+func (s *Service) ClearPIN(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	tag, err := tx.Exec(ctx, `UPDATE customer_profiles
+		SET pin_hash = NULL, pin_failed_attempts = 0, pin_locked_at = NULL, pin_updated_at = $2
+		WHERE user_id = $1`, userID, s.clock.Now())
+	if err != nil {
+		return fmt.Errorf("wallet: clearing PIN: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNoProfile
+	}
+	return nil
+}
