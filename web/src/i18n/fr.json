@@ -90,6 +90,7 @@
     "verifying": "Vérification…",
     "changeNumber": "Changer de numéro",
     "resend": "Envoyer un nouveau code",
+    "resendIn": "Envoyer un nouveau code dans {{seconds}} s",
     "devCodeLabel": "Code de développement",
     "devCodeHint": "Affiché uniquement parce que l'API fonctionne en mode développement. Jamais affiché en production.",
     "phoneRequired": "Saisissez votre numéro de téléphone.",
@@ -260,9 +261,12 @@
             "Votre adresse e-mail, uniquement si vous en donnez une (facultatif). Les comptes du personnel se connectent par e-mail.",
             "Votre portefeuille et son grand livre : solde, chaque crédit et débit, et une empreinte (hachage) de votre code PIN (jamais le code PIN lui-même).",
             "Les données de paiement de vos recharges : montant, canal (MTN MoMo ou Airtel Money), statut, notre référence, la référence du prestataire de paiement et le numéro de téléphone utilisé pour le paiement mobile money.",
+            "Les données des prestataires de paiement : les réponses brutes des prestataires et les notifications (webhooks) qu'ils nous envoient au sujet de vos paiements, conservées avec le paiement pour le rapprochement et l'audit.",
             "Votre historique de recharge : station et connecteur, heures de début et de fin, énergie fournie, coût et reçus.",
-            "Les journaux de sécurité et d'audit : l'adresse IP de l'appareil à l'origine d'une tentative de connexion ou d'une modification importante, avec la date, l'heure et un identifiant de requête.",
-            "Les données de sécurité de connexion : codes à usage unique et jetons de session (rafraîchissement), conservés uniquement sous forme d'empreintes et pour une courte durée."
+            "Les notifications que nous vous envoyons dans l'application, par exemple au sujet d'une session de recharge ou d'un paiement.",
+            "L'état du compte : la date de votre dernière connexion et le fait que le compte soit suspendu ou non.",
+            "L'adresse IP de votre appareil : elle sert à limiter les tentatives répétées (par exemple les demandes de code) et n'est conservée que dans des compteurs de limitation de courte durée ; elle n'est pas inscrite dans nos journaux d'audit. Les journaux d'audit enregistrent les actions privilégiées du personnel : qui a agi, ce qui a changé et quand.",
+            "Les codes de connexion, conservés uniquement sous forme d'empreintes avec le numéro de téléphone auquel ils ont été envoyés (même si la connexion n'est jamais terminée), et les jetons de session (rafraîchissement), conservés uniquement sous forme d'empreintes. Les codes expirent après quelques minutes et les jetons de session après quelques jours ; les enregistrements expirés, y compris le numéro auquel un code a été envoyé, sont supprimés automatiquement peu après (en général sous un jour pour les codes et environ un mois pour les jetons)."
           ]
         },
         "notStored": {
@@ -310,7 +314,7 @@
             "Données de compte : tant que votre compte est ouvert.",
             "Registres financiers (grand livre du portefeuille, paiements et reçus) : aussi longtemps que la loi rwandaise l'exige pour les registres comptables et fiscaux.",
             "Journaux de sécurité et d'audit : pendant la durée limitée nécessaire à la protection du service.",
-            "Codes à usage unique et jetons de session : ils expirent en quelques minutes ou quelques jours.",
+            "Codes de connexion et jetons de session : les codes expirent après quelques minutes et les jetons après quelques jours ; les enregistrements expirés, y compris le numéro auquel un code a été envoyé, sont supprimés automatiquement peu après (en général sous un jour pour les codes et environ un mois pour les jetons).",
             "Les durées exactes de conservation restent à confirmer par un conseil juridique et seront publiées ici."
           ]
         },
@@ -336,6 +340,7 @@
             "de vous opposer au traitement de vos données ou de demander sa limitation ;",
             "de recevoir vos données dans un format portable (portabilité) ;",
             "de retirer votre consentement lorsque nous nous fondons sur celui-ci ;",
+            "de ne pas faire l'objet d'une décision fondée exclusivement sur un traitement automatisé qui produit des effets importants à votre égard ;",
             "d'introduire une réclamation auprès de l'Autorité nationale de cybersécurité (NCSA), autorité de contrôle de la protection des données personnelles au Rwanda."
           ],
           "footer": [

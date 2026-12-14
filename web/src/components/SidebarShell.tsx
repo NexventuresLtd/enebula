@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/cn'
@@ -20,6 +20,19 @@ export interface SidebarItem {
 export function SidebarShell({ home, areaLabel, navLabel, items, children }: { home: string; areaLabel: string; navLabel: string; items: SidebarItem[]; children?: ReactNode }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  const drawer = useRef<HTMLDivElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
+
+  // Opening moves focus into the drawer; closing returns it to the menu button.
+  useEffect(() => {
+    if (open) {
+      drawer.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')?.focus()
+    } else if (wasOpen.current) {
+      menuButton.current?.focus()
+    }
+    wasOpen.current = open
+  }, [open])
 
   const nav = (
     <nav aria-label={navLabel} className="flex-1 overflow-y-auto px-3 py-4">
@@ -32,7 +45,7 @@ export function SidebarShell({ home, areaLabel, navLabel, items, children }: { h
               onClick={() => setOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  'block rounded-lg px-3 py-2 text-sm font-medium',
+                  'flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-medium',
                   isActive ? 'bg-navy-700 text-white' : 'text-slate-300 hover:bg-navy-800 hover:text-white',
                   focusRing,
                   'focus-visible:ring-offset-navy-900',
@@ -67,16 +80,31 @@ export function SidebarShell({ home, areaLabel, navLabel, items, children }: { h
         <div className="sticky top-0 h-dvh">{sidebar}</div>
       </aside>
       {open && (
-        <div className="fixed inset-0 z-40 md:hidden" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+        <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-navy-950/50" onClick={() => setOpen(false)} />
-          <div className="relative h-full w-64">{sidebar}</div>
+          <div
+            ref={drawer}
+            role="dialog"
+            aria-modal="true"
+            aria-label={navLabel}
+            className="relative h-full w-64"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                setOpen(false)
+              }
+            }}
+          >
+            {sidebar}
+          </div>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 md:justify-end md:px-6">
           <button
+            ref={menuButton}
             type="button"
-            className={cn('rounded-lg p-2 text-slate-700 md:hidden', focusRing)}
+            className={cn('flex size-11 items-center justify-center rounded-lg text-slate-700 md:hidden', focusRing)}
             aria-label={open ? t('common.closeMenu') : t('common.openMenu')}
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}

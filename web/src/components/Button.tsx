@@ -33,7 +33,7 @@ export function Button({ variant = 'primary', size = 'md', block, busy, disabled
       className={cn(
         'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors',
         'disabled:cursor-default disabled:opacity-50',
-        size === 'md' ? 'min-h-11 px-4 py-2.5 text-base' : 'min-h-9 px-3 py-1.5 text-sm',
+        size === 'md' ? 'min-h-11 px-4 py-2.5 text-base' : 'min-h-11 px-3 py-1.5 text-sm md:min-h-9',
         block && 'w-full',
         VARIANTS[variant],
         focusRing,

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
-import { refreshSession, setSessionExpiredHandler } from '../lib/api'
+import { setSessionExpiredHandler } from '../lib/api'
+import { bootstrapSession } from './session'
 import { useAuth } from './auth.store'
 import { areaForRole, signInPathFor } from './roles'
 
@@ -14,9 +15,7 @@ export function AppRoot() {
 
   useEffect(() => {
     if (useAuth.getState().status !== 'unknown') return
-    void refreshSession().then((ok) => {
-      if (!ok && useAuth.getState().status === 'unknown') useAuth.getState().clear()
-    })
+    void bootstrapSession()
   }, [])
 
   useEffect(() => {

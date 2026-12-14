@@ -40,7 +40,8 @@ export default defineConfig({
         // and the API is never cached or served from the SPA fallback.
         globPatterns: ['**/*.{js,css,html,ico}', 'assets/inter-latin-*.woff2', 'brand/icon-*.png'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//],
+        // Never answer API, OCPP or health URLs with the app shell.
+        navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/ocpp(\/|$)/, /^\/(health|healthz|readyz|livez)(\/|$)/],
         runtimeCaching: [],
         cleanupOutdatedCaches: true,
       },

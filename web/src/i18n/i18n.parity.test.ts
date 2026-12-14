@@ -38,6 +38,16 @@ describe('i18n parity', () => {
     expect(empty).toEqual([])
   })
 
+  it.each([
+    ['en', en],
+    ['rw', rw],
+    ['fr', fr],
+  ])('%s legal notice keeps the <terms> and <privacy> link tags', (_lng, catalogue) => {
+    const s = catalogue.auth.legalNotice
+    expect(s).toMatch(/<terms>[^<]+<\/terms>/)
+    expect(s).toMatch(/<privacy>[^<]+<\/privacy>/)
+  })
+
   it('marks Kinyarwanda and French as drafts needing native review', () => {
     expect(rw._meta.draft).toBe(true)
     expect(fr._meta.draft).toBe(true)

@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http } from 'msw'
-import { server, apiOk, apiError } from '../test/server'
+import { waitFor } from '@testing-library/react'
+import { server, apiOk } from '../test/server'
 import { session } from '../test/fixtures'
 import { useAuth } from '../app/auth.store'
+import { ApiError } from './api'
 import { connectWs, backoffDelay } from './ws'
 
 /** A WebSocket stand-in the test drives by hand. */
 class FakeWebSocket {
-  static OPEN = 1
   static instances: FakeWebSocket[] = []
   readonly url: string
   readyState = 0
@@ -29,7 +30,6 @@ class FakeWebSocket {
     this.readyState = 3
     this.onclose?.({ code: 1000 } as CloseEvent)
   }
-  // test controls
   serverOpen() {
     this.readyState = 1
     this.onopen?.(new Event('open'))
@@ -43,38 +43,34 @@ class FakeWebSocket {
   }
 }
 
-let tickets = 0
+const last = () => FakeWebSocket.instances[FakeWebSocket.instances.length - 1]!
+
+/** Settles pending promise callbacks without moving fake time. */
+async function microtasks() {
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+}
+
 beforeEach(() => {
   FakeWebSocket.instances = []
-  tickets = 0
   useAuth.getState().setSession(session('customer', 'tok'))
-  server.use(
-    http.post('*/api/v1/ws/ticket', ({ request }) => {
-      if (request.headers.get('authorization') !== 'Bearer tok') return apiError(401, 'unauthorized')
-      tickets++
-      return apiOk({ ticket: `t${tickets}` })
-    }),
-  )
 })
 afterEach(() => {
   vi.useRealTimers()
 })
 
-async function flush() {
-  // let the ticket fetch (MSW) settle
-  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0))
-}
-
-describe('connectWs', () => {
-  it('gets a ticket, opens /api/v1/ws?ticket=, subscribes to the topic and delivers its events', async () => {
+describe('connectWs against the API (MSW, no timers involved)', () => {
+  it('gets a ticket, opens /api/v1/ws?ticket=, subscribes and delivers only its topic', async () => {
+    server.use(http.post('*/api/v1/ws/ticket', () => apiOk({ ticket: 't1' })))
     const onEvent = vi.fn()
-    const conn = connectWs('session:abc', onEvent, { WebSocketImpl: FakeWebSocket as never })
-    await flush()
+    const onOpen = vi.fn()
+    const conn = connectWs('session:abc', onEvent, { WebSocketImpl: FakeWebSocket as never, onOpen })
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1))
 
-    const ws = FakeWebSocket.instances[0]!
+    const ws = last()
     expect(ws.url).toBe('ws://localhost:3000/api/v1/ws?ticket=t1')
     ws.serverOpen()
     expect(JSON.parse(ws.sent[0]!)).toEqual({ op: 'subscribe', topic: 'session:abc' })
+    expect(onOpen).toHaveBeenCalledTimes(1)
 
     ws.serverMessage({ topic: 'session:abc', type: 'session.updated', seq: 1, data: { id: 'abc' } })
     ws.serverMessage({ topic: 'session:other', type: 'session.updated', seq: 2, data: {} })
@@ -82,76 +78,193 @@ describe('connectWs', () => {
     expect(onEvent).toHaveBeenCalledWith({ topic: 'session:abc', type: 'session.updated', seq: 1, data: { id: 'abc' } })
     conn.close()
   })
+})
 
-  it('reconnects after a drop with a fresh ticket, resubscribes and calls onReconnect to re-fetch', async () => {
+describe('connectWs reconnection (fake timers)', () => {
+  function setup(opts: { fetchTicket?: () => Promise<string>; stableAfterMs?: number } = {}) {
+    vi.useFakeTimers()
+    let n = 0
+    const fetchTicket = opts.fetchTicket ?? (async () => `t${++n}`)
     const onReconnect = vi.fn()
+    const onOpen = vi.fn()
     const conn = connectWs('session:abc', vi.fn(), {
       WebSocketImpl: FakeWebSocket as never,
+      fetchTicket,
       onReconnect,
-      random: () => 0.5,
+      onOpen,
+      random: () => 1, // delay = full window, deterministic
       baseDelayMs: 100,
+      maxDelayMs: 1000,
+      stableAfterMs: opts.stableAfterMs ?? 10_000,
     })
-    await flush()
-    FakeWebSocket.instances[0]!.serverOpen()
-    expect(onReconnect).not.toHaveBeenCalled() // first connect is not a reconnect
+    return { conn, onReconnect, onOpen }
+  }
 
-    FakeWebSocket.instances[0]!.serverDrop()
-    expect(FakeWebSocket.instances).toHaveLength(1) // waits for the backoff first
-    await new Promise((r) => setTimeout(r, 80)) // delay = 0.5 * 100 = 50 ms
-    await flush()
+  it('reconnects after the backoff with a fresh ticket, resubscribes, calls onOpen every time and onReconnect after the first', async () => {
+    const { conn, onReconnect, onOpen } = setup()
+    await microtasks()
+    last().serverOpen()
+    expect(onOpen).toHaveBeenCalledTimes(1)
+    expect(onReconnect).not.toHaveBeenCalled()
 
+    last().serverDrop()
+    await vi.advanceTimersByTimeAsync(99)
+    expect(FakeWebSocket.instances).toHaveLength(1) // still waiting (delay 100 ms)
+    await vi.advanceTimersByTimeAsync(1)
+    await microtasks()
     expect(FakeWebSocket.instances).toHaveLength(2)
-    const ws2 = FakeWebSocket.instances[1]!
-    expect(ws2.url).toContain('ticket=t2')
-    ws2.serverOpen()
-    expect(JSON.parse(ws2.sent[0]!)).toEqual({ op: 'subscribe', topic: 'session:abc' })
+    expect(last().url).toContain('ticket=t2')
+    last().serverOpen()
+    expect(JSON.parse(last().sent[0]!)).toEqual({ op: 'subscribe', topic: 'session:abc' })
+    expect(onOpen).toHaveBeenCalledTimes(2)
     expect(onReconnect).toHaveBeenCalledTimes(1)
     conn.close()
   })
 
+  it('an open that drops before any message does not reset the backoff (no tight loop)', async () => {
+    const { conn } = setup()
+    await microtasks()
+    // connect, open, drop immediately — three times
+    const delays: number[] = []
+    for (let i = 0; i < 3; i++) {
+      last().serverOpen()
+      last().serverDrop()
+      const before = FakeWebSocket.instances.length
+      let waited = 0
+      while (FakeWebSocket.instances.length === before && waited < 5000) {
+        await vi.advanceTimersByTimeAsync(10)
+        await microtasks()
+        waited += 10
+      }
+      delays.push(waited)
+    }
+    expect(delays).toEqual([100, 200, 400]) // grows: open alone is not success
+    conn.close()
+  })
+
+  it('the first server message resets the backoff', async () => {
+    const { conn } = setup()
+    await microtasks()
+    last().serverOpen()
+    last().serverDrop()
+    await vi.advanceTimersByTimeAsync(100) // attempt 0 → 100 ms
+    await microtasks()
+    last().serverOpen()
+    last().serverMessage({ topic: 'session:abc', type: 'session.updated', seq: 1, data: {} })
+    last().serverDrop()
+    const before = FakeWebSocket.instances.length
+    await vi.advanceTimersByTimeAsync(100) // reset → 100 ms again, not 200
+    await microtasks()
+    expect(FakeWebSocket.instances.length).toBe(before + 1)
+    conn.close()
+  })
+
+  it('a connection that stays open for stableAfterMs also resets the backoff', async () => {
+    const { conn } = setup({ stableAfterMs: 5000 })
+    await microtasks()
+    last().serverOpen()
+    last().serverDrop()
+    await vi.advanceTimersByTimeAsync(100)
+    await microtasks()
+    last().serverOpen()
+    await vi.advanceTimersByTimeAsync(5000) // stable
+    last().serverDrop()
+    const before = FakeWebSocket.instances.length
+    await vi.advanceTimersByTimeAsync(100)
+    await microtasks()
+    expect(FakeWebSocket.instances.length).toBe(before + 1)
+    conn.close()
+  })
+
   it('close() stops reconnecting and closes the socket', async () => {
-    const conn = connectWs('user:1', vi.fn(), { WebSocketImpl: FakeWebSocket as never, baseDelayMs: 10, random: () => 1 })
-    await flush()
-    const ws = FakeWebSocket.instances[0]!
+    const { conn } = setup()
+    await microtasks()
+    const ws = last()
     ws.serverOpen()
     conn.close()
     expect(ws.closedByClient).toBe(true)
-    await new Promise((r) => setTimeout(r, 50))
-    await flush()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await microtasks()
     expect(FakeWebSocket.instances).toHaveLength(1)
   })
 
   it('close() while the ticket is still being fetched never opens a socket', async () => {
-    const conn = connectWs('user:1', vi.fn(), { WebSocketImpl: FakeWebSocket as never })
+    let release!: (t: string) => void
+    const { conn } = setup({ fetchTicket: () => new Promise<string>((r) => (release = r)) })
     conn.close()
-    await flush()
+    release('late')
+    await microtasks()
     expect(FakeWebSocket.instances).toHaveLength(0)
   })
 
-  it('retries with backoff when the ticket request fails, then connects', async () => {
-    let fail = 2
-    server.use(
-      http.post('*/api/v1/ws/ticket', () => {
-        if (fail-- > 0) return apiError(503, 'temporarily_unavailable')
-        return apiOk({ ticket: 'ok' })
-      }),
-    )
-    const conn = connectWs('user:1', vi.fn(), { WebSocketImpl: FakeWebSocket as never, baseDelayMs: 5, random: () => 1 })
-    await new Promise((r) => setTimeout(r, 60))
-    await flush()
+  it('retries with backoff when the ticket request fails with 5xx/network, then connects', async () => {
+    let calls = 0
+    const { conn } = setup({
+      fetchTicket: async () => {
+        calls++
+        if (calls === 1) throw new ApiError(503, 'temporarily_unavailable', 'x')
+        if (calls === 2) throw new ApiError(0, 'network_error', 'x')
+        return 'ok'
+      },
+    })
+    await microtasks()
+    await vi.advanceTimersByTimeAsync(100) // retry 1
+    await microtasks()
+    await vi.advanceTimersByTimeAsync(200) // retry 2
+    await microtasks()
+    expect(calls).toBe(3)
     expect(FakeWebSocket.instances).toHaveLength(1)
-    expect(FakeWebSocket.instances[0]!.url).toContain('ticket=ok')
+    expect(last().url).toContain('ticket=ok')
+    conn.close()
+  })
+
+  it('gives up when the ticket request answers a 4xx other than 401', async () => {
+    let calls = 0
+    const onStatus = vi.fn()
+    vi.useFakeTimers()
+    connectWs('station:x', vi.fn(), {
+      WebSocketImpl: FakeWebSocket as never,
+      fetchTicket: async () => {
+        calls++
+        throw new ApiError(403, 'forbidden', 'no')
+      },
+      onStatus,
+      random: () => 1,
+      baseDelayMs: 100,
+    })
+    await microtasks()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await microtasks()
+    expect(calls).toBe(1)
+    expect(FakeWebSocket.instances).toHaveLength(0)
+    expect(onStatus).toHaveBeenLastCalledWith('closed')
+  })
+
+  it('keeps retrying after a ticket 401 (the API client refreshes; signed-out users stop anyway)', async () => {
+    let calls = 0
+    const { conn } = setup({
+      fetchTicket: async () => {
+        calls++
+        if (calls === 1) throw new ApiError(401, 'unauthorized', 'x')
+        return 'ok'
+      },
+    })
+    await microtasks()
+    await vi.advanceTimersByTimeAsync(100)
+    await microtasks()
+    expect(calls).toBe(2)
+    expect(FakeWebSocket.instances).toHaveLength(1)
     conn.close()
   })
 
   it('stops reconnecting once the user is signed out', async () => {
-    const conn = connectWs('user:1', vi.fn(), { WebSocketImpl: FakeWebSocket as never, baseDelayMs: 5, random: () => 1 })
-    await flush()
-    FakeWebSocket.instances[0]!.serverOpen()
+    const { conn } = setup()
+    await microtasks()
+    last().serverOpen()
     useAuth.getState().clear()
-    FakeWebSocket.instances[0]!.serverDrop()
-    await new Promise((r) => setTimeout(r, 40))
-    await flush()
+    last().serverDrop()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await microtasks()
     expect(FakeWebSocket.instances).toHaveLength(1)
     conn.close()
   })

@@ -7,6 +7,8 @@ export function errorMessage(t: TFunction, err: unknown): string {
   if (err instanceof ApiError) {
     const key = `errors.${err.code}`
     if (i18n.exists(key)) return t(key)
+    // Not an API envelope (proxy page, gateway error): never show it raw.
+    if (err.code.startsWith('http_') || err.status >= 500) return t('errors.generic')
     if (err.message) return err.message
   }
   return t('errors.generic')

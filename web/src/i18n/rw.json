@@ -90,6 +90,7 @@
     "verifying": "Kugenzura…",
     "changeNumber": "Hindura nimero",
     "resend": "Ohereza kode nshya",
+    "resendIn": "Ohereza kode nshya mu masegonda {{seconds}}",
     "devCodeLabel": "Kode yo mu igerageza",
     "devCodeHint": "Igaragara gusa kuko API ikora mu buryo bw'igerageza. Ntizigera igaragara mu mikoreshereze nyayo.",
     "phoneRequired": "Andika nimero ya telefoni yawe.",
@@ -260,9 +261,12 @@
             "Imeyili yawe, ari uko gusa uyitanze (si ngombwa). Abakozi binjira bakoresheje imeyili.",
             "Konti yawe n'igitabo cyayo: amafaranga ariho, buri yinjiye n'asohotse, n'ishusho ihishe (hash) ya PIN yawe (nta na rimwe PIN ubwayo).",
             "Amakuru y'ubwishyu bw'amafaranga washyize kuri konti: umubare, uburyo (MTN MoMo cyangwa Airtel Money), uko byagenze, indangamwishyu yacu, indangamwishyu y'utanga serivisi yo kwishyura, na nimero ya telefoni yakoreshejwe mu kwishyura na mobile money.",
+            "Amakuru y'abatanga serivisi zo kwishyura: ibisubizo by'umwimerere by'abatanga serivisi zo kwishyura n'ubutumwa (webhooks) batwoherereza ku bwishyu bwawe, bibikwa hamwe n'ubwishyu kugira ngo bihuzwe kandi bigenzurwe.",
             "Amateka yawe yo gushyira umuriro: sitasiyo n'icyuma wakoresheje, igihe watangiriye n'igihe warangirije, ingufu zatanzwe, igiciro n'inyemezabwishyu.",
-            "Ibitabo by'umutekano n'igenzura: aderesi ya IP y'igikoresho cyagerageje kwinjira cyangwa cyakoze impinduka ikomeye, hamwe n'itariki, isaha n'inomero iranga icyo cyifuzo.",
-            "Amakuru y'umutekano wo kwinjira: kode zikoreshwa rimwe n'ibimenyetso by'igihe cyo kwinjira (refresh), bibikwa gusa mu ishusho ihishe kandi mu gihe gito."
+            "Ubutumwa tukoherereza muri porogaramu, urugero ku gikorwa cyo gushyira umuriro cyangwa ku bwishyu.",
+            "Uko konti ihagaze: igihe uheruka kwinjira n'uko konti yahagaritswe cyangwa itahagaritswe.",
+            "Aderesi ya IP y'igikoresho cyawe: ikoreshwa mu kugabanya igerageza risubirwamo (urugero gusaba kode) kandi ibikwa gusa mu mibare y'igihe gito igenzura iryo gerageza; ntiyandikwa mu bitabo byacu by'igenzura. Ibitabo by'igenzura byandika ibikorwa by'ubuyobozi bikorwa n'abakozi: uwabikoze, icyahindutse n'igihe.",
+            "Kode zo kwinjira, zibikwa gusa mu ishusho ihishe hamwe na nimero ya telefoni zoherejweho (n'iyo kwinjira bitarangiye), n'ibimenyetso by'igihe cyo kwinjira (refresh), bibikwa gusa mu ishusho ihishe. Kode zita agaciro nyuma y'iminota mike, ibimenyetso nyuma y'iminsi mike; amakuru yataye agaciro, harimo na nimero kode yoherejweho, asibwa ubwayo nyuma y'igihe gito (akenshi mu munsi umwe ku makode n'ukwezi kumwe ku bimenyetso)."
           ]
         },
         "notStored": {
@@ -310,7 +314,7 @@
             "Amakuru ya konti: igihe cyose konti yawe ikiriho.",
             "Inyandiko z'imari (igitabo cya konti, ubwishyu n'inyemezabwishyu): igihe cyose amategeko y'u Rwanda abisaba ku nyandiko z'ibaruramari n'imisoro.",
             "Ibitabo by'umutekano n'igenzura: mu gihe gito gikenewe mu kurinda serivisi.",
-            "Kode zikoreshwa rimwe n'ibimenyetso byo kwinjira: bita agaciro mu minota cyangwa mu minsi mike.",
+            "Kode zo kwinjira n'ibimenyetso byo kwinjira: kode zita agaciro nyuma y'iminota mike, ibimenyetso nyuma y'iminsi mike; amakuru yataye agaciro, harimo na nimero kode yoherejweho, asibwa ubwayo nyuma y'igihe gito (akenshi mu munsi umwe ku makode n'ukwezi kumwe ku bimenyetso).",
             "Ibihe nyabyo byo kubika bizemezwa n'abanyamategeko kandi bizatangazwa hano."
           ]
         },
@@ -336,6 +340,7 @@
             "kwanga ko amakuru yawe akoreshwa cyangwa gusaba ko ikoreshwa ryayo rigabanywa;",
             "guhabwa amakuru yawe mu buryo bushobora kwimurwa;",
             "kwisubiraho ku ruhushya watanze iyo ari rwo dushingiyeho;",
+            "kudafatirwa icyemezo gishingiye gusa ku ikoreshwa ry'amakuru rikorwa n'imashini nta muntu ubigizemo uruhare, kigira ingaruka zikomeye kuri wowe;",
             "gutanga ikirego ku Kigo cy'Igihugu gishinzwe Umutekano w'Ikoranabuhanga (NCSA), urwego rugenzura irengerwa ry'amakuru bwite mu Rwanda."
           ],
           "footer": [

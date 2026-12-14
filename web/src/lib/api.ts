@@ -117,35 +117,63 @@ async function send(method: string, path: string, body: unknown, token: string |
 // twice, so two refreshes racing would sign the user out. Every caller that
 // needs a refresh shares the one in-flight promise.
 
-type RefreshOutcome = 'ok' | 'rejected' | 'network'
-let inflight: Promise<RefreshOutcome> | null = null
+/**
+ * ok: a new session is in the store.
+ * rejected: the API refused the refresh cookie (401/403) — the session is over.
+ * unavailable: no decision (network, 429, 5xx, anything else) — keep the
+ *   session and surface a retryable error.
+ * stale: the user signed out while the refresh was in flight; its result was
+ *   dropped.
+ */
+export type RefreshOutcome = 'ok' | 'rejected' | 'unavailable' | 'stale'
+export interface RefreshResult {
+  outcome: RefreshOutcome
+  error?: ApiError
+}
+let inflight: Promise<RefreshResult> | null = null
 
-async function doRefresh(): Promise<RefreshOutcome> {
+/** Tunables (tests shorten them). */
+export const apiTuning = {
+  /** How long logout waits for an in-flight refresh before going ahead. */
+  logoutRefreshWaitMs: 3000,
+}
+const DEFAULT_TUNING = { ...apiTuning }
+
+async function doRefresh(): Promise<RefreshResult> {
+  const generation = useAuth.getState().generation
   try {
     const env = await send('POST', '/auth/refresh', undefined, null, { headers: { 'X-EBC-CSRF': '1' } }, true)
+    // Signed out meanwhile: never bring the session back.
+    if (useAuth.getState().generation !== generation) return { outcome: 'stale' }
     useAuth.getState().setSession(env?.data as SessionReply)
-    return 'ok'
+    return { outcome: 'ok' }
   } catch (e) {
-    if (e instanceof ApiError && e.status === 0) return 'network'
-    return 'rejected'
+    const err = e instanceof ApiError ? e : new ApiError(0, 'network_error', 'Could not reach the server.')
+    if (err.status === 401 || err.status === 403) return { outcome: 'rejected', error: err }
+    return { outcome: 'unavailable', error: err }
   }
 }
 
-/**
- * Exchanges the refresh cookie for a new access token. Concurrent callers
- * share one request. Resolves true when a new session is in the store.
- */
-export function refreshSession(): Promise<boolean> {
-  return refreshOnce().then((o) => o === 'ok')
-}
-
-function refreshOnce(): Promise<RefreshOutcome> {
+function refreshOnce(): Promise<RefreshResult> {
   if (!inflight) {
     inflight = doRefresh().finally(() => {
       inflight = null
     })
   }
   return inflight
+}
+
+/**
+ * Exchanges the refresh cookie for a new access token. Concurrent callers
+ * share one request (R35).
+ */
+export async function refreshSession(): Promise<RefreshOutcome> {
+  return (await refreshOnce()).outcome
+}
+
+/** As refreshSession, with the error when the outcome is rejected/unavailable. */
+export function refreshSessionDetailed(): Promise<RefreshResult> {
+  return refreshOnce()
 }
 
 async function request(method: string, path: string, body: unknown, opts: RequestOptions = {}) {
@@ -161,17 +189,18 @@ async function request(method: string, path: string, body: unknown, opts: Reques
     if (current && current !== token) return send(method, path, body, current, opts, false)
     if (!token) throw e // was never signed in: nothing to refresh
     const role = useAuth.getState().user?.role ?? null
-    const outcome = await refreshOnce()
-    if (outcome === 'network') throw new ApiError(0, 'network_error', 'Could not reach the server.')
+    const { outcome, error } = await refreshOnce()
+    if (outcome === 'unavailable') throw error ?? e // retryable; still signed in
     if (outcome !== 'ok') {
       // Only the first request to see the failure signs out; the others
-      // find the store already cleared.
-      if (useAuth.getState().accessToken === token) {
+      // (and a sign-out that already happened) find the store cleared.
+      if (outcome === 'rejected' && useAuth.getState().accessToken === token) {
         useAuth.getState().clear()
         onSessionExpired({ role })
       }
       throw e
     }
+    // Same method, body and options (so the same Idempotency-Key).
     return send(method, path, body, useAuth.getState().accessToken, opts, false)
   }
 }
@@ -198,14 +227,26 @@ export const api = {
   },
 }
 
-/** Signs out on the server (revokes the refresh family) and locally. */
+/**
+ * Signs out: locally first (so an in-flight refresh can no longer restore the
+ * session), then on the server, which revokes the refresh family. A refresh
+ * in flight may rotate the cookie, so logout waits briefly for it — never
+ * longer than apiTuning.logoutRefreshWaitMs — and then revokes whatever
+ * cookie the browser holds.
+ */
 export async function logout(): Promise<void> {
+  const token = useAuth.getState().accessToken
+  useAuth.getState().clear()
+  const pending = inflight
+  if (pending) {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([pending, new Promise((r) => (timer = setTimeout(r, apiTuning.logoutRefreshWaitMs)))])
+    clearTimeout(timer)
+  }
   try {
-    await send('POST', '/auth/logout', undefined, useAuth.getState().accessToken, { headers: { 'X-EBC-CSRF': '1' } }, true)
+    await send('POST', '/auth/logout', undefined, token, { headers: { 'X-EBC-CSRF': '1' } }, true)
   } catch {
-    // The local session ends regardless; the cookie expires on its own.
-  } finally {
-    useAuth.getState().clear()
+    // The local session has ended; the cookie expires on its own.
   }
 }
 
@@ -213,4 +254,5 @@ export async function logout(): Promise<void> {
 export function resetApiForTests() {
   inflight = null
   onSessionExpired = () => {}
+  Object.assign(apiTuning, DEFAULT_TUNING)
 }

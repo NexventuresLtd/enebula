@@ -20,16 +20,28 @@ export interface SessionReply {
   user: User
 }
 
-export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous'
+/**
+ * unknown: the start-up refresh has not answered yet.
+ * unavailable: it could not be decided (network/5xx); the guards offer a retry
+ * instead of sending people to sign-in.
+ */
+export type AuthStatus = 'unknown' | 'unavailable' | 'authenticated' | 'anonymous'
 
 interface AuthState {
   /** Access token: memory only, never written to any storage. */
   accessToken: string | null
   user: User | null
-  /** unknown until the start-up refresh has answered. */
   status: AuthStatus
+  /**
+   * Bumped by every sign-out. A refresh that started under an older
+   * generation must drop its result, so signing out always wins.
+   */
+  generation: number
   setSession: (s: SessionReply) => void
   clear: () => void
+  /** API error code behind status "unavailable". */
+  unavailableCode: string | null
+  setStatus: (status: 'unknown' | 'unavailable', code?: string) => void
 }
 
 /**
@@ -41,6 +53,9 @@ export const useAuth = create<AuthState>()((set) => ({
   accessToken: null,
   user: null,
   status: 'unknown',
+  generation: 0,
+  unavailableCode: null,
   setSession: (s) => set({ accessToken: s.access_token, user: s.user, status: 'authenticated' }),
-  clear: () => set({ accessToken: null, user: null, status: 'anonymous' }),
+  clear: () => set((st) => ({ accessToken: null, user: null, status: 'anonymous', generation: st.generation + 1 })),
+  setStatus: (status, code) => set({ status, unavailableCode: code ?? null }),
 }))

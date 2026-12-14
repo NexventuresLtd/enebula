@@ -90,6 +90,7 @@
     "verifying": "Checking…",
     "changeNumber": "Change number",
     "resend": "Send a new code",
+    "resendIn": "Send a new code in {{seconds}} s",
     "devCodeLabel": "Development code",
     "devCodeHint": "Shown only because the API runs in development mode. Never shown in production.",
     "phoneRequired": "Enter your mobile number.",
@@ -260,9 +261,12 @@
             "Your email address, only if you give one (optional). Staff accounts sign in with email.",
             "Your wallet and its ledger: balance, every credit and debit, and a hash of your wallet PIN (never the PIN itself).",
             "Payment records for your top-ups: amount, channel (MTN MoMo or Airtel Money), status, our reference, the payment provider's reference, and the phone number used for the mobile-money payment.",
+            "Payment provider records: the raw responses from payment providers and the notifications (webhooks) they send us about your payments, kept with the payment for reconciliation and audit.",
             "Your charging history: station and connector, start and end times, energy delivered, cost, and receipts.",
-            "Security and audit logs: the IP address of the device that made a sign-in attempt or an important change, with the date, time and a request identifier.",
-            "Sign-in security data: one-time codes and session (refresh) tokens, stored only as hashes and only for a short time."
+            "Notifications we send you in the app, for example about a charging session or a payment.",
+            "Account status: when you last signed in and whether the account is suspended.",
+            "The IP address of your device: it is used to limit repeated attempts (for example code requests) and is kept only in short-lived rate-limit counters; it is not written to our audit logs. Audit logs record privileged actions by staff: who acted, what changed and when.",
+            "Sign-in codes, stored only as hashes together with the phone number they were sent to (even when sign-in is never completed), and session (refresh) tokens, stored only as hashes. Codes expire after minutes and session tokens after days; expired records, including the phone number a code was sent to, are deleted automatically shortly afterwards (typically within a day for codes and about a month for tokens)."
           ]
         },
         "notStored": {
@@ -310,7 +314,7 @@
             "Account data: while your account is open.",
             "Financial records (wallet ledger, payments and receipts): for as long as Rwandan law requires for accounting and tax records.",
             "Security and audit logs: for the limited period needed to protect the service.",
-            "One-time codes and session tokens: they expire within minutes or days.",
+            "Sign-in codes and session tokens: codes expire after minutes and session tokens after days; expired records, including the phone number a code was sent to, are deleted automatically shortly afterwards (typically within a day for codes and about a month for tokens).",
             "Exact retention periods are to be confirmed by counsel and will be published here."
           ]
         },
@@ -336,6 +340,7 @@
             "object to the processing of your data or ask us to restrict it;",
             "receive your data in a portable format (portability);",
             "withdraw your consent where we rely on it;",
+            "not to be subject to a decision based solely on automated processing that significantly affects you;",
             "lodge a complaint with the National Cyber Security Authority (NCSA), Rwanda's supervisory authority for personal data protection."
           ],
           "footer": [

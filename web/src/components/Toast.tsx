@@ -55,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       .map((i) => (
         <div key={i.id} className={cn('pointer-events-auto flex items-start gap-3 rounded-lg border-l-4 p-3 shadow-md', TONE[i.tone])}>
           <p className="flex-1 text-sm">{i.message}</p>
-          <button type="button" onClick={() => dismiss(i.id)} className={cn('rounded text-sm text-slate-500 hover:text-slate-800', focusRing)} aria-label={t('common.dismiss')}>
+          <button type="button" onClick={() => dismiss(i.id)} className={cn('-m-2 flex size-11 shrink-0 items-center justify-center rounded text-lg text-slate-600 hover:text-slate-900', focusRing)} aria-label={t('common.dismiss')}>
             ×
           </button>
         </div>

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { HttpResponse } from 'msw'
 import { http } from 'msw'
 import { renderApp, signInAs, signedOut } from '../test/render'
-import { server, apiOk } from '../test/server'
+import { server, apiOk, apiError } from '../test/server'
 import { session } from '../test/fixtures'
 import type { Role } from './roles'
 
@@ -70,5 +72,29 @@ describe('route guards', () => {
     server.use(http.post('*/api/v1/auth/refresh', () => apiOk(session('customer', 'restored'))))
     // status stays "unknown" (set by the test setup): the app bootstraps first
     await landsOn('/history', '/history')
+  })
+
+  it('a network failure at start-up shows a retryable error instead of sending people to sign-in', async () => {
+    let fail = true
+    server.use(http.post('*/api/v1/auth/refresh', () => (fail ? HttpResponse.error() : apiOk(session('customer', 'back')))))
+    const user = userEvent.setup()
+    const { router } = renderApp('/wallet')
+    const main = await screen.findByRole('main')
+    const alert = await within(main).findByRole('alert')
+    expect(alert).toHaveTextContent('Could not reach the server.')
+    expect(router.state.location.pathname).toBe('/wallet')
+
+    fail = false
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/wallet'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
+    expect(await screen.findByRole('heading', { level: 1, name: 'Wallet' })).toBeInTheDocument()
+  })
+
+  it('a 5xx at start-up also shows the retryable error', async () => {
+    server.use(http.post('*/api/v1/auth/refresh', () => apiError(503, 'temporarily_unavailable', 'x')))
+    const { router } = renderApp('/admin')
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/admin')
   })
 })

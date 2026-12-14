@@ -27,10 +27,15 @@ describe('privacy policy contents', () => {
       /payment provider's reference/i,
       /charging history/i,
       /energy delivered/i,
-      /IP address/i,
-      /device/i,
-      /audit logs/i,
-      /one-time codes and session \(refresh\) tokens, stored only as hashes/i,
+      /IP address of your device/i,
+      /short-lived rate-limit counters/i,
+      /not written to our audit logs/i,
+      /raw responses from payment providers/i,
+      /notifications \(webhooks\)/i,
+      /notifications we send you/i,
+      /when you last signed in/i,
+      /suspended/i,
+      /sign-in codes.*stored only as hashes.*phone number.*never completed/i,
     ]) {
       expect(text).toMatch(needle)
     }
@@ -56,7 +61,10 @@ describe('privacy policy contents', () => {
     const text = document.querySelector('article')!.textContent!
     expect(text).toMatch(/partner sites.*own chargers.*masked/i)
     expect(text).toMatch(/to be confirmed by counsel/i)
-    for (const right of [/access/i, /rectification/i, /erased/i, /object/i, /portab/i, /complaint with the National Cyber Security Authority/i]) {
+    expect(text).toMatch(/codes expire after minutes and session tokens after days/i)
+    expect(text).toMatch(/deleted automatically shortly afterwards \(typically within a day for codes and about a month for tokens\)/i)
+    expect(text).not.toMatch(/only for a short time/i)
+    for (const right of [/access/i, /rectification/i, /erased/i, /object/i, /portab/i, /complaint with the National Cyber Security Authority/i, /solely on automated processing/i]) {
       expect(text).toMatch(right)
     }
     expect(text).toContain('info@enebularw.com')

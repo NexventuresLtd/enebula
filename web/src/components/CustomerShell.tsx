@@ -32,7 +32,7 @@ export function CustomerShell() {
             {signedIn ? (
               <AccountMenu />
             ) : (
-              <Link to="/signin" className={cn('rounded-lg px-3 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50', focusRing)}>
+              <Link to="/signin" className={cn('inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50', focusRing)}>
                 {t('account.signIn')}
               </Link>
             )}

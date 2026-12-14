@@ -32,7 +32,7 @@ export function AccountMenu({ inverse }: { inverse?: boolean }) {
   if (!user) return null
   const name = user.full_name || (user.phone ? maskPhone(user.phone) : user.email) || ''
   const initial = (user.full_name || user.email || '?').trim().charAt(0).toUpperCase()
-  const item = cn('block w-full rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100', focusRing)
+  const item = cn('flex min-h-11 w-full items-center rounded-md px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100', focusRing)
 
   return (
     <div
@@ -53,7 +53,7 @@ export function AccountMenu({ inverse }: { inverse?: boolean }) {
         aria-label={t('account.menu')}
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          'flex size-9 items-center justify-center rounded-full text-sm font-semibold',
+          'flex size-11 items-center justify-center rounded-full text-sm font-semibold',
           inverse ? 'bg-navy-700 text-white' : 'bg-brand-50 text-brand-800',
           focusRing,
         )}

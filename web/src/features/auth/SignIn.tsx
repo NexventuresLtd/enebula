@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button'
@@ -11,6 +11,21 @@ import { requestOtp, safeNext, verifyOtp } from '../../lib/auth'
 import { errorMessage } from '../../lib/errors'
 import { DEFAULT_DIAL_CODE, toInternational } from '../../lib/phone'
 import { AuthLayout } from './AuthLayout'
+
+/** Seconds before "Send a new code" is offered again. */
+export const RESEND_COOLDOWN_S = 30
+
+/** Counts down from `seconds` once per second after `start()`. */
+function useCountdown() {
+  const [left, setLeft] = useState(0)
+  const running = left > 0
+  useEffect(() => {
+    if (!running) return
+    const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000)
+    return () => clearInterval(id)
+  }, [running])
+  return { left, start: (seconds: number) => setLeft(seconds) }
+}
 
 /** Customer sign-in: phone → SMS code (POST /auth/otp/request, /auth/otp/verify). */
 export default function SignIn() {
@@ -25,6 +40,7 @@ export default function SignIn() {
   const [error, setError] = useState<string | null>(null)
   const [staffAccount, setStaffAccount] = useState(false)
   const [busy, setBusy] = useState(false)
+  const cooldown = useCountdown()
 
   async function sendCode(e?: FormEvent) {
     e?.preventDefault()
@@ -42,6 +58,7 @@ export default function SignIn() {
       setDevCode(res.dev_code ?? null)
       setCode('')
       setStep('code')
+      cooldown.start(RESEND_COOLDOWN_S)
     } catch (err) {
       setError(errorMessage(t, err))
     } finally {
@@ -137,8 +154,8 @@ export default function SignIn() {
             <Button variant="ghost" size="sm" onClick={() => setStep('phone')} disabled={busy}>
               {t('auth.changeNumber')}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => void sendCode()} disabled={busy}>
-              {t('auth.resend')}
+            <Button variant="ghost" size="sm" onClick={() => void sendCode()} disabled={busy || cooldown.left > 0}>
+              {cooldown.left > 0 ? t('auth.resendIn', { seconds: cooldown.left }) : t('auth.resend')}
             </Button>
           </div>
         </form>
