@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/jackc/pgx/v5"
 	"github.com/lorenzodonini/ocpp-go/ocpp"
 	ocpp16 "github.com/lorenzodonini/ocpp-go/ocpp1.6"
@@ -54,6 +55,18 @@ var known16Actions = map[string]bool{
 func newV16(g *Gateway, ws ocppws.WsServer) *v16 {
 	d := newDispatcher()
 	d.SetTimeout(g.cmdTimeout)
+	d.log = func(msg string) { g.log.Error().Msg(msg) }
+	d.SetConnectionHooks(func(key string) {
+		if c := g.reg.byKeyGet(key); c != nil {
+			c.close(websocket.CloseGoingAway, "write_failed")
+		}
+	}, func(key string, fn func()) {
+		if c := g.reg.byKeyGet(key); c != nil {
+			c.respMu.Lock()
+			defer c.respMu.Unlock()
+		}
+		fn()
+	})
 	// The pending-request state is shared by the library's read side and the
 	// dispatcher: it needs its own lock (ocppj would create it without one).
 	sv := ocppj.NewServer(ws, d, ocppj.NewServerState(&sync.RWMutex{}), core.Profile, firmware.Profile)

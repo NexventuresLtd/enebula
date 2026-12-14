@@ -62,13 +62,26 @@ func TestDispatcher_TimeoutCancelsAndMovesOn(t *testing.T) {
 	require.Eventually(t, func() bool { return len(net.ids()) == 2 }, time.Second, 5*time.Millisecond)
 	assert.Equal(t, "m1:GenericError:Request timed out", <-canceled)
 
-	// A failed write cancels at once and the queue moves on.
+	// A failed write never cancels (R99): the connection is failed and
+	// nothing more is written to it.
+	failed := make(chan string, 2)
+	d.SetConnectionHooks(func(id string) { failed <- id }, nil)
 	net.fail.Store(true)
 	require.NoError(t, d.SendRequest("c", bundle(t, 2)))
-	assert.Equal(t, "m2:InternalError:"+errNotWritable.Error(), <-canceled)
+	assert.Equal(t, "c", <-failed)
+	net.fail.Store(false)
+	require.NoError(t, d.SendRequest("c", bundle(t, 3)))
+	time.Sleep(50 * time.Millisecond)
+	assert.Len(t, net.ids(), 2, "nothing more is written to a failed client")
+	select {
+	case got := <-canceled:
+		t.Fatalf("a failed write cancelled %s", got)
+	default:
+	}
+	d.DeleteClient("c")
 	d.Stop()
 	assert.False(t, d.IsRunning())
-	require.Error(t, d.SendRequest("c", bundle(t, 3)))
+	require.Error(t, d.SendRequest("c", bundle(t, 4)))
 }
 
 // recordingNet is a ws.WsServer whose Write records message ids.

@@ -56,6 +56,11 @@ type conn struct {
 	// turn is held from the moment the read loop hands a call to the
 	// library until its handler ends: one handler at a time per connection,
 	// in arrival order.
+	// respMu is held while the read loop hands an answer (CALLRESULT or
+	// CALLERROR) to the library, and by the dispatcher's timeout: a timeout
+	// never interleaves with an answer (see dispatcher.go).
+	respMu sync.Mutex
+
 	turn  chan struct{}
 	gated string // id of the call holding the turn (guarded by pendingMu)
 

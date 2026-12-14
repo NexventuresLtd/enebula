@@ -3,6 +3,7 @@ package ocpp
 import (
 	"context"
 	"hash/fnv"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,19 +12,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestCommandInTeardownWindow (R98): a command that lands after the
-// connection is marked done but before the library forgets the client gets
-// ErrOffline at once, and nothing else is blocked.
+// TestCommandInTeardownWindow (R98, R99): a command that lands after the
+// connection is marked done but before the library forgets the client fails
+// with ErrOffline once teardown goes on (its write fails: nothing is
+// cancelled, the disconnect fails it), and nothing else is blocked.
 func TestCommandInTeardownWindow(t *testing.T) {
 	h := newHarness(t).start()
 	a, b := h.rawCharger(true), h.rawCharger(true)
 	got := make(chan error, 1)
 	h.g.testHookTeardown.Store(ptr(func(c *conn) {
-		if c.chargerID == a.f.id {
-			got <- h.g.Reset(context.Background(), a.f.id, false)
+		if c.chargerID == a.f.id { // the registry still has a as current here
+			go func() { got <- h.g.Reset(context.Background(), a.f.id, false) }()
+			time.Sleep(50 * time.Millisecond) // let it reach the dispatcher inside the window
 		}
 	}))
-	// The registry still has a as current inside the window.
 	a.close()
 	select {
 	case err := <-got:
@@ -37,18 +39,21 @@ func TestCommandInTeardownWindow(t *testing.T) {
 	assert.Less(t, time.Since(begin), time.Second)
 }
 
-// TestCommandWhenOutQueueFull (R98): a full out queue fails the command with
-// ErrOffline (the connection is closed) without freezing other chargers.
+// TestCommandWhenOutQueueFull (R98, R99): a full out queue closes the
+// connection; the command fails with ErrOffline when it is torn down, the
+// sink hears OnDisconnected once, and other chargers are not blocked.
 func TestCommandWhenOutQueueFull(t *testing.T) {
 	h := newHarness(t).start()
 	a, b := h.rawCharger(true), h.rawCharger(true)
 	release := make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	defer unblock()
 	h.g.testHookBeforeWrite.Store(ptr(func(c *conn) {
 		if c.chargerID == a.f.id {
 			<-release
 		}
 	}))
-	defer close(release)
 	c := h.g.reg.current(a.f.id)
 	require.NotNil(t, c)
 	// The write pump holds one frame (blocked in the hook); fill the queue.
@@ -57,11 +62,38 @@ func TestCommandWhenOutQueueFull(t *testing.T) {
 	for i := 0; i < outQueueLen; i++ {
 		c.out <- []byte(`[2,"x","Heartbeat",{}]`)
 	}
+	got := make(chan error, 1)
+	go func() { got <- h.g.RemoteStop(context.Background(), a.f.id, 1) }()
+	require.Eventually(t, func() bool {
+		select {
+		case <-c.closing:
+			return true
+		default:
+			return false
+		}
+	}, 2*time.Second, time.Millisecond, "the failed write closes the connection")
+
 	begin := time.Now()
-	err := h.g.RemoteStop(context.Background(), a.f.id, 1)
-	assert.ErrorIs(t, err, ErrOffline)
-	assert.Less(t, time.Since(begin), time.Second)
 	require.NoError(t, h.g.Reset(context.Background(), b.f.id, false), "another charger is not blocked")
+	assert.Less(t, time.Since(begin), time.Second)
+
+	unblock() // the write pump may go on: the connection closes and is torn down
+	select {
+	case err := <-got:
+		assert.ErrorIs(t, err, ErrOffline)
+	case <-time.After(3 * time.Second):
+		t.Fatal("the command never ended")
+	}
+	h.waitDisconnected(a.f.id)
+	require.Eventually(t, func() bool {
+		n := 0
+		for _, call := range h.sink.of("disconnected") {
+			if call.chargerID == a.f.id {
+				n++
+			}
+		}
+		return n == 1
+	}, 3*time.Second, 10*time.Millisecond, "OnDisconnected once")
 }
 
 // oldStripe is the 64-way stripe the gateway used before R98.
@@ -89,8 +121,17 @@ func TestSlowSinkDoesNotDelayOtherChargers(t *testing.T) {
 	others := []fixture{twin, h.charger(chargerOpt{simulated: true}), h.charger(chargerOpt{simulated: true})}
 	h.sink.slowFor(slow.id, 2*time.Second)
 
+	entered := make(chan struct{})
+	var once sync.Once
+	h.sink.mu.Lock()
+	h.sink.onEnter = func(kind string, id uuid.UUID) {
+		if kind == "connected" && id == slow.id {
+			once.Do(func() { close(entered) })
+		}
+	}
+	h.sink.mu.Unlock()
 	go func() { _, _ = h.dial(slow.identity, slow.identity, slow.password) }()
-	time.Sleep(100 * time.Millisecond) // the slow OnConnected is running
+	waitFor(t, entered, "the slow OnConnected") // it is running now
 	for _, f := range others {
 		begin := time.Now()
 		h.connect(f)

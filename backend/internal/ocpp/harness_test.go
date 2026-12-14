@@ -77,6 +77,8 @@ type recSink struct {
 	// slowCharger: every call for this charger sleeps slowBy first.
 	slowCharger uuid.UUID
 	slowBy      time.Duration
+	// onEnter is called when a call starts (before any delay).
+	onEnter func(kind string, id uuid.UUID)
 }
 
 func (s *recSink) slowFor(id uuid.UUID, d time.Duration) {
@@ -87,11 +89,14 @@ func (s *recSink) slowFor(id uuid.UUID, d time.Duration) {
 
 func (s *recSink) add(c sinkCall) error {
 	s.mu.Lock()
-	d, p := s.delay[c.kind], s.panic[c.kind]
+	d, p, enter := s.delay[c.kind], s.panic[c.kind], s.onEnter
 	if c.chargerID == s.slowCharger {
 		d += s.slowBy
 	}
 	s.mu.Unlock()
+	if enter != nil {
+		enter(c.kind, c.chargerID)
+	}
 	if d > 0 {
 		time.Sleep(d)
 	}

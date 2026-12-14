@@ -274,6 +274,12 @@ func (s *wsServer) readPump(c *conn) {
 		if gated && !c.takeTurn(f.id) {
 			return
 		}
+		if f.ok && (f.typ == 3 || f.typ == 4) {
+			c.respMu.Lock()
+			_ = s.messageHandler(c, data)
+			c.respMu.Unlock()
+			continue
+		}
 		if err := s.messageHandler(c, data); err != nil && gated {
 			c.answered(f.id) // refused by the library: no handler will run
 		}
