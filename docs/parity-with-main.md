@@ -1,0 +1,56 @@
+# Parity with main
+
+Enebula Charge (branch `enebula-charge`) rebuilds the platform in Go + React. Every behavior of the
+Python app on `main` must be preserved, or changed on purpose and listed under "Deliberate changes
+from main" below. The Python app lives unchanged in `legacy/` until every row here is verified.
+
+Status values: `todo` (not yet implemented in the Go/React app), `done` (the named target test
+passes), or a recorded reason if a row is intentionally not carried over. A task flips its rows to
+`done` when its named test passes. Task 26 checks that no row is left at `todo`.
+
+| ID | main behavior | target (task / test name) | status |
+|----|---------------|---------------------------|--------|
+| P1 | QR to charge flow: a customer scans a charger QR, lands on the charge page for that connector and starts a session (deliberate change: opaque QR tokens replace `/charge/<code>`, see below) | Task 14 `TestQRForOtherConnectorRejected`; Task 8 QR tests `TestQR_UnknownAndRevokedIdentical`, `TestQR_RegenerateRevokesOld`, `TestQR_TokenContainsNoUUID`, `TestQR_ResolveRateLimited`, `TestQRURL` | todo |
+| P2 | Minimum top-up of 5000 RWF; deposits are positive amounts only | Task 6 `TestDeposit_PositiveOnly`; Task 10 `TestStartTopup_BelowMinimum` | todo |
+| P3 | Wallet PIN is 4 digits, stored as a bcrypt hash; 3 wrong attempts lock the wallet (HTTP 423); a successful top-up unlocks it | Task 6 `TestPinMustBeFourDigits`, `TestPinLockout`; Task 10 `TestTopupUnlocksPIN` | todo |
+| P4 | Append-only wallet ledger: the sum of entries equals the balance and the balance is never negative | Task 6 `TestLedgerSumEqualsBalance`, `TestConcurrentDeductions_NeverNegative` | todo |
+| P5 | Exactly-once top-up credit, even when the provider callback races the confirm/status check | Task 10 `TestApplyStatus_CreditsOnce_UnderRace` | todo |
+| P6 | Sell price, buy price, host fee and VAT are locked (snapshotted) per session when it is authorized | Task 14 `TestTariffSnapshotFrozenAtAuthorization` | todo |
+| P7 | Meter tick floors to whole RWF, the final settlement rounds; auto-stop when balance is 100 RWF or less, cable unplugged, fault, or charger offline | Task 15 `TestMeter_FloorPerTickRoundAtSettlement`, `TestAutoStop_LowBalance`, `TestAutoStop_Fault`, `TestDisconnect_InterruptsThenCompletesOnReconnect` | todo |
+| P8 | Hotel dashboard: summary for today / week / month / year, chargers, sessions; formula `utility = round(kWh * buy * (1 + vat))`, `share = round(cost * share%)`, `host fee` per session, `total = sum`; the sell price is never shown to the hotel | Task 19 `TestHotelBilling_Formula`, `TestPartnerResponsesNeverContainSellPrice` | todo |
+| P9 | Ops console: fleet and charger health, active sessions, property + manager registration, add charger and edit its protocol, guest wallet lookup and manual adjustment | Task 18 (admin API; UI in Task 24) | todo |
+| P10 | OCPP 1.6J gateway with Heartbeat interval 30 s | Task 12 `TestBoot_AcceptedInterval30`, `TestHeartbeatMonitor_Offline90s` | todo |
+| P11 | Charger simulator | Task 13 | todo |
+| P12 | QR sticker generator | Task 8 `TestSticker_IsPNG` | todo |
+| P13 | Production safety check: refuses default secret, empty ops admin password, missing provider credentials | Task 3 `TestProductionProblems` | todo |
+| P14 | IntouchPay MoMo and Airtel payments, callback protected by a `?key=` secret | Task 11 `TestIntouchPay_<legacy case>` (one per case in `legacy/tests/test_intouchpay.py`), `TestCallback_WrongKeyRejected` | todo |
+| P15 | Manager / admin sign-in with email + password (bcrypt) | Task 5 `TestStaffLogin_BcryptCost12` | todo |
+| P16 | ESP32 firmware (`firmware/`) is untouched | Task 26 check: `git diff main -- firmware` is empty | todo |
+| P17 | PostgreSQL deployment and runbook | Task 26 (deploy files, `docs/backup-recovery.md`, compose) | todo |
+
+## Deliberate changes from main
+
+These are intentional differences, not parity gaps:
+
+- Opaque QR tokens replace the `/charge/<code>` URLs. The old stickers were never printed, so
+  there is nothing in the field to keep working.
+- Hotel reporting periods (today / week / month / year) are anchored at Africa/Kigali midnight, not
+  UTC.
+- The revenue share is snapshotted per session when it is authorized; main read the current value
+  when the report was built.
+- Hotel managers see masked customer phone numbers.
+- `adapter_type` becomes `protocol`.
+
+## Legacy test run
+
+Command (run from `legacy/`, venv kept outside the repo):
+
+```
+cd legacy && /tmp/claude-1000/s/415975196566/scratchpad/legacy-venv/bin/python -m pytest -q
+```
+
+Result: `153 passed, 15 warnings in 52.48s` on Python 3.14.8. The install of `requirements.txt`
+(plus `pytest`) succeeded on Python 3.14 with no wheel failures. The warnings are
+`PytestUnhandledThreadExceptionWarning` noise from the OCPP test client's socket closing at
+teardown (`ConnectionClosedError: no close frame received or sent`); they do not fail a test. Run
+after the move to `legacy/` to confirm the app and tests still work from their new location.
