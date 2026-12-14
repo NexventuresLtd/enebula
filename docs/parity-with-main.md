@@ -24,7 +24,7 @@ passes), or a recorded reason if a row is intentionally not carried over. A task
 | P12 | QR sticker generator | Task 8 `TestSticker_IsPNG` | todo |
 | P13 | Production safety check: refuses default secret, empty ops admin password, missing provider credentials | Task 3 `TestProductionProblems` | done |
 | P14 | IntouchPay MoMo and Airtel payments, callback protected by a `?key=` secret | Task 11 `TestIntouchPay_<legacy case>` (one per case in `legacy/tests/test_intouchpay.py`), `TestCallback_WrongKeyRejected` | todo |
-| P15 | Manager / admin sign-in with email + password (bcrypt) | Task 5 `TestStaffLogin_BcryptCost12` | todo |
+| P15 | Manager / admin sign-in with email + password (bcrypt) | Task 5 `TestStaffLogin_BcryptCost12` | done |
 | P16 | ESP32 firmware (`firmware/`) is untouched | Task 26 check: `git diff main -- firmware` is empty | todo |
 | P17 | PostgreSQL deployment and runbook | Task 26 (deploy files, `docs/backup-recovery.md`, compose) | todo |
 
@@ -40,6 +40,11 @@ These are intentional differences, not parity gaps:
   when the report was built.
 - Hotel managers see masked customer phone numbers.
 - `adapter_type` becomes `protocol`.
+- The ops admin is a `super_admin` row in `users` (bcrypt cost 12), created or re-hashed at startup
+  from `OPS_ADMIN_EMAIL` / `OPS_ADMIN_PASSWORD`; main compared the password with the environment
+  value on every login. An empty `OPS_ADMIN_PASSWORD` no longer disables the account (it changes
+  nothing); production still refuses to boot without one (P13). Managers and the ops admin share one
+  staff login endpoint, and the refresh token lives in an `HttpOnly; SameSite=Strict` cookie.
 
 ## Legacy test run
 

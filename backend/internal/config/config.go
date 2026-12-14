@@ -14,6 +14,9 @@ import (
 // rejects it, so a production process cannot start with a forgeable token key.
 const DevJWTSecret = "dev-only-change-me"
 
+// MinJWTSecretLen is the shortest JWT_SECRET a production process accepts.
+const MinJWTSecretLen = 32
+
 // Config is the full runtime configuration. Defaults are tuned for development;
 // ProductionProblems lists what must be changed before a production boot.
 type Config struct {
@@ -144,8 +147,14 @@ func (c Config) ProductionProblems() []string {
 		return nil
 	}
 	var p []string
-	if c.JWTSecret == "" || c.JWTSecret == DevJWTSecret {
+	switch {
+	case c.JWTSecret == "" || c.JWTSecret == DevJWTSecret:
 		p = append(p, "JWT_SECRET is empty or still the development default; set a strong unique value")
+	case len(c.JWTSecret) < MinJWTSecretLen:
+		p = append(p, fmt.Sprintf("JWT_SECRET is shorter than %d characters; set a longer random value", MinJWTSecretLen))
+	}
+	if c.DatabaseURL == "" {
+		p = append(p, "DATABASE_URL is empty; production needs PostgreSQL")
 	}
 	if c.OpsAdminPassword == "" {
 		p = append(p, "OPS_ADMIN_PASSWORD is empty; set it to enable the ops console")

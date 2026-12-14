@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -10,12 +11,15 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/config"
+	"github.com/enebula/charge/internal/db"
+	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/server"
 )
 
@@ -54,20 +58,47 @@ func run() error {
 	log.Logger = logger
 	redis.SetLogger(redisLog{logger})
 
-	// The client connects lazily; the database pool is wired in a later task.
-	var rdb *redis.Client
-	if opts, err := redis.ParseURL(cfg.RedisURL); err != nil {
-		// The URL can embed a password, so it is not logged.
-		logger.Warn().Msg("REDIS_URL is not a valid Redis URL; running without Redis")
-	} else {
-		rdb = redis.NewClient(opts)
+	rdb, err := redisClient(cfg, logger)
+	if err != nil {
+		return err
+	}
+	if rdb != nil {
 		defer func() { _ = rdb.Close() }()
 	}
 
-	app := server.New(server.Deps{Cfg: cfg, Redis: rdb, Clock: clock.Real, Logger: &logger})
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Production always has a DATABASE_URL (ProductionProblems); development
+	// may run without one, with /health reporting db:false and no auth routes.
+	var (
+		pool   *pgxpool.Pool
+		mounts []server.Mount
+	)
+	if cfg.DatabaseURL == "" {
+		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth routes are disabled (development only)")
+	} else {
+		if pool, err = db.Open(ctx, cfg.DatabaseURL); err != nil {
+			return err
+		}
+		defer pool.Close()
+
+		// No SMS gateway is integrated yet: LogSender only logs codes and
+		// NewService refuses it in production.
+		svc, err := identity.NewService(identity.Options{
+			Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real,
+			Sender: identity.LogSender{Logger: logger}, Logger: &logger,
+		})
+		if err != nil {
+			return err
+		}
+		if err := svc.EnsureOpsAdmin(ctx, cfg.OpsAdminEmail, cfg.OpsAdminPassword); err != nil {
+			return err
+		}
+		mounts = append(mounts, identity.Mount(svc)) // first: Require depends on it
+	}
+
+	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger}, mounts...)
 
 	logger.Info().Str("addr", cfg.HTTPAddr).Str("env", cfg.Env).Msg("api listening")
 	err = app.Listen(cfg.HTTPAddr, fiber.ListenConfig{
@@ -80,4 +111,19 @@ func run() error {
 	}
 	logger.Info().Msg("api stopped")
 	return nil
+}
+
+// redisClient builds the Redis client (it connects lazily). An unparsable
+// REDIS_URL stops a production boot; development continues without Redis.
+// The URL can embed a password, so it is never logged or returned.
+func redisClient(cfg config.Config, logger zerolog.Logger) (*redis.Client, error) {
+	opts, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		if cfg.IsProduction() {
+			return nil, errors.New("REDIS_URL is not a valid Redis URL; production needs Redis")
+		}
+		logger.Warn().Msg("REDIS_URL is not a valid Redis URL; running without Redis")
+		return nil, nil
+	}
+	return redis.NewClient(opts), nil
 }

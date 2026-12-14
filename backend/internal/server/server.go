@@ -1,6 +1,6 @@
 // Package server assembles the Fiber application: middleware, error handling
-// and the routes owned by the platform itself (health). Domain modules mount
-// their routes on the returned app.
+// and the routes owned by the platform itself (health). Domain modules add
+// their routes through Mount functions passed to New.
 package server
 
 import (
@@ -35,9 +35,18 @@ type Deps struct {
 	DBPing, RedisPing func(context.Context) error
 }
 
+// Mount registers a domain module's routes. r is the /api/v1 group; d are the
+// same Deps New received.
+type Mount func(r fiber.Router, d Deps)
+
+// APIPrefix is the path prefix of every versioned endpoint.
+const APIPrefix = "/api/v1"
+
 // New builds the application. Middleware order: request id, request log,
-// recover, security headers, CORS.
-func New(d Deps) *fiber.App {
+// recover, security headers, CORS. Each mount is then called, in order, with
+// the /api/v1 group; a module that installs group middleware (identity does)
+// must come before the modules that rely on it.
+func New(d Deps, mounts ...Mount) *fiber.App {
 	l := log.Logger
 	if d.Logger != nil {
 		l = *d.Logger
@@ -69,6 +78,13 @@ func New(d Deps) *fiber.App {
 	}
 
 	app.Get(healthPath, health(l, dbPing(d), redisPing(d)))
+
+	if len(mounts) > 0 {
+		api := app.Group(APIPrefix)
+		for _, m := range mounts {
+			m(api, d)
+		}
+	}
 	return app
 }
 

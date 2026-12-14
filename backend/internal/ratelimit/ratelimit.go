@@ -42,31 +42,48 @@ func Limit(rdb *redis.Client, name string, limit int, window time.Duration, key 
 	}
 
 	return func(c fiber.Ctx) error {
-		k := key(c)
-		if k == "" {
-			k = "-"
-		}
-		redisKey := keyPrefix + name + ":" + k
-
 		ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 		defer cancel()
 
-		count, remaining, err := hit(ctx, rdb, redisKey, window)
+		ok, retryAfter, err := Allow(ctx, rdb, name, key(c), limit, window)
 		if err != nil {
 			log.Warn().Err(err).Str("limiter", name).Msg("rate limiter could not reach Redis; allowing request")
 			return c.Next()
 		}
-		if count <= int64(limit) {
+		if ok {
 			return c.Next()
 		}
-
-		retryAfter := int((remaining + time.Second - 1) / time.Second)
-		if retryAfter < 1 {
-			retryAfter = 1
-		}
-		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(retryAfter))
+		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(RetryAfterSeconds(retryAfter)))
 		return httpx.Fail(c, http.StatusTooManyRequests, "rate_limited", "Too many requests. Please wait a moment and try again.")
 	}
+}
+
+// Allow counts one hit against ebc:rl:<name>:<key> and reports whether it is
+// within limit for the window, and if not, how long until the window resets.
+// It is the building block of Limit, for callers that must key the limit on
+// something only known after parsing the request (a normalised phone number).
+// Unlike Limit it does not decide what a Redis failure means: the error is
+// returned and the caller chooses to fail open or closed. The same rule on
+// keys applies: never raw personal data.
+func Allow(ctx context.Context, rdb *redis.Client, name, key string, limit int, window time.Duration) (bool, time.Duration, error) {
+	if key == "" {
+		key = "-"
+	}
+	count, remaining, err := hit(ctx, rdb, keyPrefix+name+":"+key, window)
+	if err != nil {
+		return false, 0, err
+	}
+	return count <= int64(limit), remaining, nil
+}
+
+// RetryAfterSeconds rounds a wait up to whole seconds, at least one, for the
+// Retry-After header.
+func RetryAfterSeconds(d time.Duration) int {
+	s := int((d + time.Second - 1) / time.Second)
+	if s < 1 {
+		s = 1
+	}
+	return s
 }
 
 // hit counts one request and returns the new count and the time left in the

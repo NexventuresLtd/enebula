@@ -320,3 +320,31 @@ func TestNewLogger_JSONWithServiceAndLevelByEnvironment(t *testing.T) {
 	assert.NotContains(t, prod.String(), "hidden")
 	assert.Contains(t, prod.String(), "shown")
 }
+
+func TestMounts_ReceiveTheAPIV1GroupAndDeps(t *testing.T) {
+	quiet := zerolog.Nop()
+	var gotDeps server.Deps
+	var calls []string
+	first := func(r fiber.Router, d server.Deps) {
+		calls = append(calls, "first")
+		gotDeps = d
+		r.Get("/ping", func(c fiber.Ctx) error { return c.SendString("pong") })
+	}
+	second := func(r fiber.Router, _ server.Deps) {
+		calls = append(calls, "second")
+		r.Get("/other", func(c fiber.Ctx) error { return c.SendString("other") })
+	}
+	app := server.New(server.Deps{Cfg: devConfig(), Logger: &quiet}, first, second)
+
+	assert.Equal(t, []string{"first", "second"}, calls, "mounts run once, in order")
+	assert.Equal(t, "development", gotDeps.Cfg.Env)
+
+	resp, body := send(t, app, httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil))
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "pong", string(body))
+	resp, _ = send(t, app, httptest.NewRequest(http.MethodGet, "/api/v1/other", nil))
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	resp, _ = send(t, app, httptest.NewRequest(http.MethodGet, "/ping", nil))
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode, "mounted routes live under /api/v1 only")
+}

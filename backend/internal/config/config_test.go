@@ -186,6 +186,7 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 func prodOK() config.Config {
 	var c config.Config
 	c.Env = "production"
+	c.DatabaseURL = "postgres://enebula@db/enebula"
 	c.JWTSecret = "a-long-random-production-secret-0123456789"
 	c.OpsAdminPassword = "correct horse battery staple"
 	c.PaymentDefault = "nexpay"
@@ -206,6 +207,9 @@ func TestProductionProblems(t *testing.T) {
 	}{
 		{"default JWT secret", func(c *config.Config) { c.JWTSecret = "dev-only-change-me" }, "JWT_SECRET"},
 		{"empty JWT secret", func(c *config.Config) { c.JWTSecret = "" }, "JWT_SECRET"},
+		{"JWT secret shorter than 32 characters", func(c *config.Config) { c.JWTSecret = "0123456789abcdef0123456789abcde" }, "JWT_SECRET"},
+		{"empty database URL", func(c *config.Config) { c.DatabaseURL = "" }, "DATABASE_URL"},
+		{"empty NexPay webhook key is allowed", func(c *config.Config) { c.NexPay.WebhookKey = "" }, ""},
 		{"empty ops admin password", func(c *config.Config) { c.OpsAdminPassword = "" }, "OPS_ADMIN_PASSWORD"},
 		{"nexpay without key id", func(c *config.Config) { c.NexPay.KeyID = "" }, "NEXPAY_KEY_ID"},
 		{"nexpay without private key", func(c *config.Config) { c.NexPay.PrivateKey = "" }, "NEXPAY_PRIVATE_KEY"},
@@ -219,6 +223,10 @@ func TestProductionProblems(t *testing.T) {
 			c := prodOK()
 			tc.mutate(&c)
 			problems := c.ProductionProblems()
+			if tc.want == "" {
+				assert.Empty(t, problems)
+				return
+			}
 			require.Len(t, problems, 1, "problems: %v", problems)
 			assert.Contains(t, problems[0], tc.want)
 		})
@@ -232,8 +240,8 @@ func TestProductionProblems(t *testing.T) {
 		c.AllowSimulatedChargers = true
 		c.OTPDevEcho = true
 		c.OCPPAllowInsecure = true
-		// JWT, ops password, nexpay key id, nexpay private key, 3 dev switches
-		assert.Len(t, c.ProductionProblems(), 7)
+		// JWT, database URL, ops password, nexpay key id, nexpay private key, 3 dev switches
+		assert.Len(t, c.ProductionProblems(), 8)
 	})
 
 	t.Run("problems never echo secret values", func(t *testing.T) {
@@ -243,6 +251,12 @@ func TestProductionProblems(t *testing.T) {
 		c.NexPay.WebhookKey = "super-secret-webhook-key"
 		for _, p := range c.ProductionProblems() {
 			assert.NotContains(t, p, "super-secret-webhook-key")
+		}
+		short := prodOK()
+		short.JWTSecret = "short-but-secret-value"
+		short.DatabaseURL = ""
+		for _, p := range short.ProductionProblems() {
+			assert.NotContains(t, p, "short-but-secret-value")
 		}
 	})
 
@@ -275,5 +289,6 @@ func TestProductionProblems(t *testing.T) {
 		assert.Contains(t, joined, "JWT_SECRET")
 		assert.Contains(t, joined, "OPS_ADMIN_PASSWORD")
 		assert.Contains(t, joined, "NEXPAY_KEY_ID")
+		assert.Contains(t, joined, "DATABASE_URL")
 	})
 }
