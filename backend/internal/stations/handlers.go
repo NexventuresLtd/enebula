@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/server"
@@ -15,9 +16,9 @@ import (
 )
 
 var (
-	errBadBody     = httpx.NewError(http.StatusBadRequest, "bad_request", "The request body must be a JSON object.")
 	errNotFound    = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that.")
 	errConflict    = httpx.NewError(http.StatusConflict, "conflict", "That already exists.")
+	errOutOfRange  = httpx.NewError(http.StatusBadRequest, "validation_error", "A value is outside the allowed range.")
 	errNoPrincipal = errors.New("stations: route reached without an authenticated principal")
 )
 
@@ -79,13 +80,6 @@ func scopeOf(c fiber.Ctx) (Scope, *uuid.UUID, error) {
 	return ScopeFor(p), &p.UserID, nil
 }
 
-func bind(c fiber.Ctx, v any) error {
-	if err := json.Unmarshal(c.Body(), v); err != nil {
-		return errBadBody
-	}
-	return nil
-}
-
 // pathID parses the :id path parameter; a malformed id is simply not found.
 func pathID(c fiber.Ctx) (uuid.UUID, error) {
 	id, err := uuid.Parse(c.Params("id"))
@@ -123,6 +117,9 @@ func fail(err error) error {
 		return errNotFound
 	case errors.Is(err, ErrConflict):
 		return errConflict
+	}
+	if _, ok := db.IsCheckViolation(err); ok {
+		return errOutOfRange
 	}
 	return err
 }
@@ -176,7 +173,7 @@ func (s *Service) handleCreateOrg(c fiber.Ctx) error {
 		City      string                 `json:"city"`
 		Agreement *tariff.AgreementInput `json:"agreement"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	o, err := s.CreateOrganization(c.Context(), OrganizationInput(body), user)
@@ -200,7 +197,7 @@ func (s *Service) handleUpdateOrg(c fiber.Ctx) error {
 		City    *string `json:"city"`
 		Enabled *bool   `json:"enabled"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	o, err := s.UpdateOrganization(c.Context(), sc, id, OrganizationPatch(body))
@@ -301,7 +298,7 @@ func (s *Service) handleCreateStation(c fiber.Ctx) error {
 		return err
 	}
 	var body stationBody
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	lat, lng, err := body.coordinates()
@@ -332,7 +329,7 @@ func (s *Service) handleUpdateStation(c fiber.Ctx) error {
 		return err
 	}
 	var body stationBody
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	lat, lng, err := body.coordinates()

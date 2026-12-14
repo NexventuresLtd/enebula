@@ -32,6 +32,7 @@ const (
 	maxAmenities    = 30
 	maxAmenityLen   = 60
 	maxRatedKW      = 99999.99 // numeric(7, 2)
+	minKW           = 0.01     // the smallest positive numeric(7, 2)
 	maxConnectorNo  = 99
 	maxConnectorsAt = 16 // per registration request
 )

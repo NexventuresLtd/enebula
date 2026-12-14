@@ -66,7 +66,7 @@ func (s *Service) handleCreateCharger(c fiber.Ctx) error {
 		Enabled     *bool            `json:"enabled"`
 		Connectors  []ConnectorInput `json:"connectors"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	ch, password, err := s.CreateCharger(c.Context(), sc, ChargerInput(body))
@@ -95,7 +95,7 @@ func (s *Service) handleUpdateCharger(c fiber.Ctx) error {
 		RatedKW     *float64 `json:"rated_kw"`
 		Enabled     *bool    `json:"enabled"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	if body.Identity != nil {
@@ -175,7 +175,7 @@ func (s *Service) handleCreateConnector(c fiber.Ctx) error {
 		ChargerID uuid.UUID `json:"charger_id"`
 		ConnectorInput
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	cn, err := s.AddConnector(c.Context(), sc, body.ChargerID, body.ConnectorInput)
@@ -199,7 +199,7 @@ func (s *Service) handleUpdateConnector(c fiber.Ctx) error {
 		MaxPowerKW *float64       `json:"max_power_kw"`
 		Enabled    *bool          `json:"enabled"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	cn, err := s.UpdateConnector(c.Context(), sc, id, ConnectorPatch(body))

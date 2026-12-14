@@ -64,3 +64,13 @@ func TestWithTx_CommitsAndRollsBack(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int{1}, values, "only the committed transaction is visible")
 }
+
+func TestIsCheckViolation(t *testing.T) {
+	pool := dbtest.New(t)
+	_, err := pool.Exec(context.Background(), `INSERT INTO organizations (name, kind) VALUES ('X', 'neither')`)
+	c, ok := db.IsCheckViolation(err)
+	assert.True(t, ok)
+	assert.Equal(t, "organizations_kind_valid", c)
+	_, ok = db.IsCheckViolation(errors.New("other"))
+	assert.False(t, ok)
+}

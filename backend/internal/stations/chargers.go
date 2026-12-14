@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -37,9 +38,11 @@ func (s *Service) newPassword() (plain string, hash []byte, err error) {
 	return plain, hash, nil
 }
 
+// checkPower: kilowatts are stored as numeric(7, 2), so anything below 0.01
+// would round to 0 and violate the positive check.
 func checkPower(field string, v float64) error {
-	if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || v > maxRatedKW {
-		return invalid(field, "must be more than 0 and at most %v", maxRatedKW)
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < minKW || v > maxRatedKW {
+		return invalid(field, "must be from %v to %v", minKW, maxRatedKW)
 	}
 	return nil
 }
@@ -138,7 +141,7 @@ func (s *Service) CreateCharger(ctx context.Context, sc Scope, in ChargerInput) 
 	if err != nil {
 		return Charger{}, "", err
 	}
-	if len(name) > maxNameLen {
+	if utf8.RuneCountInString(name) > maxNameLen {
 		return Charger{}, "", invalid("name", "must be at most %d characters", maxNameLen)
 	}
 	protocol := in.Protocol
@@ -288,7 +291,7 @@ func (s *Service) UpdateCharger(ctx context.Context, sc Scope, id uuid.UUID, p C
 		if err != nil {
 			return Charger{}, err
 		}
-		if len(n) > maxNameLen {
+		if utf8.RuneCountInString(n) > maxNameLen {
 			return Charger{}, invalid("name", "must be at most %d characters", maxNameLen)
 		}
 		name = &n

@@ -1,7 +1,6 @@
 package tariff
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -9,16 +8,17 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/server"
 )
 
 var (
-	errBadBody       = httpx.NewError(http.StatusBadRequest, "bad_request", "The request body must be a JSON object.")
 	errNotFound      = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that.")
 	errConflict      = httpx.NewError(http.StatusConflict, "conflict", "This target already has a tariff; add a version to it instead.")
 	errVersionClosed = httpx.NewError(http.StatusConflict, "version_closed", "This version is already closed; its end cannot change. Add a new version instead.")
+	errOutOfRange    = httpx.NewError(http.StatusBadRequest, "validation_error", "A value is outside the allowed range.")
 )
 
 // Mount registers the tariff and agreement admin routes. Reading and writing
@@ -48,13 +48,6 @@ func Mount(svc *Service) server.Mount {
 		a.Get("/organizations/:id/agreements", w, svc.handleListAgreements)
 		a.Post("/organizations/:id/agreements", w, svc.handleAddAgreement)
 	}
-}
-
-func bind(c fiber.Ctx, v any) error {
-	if err := json.Unmarshal(c.Body(), v); err != nil {
-		return errBadBody
-	}
-	return nil
 }
 
 // pathID parses a path id; a malformed one is simply not found.
@@ -87,6 +80,9 @@ func fail(err error) error {
 	case errors.Is(err, ErrVersionClosed):
 		return errVersionClosed
 	}
+	if _, ok := db.IsCheckViolation(err); ok {
+		return errOutOfRange
+	}
 	return err
 }
 
@@ -117,7 +113,7 @@ func (s *Service) handleCreate(c fiber.Ctx) error {
 		Scope    Scope     `json:"scope"`
 		TargetID uuid.UUID `json:"target_id"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	t, err := s.CreateTariff(c.Context(), TariffInput(body))
@@ -148,7 +144,7 @@ func (s *Service) handleUpdate(c fiber.Ctx) error {
 		Name    *string `json:"name"`
 		Enabled *bool   `json:"enabled"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	t, err := s.UpdateTariff(c.Context(), id, TariffPatch(body))
@@ -172,7 +168,7 @@ func (s *Service) handleAddVersion(c fiber.Ctx) error {
 		ValidFrom         *time.Time `json:"valid_from"`
 		ValidTo           *time.Time `json:"valid_to"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	switch {
@@ -200,7 +196,7 @@ func (s *Service) handleCloseVersion(c fiber.Ctx) error {
 	var body struct {
 		ValidTo *time.Time `json:"valid_to"`
 	}
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	if body.ValidTo == nil {
@@ -239,7 +235,7 @@ func (s *Service) handleAddAgreement(c fiber.Ctx) error {
 		return err
 	}
 	var body AgreementInput
-	if err := bind(c, &body); err != nil {
+	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
 	body.CreatedBy = callerID(c)
