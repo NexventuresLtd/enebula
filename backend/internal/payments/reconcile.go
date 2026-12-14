@@ -17,8 +17,9 @@ const ReconcileLockKey int64 = 0x0E0E_B01A_9A7E // arbitrary, stable
 //   - pending payments older than ReconcileMinAge: with a provider reference
 //     the provider is re-read; without one (an ambiguous submission, or a
 //     crash before the call) the same request is re-submitted with the same
-//     reference and idempotency key, and only an answer carrying a
-//     transaction is trusted. Still unresolved UnansweredExpiry after
+//     reference and idempotency key, marked Resubmission (a provider without
+//     idempotent replay, IntouchPay, asks the gateway before re-sending), and
+//     only an answer carrying a transaction is trusted. Still unresolved UnansweredExpiry after
 //     creation, the payment is expired locally (no credit);
 //   - failed, cancelled and expired payments created within
 //     LateApprovalWindow that have a provider reference, re-read at most every
@@ -93,6 +94,7 @@ func (s *Service) reconcileOne(ctx context.Context, p Payment) error {
 		}
 		res, callErr := prov.Collect(ctx, CollectRequest{
 			Reference: p.Reference, IdempotencyKey: p.Reference, AmountRWF: p.AmountRWF, Phone: p.Phone, Description: topupDescription,
+			Resubmission: true,
 		})
 		if _, err := s.recordSubmit(ctx, p, n, res, callErr, false); err != nil {
 			return err

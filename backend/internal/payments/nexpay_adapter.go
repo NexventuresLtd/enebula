@@ -18,8 +18,11 @@ import (
 	"github.com/enebula/charge/internal/phone"
 )
 
-// NexPayName is the NexPay provider's name (payments.provider, webhook path).
-const NexPayName = "nexpay"
+// Provider names (payments.provider, webhook paths).
+const (
+	NexPayName     = "nexpay"
+	IntouchPayName = "intouchpay"
+)
 
 // topupDescription is what the payer sees on the MoMo prompt: no personal data.
 const topupDescription = "Enebula wallet top-up"

@@ -29,6 +29,8 @@ var (
 		"The Idempotency-Key header must be 1 to 128 visible characters.")
 	errInvalidPhone = httpx.NewError(http.StatusUnprocessableEntity, "invalid_phone",
 		"Use an MTN Rwanda number (078 or 079) for MTN Mobile Money.")
+	errInvalidAirtelPhone = httpx.NewError(http.StatusUnprocessableEntity, "invalid_phone",
+		"Use an Airtel Rwanda number (072 or 073) for Airtel Money.")
 	errInvalidChannel = httpx.NewError(http.StatusUnprocessableEntity, "invalid_channel",
 		"Choose MTN Mobile Money or Airtel Money.")
 	errChannelUnavailable = httpx.NewError(http.StatusUnprocessableEntity, "channel_unavailable",
@@ -86,7 +88,7 @@ func Mount(svc *Service) server.Mount {
 		r.Post("/payments/topups", own, customer, limit, svc.handleTopup)
 		r.Get("/payments/:id", own, customer, svc.handleGet)
 		r.Post("/webhooks/nexpay", svc.webhookHandler(NexPayName))
-		r.Post("/webhooks/intouchpay", svc.webhookHandler("intouchpay"))
+		r.Post("/webhooks/intouchpay", svc.webhookHandler(IntouchPayName))
 	}
 }
 
@@ -130,6 +132,9 @@ func (s *Service) handleTopup(c fiber.Ctx) error {
 	p, err := s.StartTopup(c.Context(), StartTopupInput{
 		UserID: userID, AmountRWF: req.Amount, Channel: Channel(req.Channel), Phone: req.Phone, IdempotencyKey: key,
 	})
+	if errors.Is(err, ErrInvalidPhone) && Channel(req.Channel) == ChannelAirtelMoney {
+		return errInvalidAirtelPhone
+	}
 	if err != nil {
 		return fail(s, err)
 	}

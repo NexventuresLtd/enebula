@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db/dbtest"
+	"github.com/enebula/charge/internal/payments"
+	"github.com/enebula/charge/internal/payments/intouchpay/intouchpaytest"
 	"github.com/enebula/charge/internal/payments/nexpay/nexpaytest"
 	"github.com/enebula/charge/internal/wallet"
 )
@@ -78,7 +81,7 @@ func TestBuildPayments(t *testing.T) {
 	sim.PaymentDefault = "simulator"
 	svc, err = buildPayments(sim, pool, nil, ws, quiet)
 	require.NoError(t, err)
-	assert.Nil(t, svc, "the simulator is not available yet")
+	require.NotNil(t, svc, "the simulator collects in development")
 
 	ok := base
 	ok.NexPay.BaseURL, ok.NexPay.KeyID, ok.NexPay.PrivateKey = fake.URL(), fake.ClientKeyID(), fake.ClientPrivateKeyPEM()
@@ -98,4 +101,72 @@ func TestBuildPayments(t *testing.T) {
 		_, err := buildPayments(c, pool, nil, ws, quiet)
 		require.Error(t, err, "%s fails the boot", name)
 	}
+}
+
+// TestBuildPayments_Registry is the channel routing matrix: MTN MoMo goes to
+// the default provider (NexPay or the simulator); Airtel Money goes to
+// IntouchPay when it is fully configured, else to the simulator when that is
+// the default, else nowhere (channel_unavailable). Airtel never goes to NexPay.
+func TestBuildPayments_Registry(t *testing.T) {
+	pool := dbtest.New(t)
+	quiet := zerolog.Nop()
+	ws, err := wallet.NewService(wallet.Options{Pool: pool})
+	require.NoError(t, err)
+	fake := nexpaytest.New(t)
+	gw := intouchpaytest.New(t)
+
+	nexpayCfg := func(c *config.Config) {
+		c.PaymentDefault = "nexpay"
+		c.NexPay.BaseURL, c.NexPay.KeyID, c.NexPay.PrivateKey = fake.URL(), fake.ClientKeyID(), fake.ClientPrivateKeyPEM()
+	}
+	intouch := func(c *config.Config) { c.IntouchPay = gw.Config() }
+	simCfg := func(c *config.Config) { c.PaymentDefault = "simulator" }
+	devNoKey := func(c *config.Config) { c.PaymentDefault = "nexpay" }
+
+	cases := []struct {
+		name        string
+		muts        []func(*config.Config)
+		mtn, airtel string // "" = not registered; both "" = no service (503)
+	}{
+		{"nexpay + intouchpay", []func(*config.Config){nexpayCfg, intouch}, "nexpay", "intouchpay"},
+		{"nexpay alone: airtel unavailable", []func(*config.Config){nexpayCfg}, "nexpay", ""},
+		{"simulator on both channels", []func(*config.Config){simCfg}, "simulator", "simulator"},
+		{"simulator + intouchpay", []func(*config.Config){simCfg, intouch}, "simulator", "intouchpay"},
+		{"dev without nexpay key + intouchpay", []func(*config.Config){devNoKey, intouch}, "", "intouchpay"},
+		{"none", []func(*config.Config){devNoKey}, "", ""},
+		{"partial intouchpay is not registered", []func(*config.Config){nexpayCfg, intouch, func(c *config.Config) { c.IntouchPay.PartnerPassword = "" }}, "nexpay", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := config.Config{Env: "development", MinTopupRWF: 5000, SimulatorPaymentDelay: 5 * time.Second}
+			for _, m := range tc.muts {
+				m(&c)
+			}
+			svc, err := buildPayments(c, pool, nil, ws, quiet)
+			require.NoError(t, err)
+			if tc.mtn == "" && tc.airtel == "" {
+				assert.Nil(t, svc, "no provider at all: 503 payments_unavailable")
+				return
+			}
+			require.NotNil(t, svc)
+			assert.Equal(t, tc.mtn, svc.ProviderFor(payments.ChannelMTNMoMo))
+			assert.Equal(t, tc.airtel, svc.ProviderFor(payments.ChannelAirtelMoney))
+		})
+	}
+
+	t.Run("the simulator is never built in production", func(t *testing.T) {
+		c := config.Config{Env: "production", MinTopupRWF: 5000, PaymentDefault: "simulator", SimulatorPaymentDelay: time.Second}
+		svc, err := buildPayments(c, pool, nil, ws, quiet)
+		require.Error(t, err)
+		assert.Nil(t, svc)
+	})
+
+	t.Run("intouchpay errors never echo credentials", func(t *testing.T) {
+		c := config.Config{Env: "development", MinTopupRWF: 5000, PaymentDefault: "nexpay"}
+		c.IntouchPay = gw.Config()
+		c.IntouchPay.BaseURL = "ftp://secretpw@x"
+		_, err := buildPayments(c, pool, nil, ws, quiet)
+		require.Error(t, err)
+		assert.NotContains(t, err.Error(), "secretpw")
+	})
 }

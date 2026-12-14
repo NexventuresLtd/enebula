@@ -50,6 +50,8 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Empty(t, cfg.NexPay.WebhookKey)
 	assert.Equal(t, "https://www.intouchpay.co.rw/api", cfg.IntouchPay.BaseURL)
 	assert.Empty(t, cfg.IntouchPay.PartnerPassword)
+	assert.Equal(t, 5*time.Second, cfg.SimulatorPaymentDelay)
+	assert.False(t, cfg.IntouchPay.Configured())
 
 	assert.False(t, cfg.IsProduction())
 	assert.Empty(t, cfg.ProductionProblems())
@@ -86,6 +88,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		"INTOUCHPAY_BASE_URL":         "https://ip.example/api",
 		"INTOUCHPAY_CALLBACK_URL":     "https://charge.example.rw/cb",
 		"INTOUCHPAY_CALLBACK_SECRET":  "cbs",
+		"SIMULATOR_PAYMENT_DELAY":     "2s",
 	}))
 	require.NoError(t, err)
 
@@ -118,6 +121,22 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, "https://ip.example/api", cfg.IntouchPay.BaseURL)
 	assert.Equal(t, "https://charge.example.rw/cb", cfg.IntouchPay.CallbackURL)
 	assert.Equal(t, "cbs", cfg.IntouchPay.CallbackSecret)
+	assert.Equal(t, 2*time.Second, cfg.SimulatorPaymentDelay)
+	assert.True(t, cfg.IntouchPay.Configured())
+}
+
+func TestIntouchPay_Configured(t *testing.T) {
+	full := config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p"}
+	assert.True(t, full.Configured())
+	for name, mut := range map[string]func(*config.IntouchPay){
+		"no username": func(c *config.IntouchPay) { c.Username = "" },
+		"no account":  func(c *config.IntouchPay) { c.AccountNo = "" },
+		"no password": func(c *config.IntouchPay) { c.PartnerPassword = "" },
+	} {
+		c := full
+		mut(&c)
+		assert.False(t, c.Configured(), name)
+	}
 }
 
 func TestLoad_LegacyEnvironmentFallback(t *testing.T) {
@@ -165,15 +184,16 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 	cases := map[string]struct {
 		key, val string
 	}{
-		"bad integer":        {"MIN_TOPUP_RWF", "five thousand"},
-		"negative minimum":   {"MIN_TOPUP_RWF", "-1"},
-		"negative low stop":  {"LOW_BALANCE_STOP_RWF", "-5"},
-		"bad duration":       {"OFFLINE_AFTER", "soon"},
-		"zero duration":      {"HEARTBEAT_INTERVAL", "0s"},
-		"bad bool":           {"OTP_DEV_ECHO", "maybe"},
-		"unknown payment":    {"PAYMENT_DEFAULT", "nexpya"},
-		"wildcard cors":      {"CORS_ORIGINS", "*"},
-		"wildcard subdomain": {"CORS_ORIGINS", "https://*.example.rw"},
+		"bad integer":         {"MIN_TOPUP_RWF", "five thousand"},
+		"negative minimum":    {"MIN_TOPUP_RWF", "-1"},
+		"negative low stop":   {"LOW_BALANCE_STOP_RWF", "-5"},
+		"bad duration":        {"OFFLINE_AFTER", "soon"},
+		"zero duration":       {"HEARTBEAT_INTERVAL", "0s"},
+		"bad simulator delay": {"SIMULATOR_PAYMENT_DELAY", "later"},
+		"bad bool":            {"OTP_DEV_ECHO", "maybe"},
+		"unknown payment":     {"PAYMENT_DEFAULT", "nexpya"},
+		"wildcard cors":       {"CORS_ORIGINS", "*"},
+		"wildcard subdomain":  {"CORS_ORIGINS", "https://*.example.rw"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -219,6 +239,13 @@ func TestProductionProblems(t *testing.T) {
 		{"otp dev echo", func(c *config.Config) { c.OTPDevEcho = true }, "OTP_DEV_ECHO"},
 		{"ocpp insecure", func(c *config.Config) { c.OCPPAllowInsecure = true }, "OCPP_ALLOW_INSECURE"},
 		{"simulator payments", func(c *config.Config) { c.PaymentDefault = "simulator" }, "PAYMENT_DEFAULT"},
+		{"intouchpay without callback secret", func(c *config.Config) {
+			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p"}
+		}, "INTOUCHPAY_CALLBACK_SECRET"},
+		{"intouchpay with callback secret is fine", func(c *config.Config) {
+			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackSecret: "s"}
+		}, ""},
+		{"no intouchpay at all needs no callback secret", func(c *config.Config) { c.IntouchPay = config.IntouchPay{} }, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -306,10 +333,11 @@ func TestConfig_StringMasksSecrets(t *testing.T) {
 		"NEXPAY_WEBHOOK_KEY":          "webhook-key-222",
 		"INTOUCHPAY_PARTNER_PASSWORD": "intouch-pass-333",
 		"INTOUCHPAY_CALLBACK_SECRET":  "intouch-secret-444",
+		"INTOUCHPAY_CALLBACK_URL":     "https://charge.example.rw/api/v1/webhooks/intouchpay?key=cb-url-secret-555",
 	}))
 	require.NoError(t, err)
 	secrets := []string{"db-pass-123", "enebula:", "redis-pass-456", "jwt-secret-789", "ops-pass-000",
-		"nexpay-private-111", "webhook-key-222", "intouch-pass-333", "intouch-secret-444"}
+		"nexpay-private-111", "webhook-key-222", "intouch-pass-333", "intouch-secret-444", "cb-url-secret-555"}
 	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
 		out := fmt.Sprintf(format, cfg)
 		for _, s := range secrets {

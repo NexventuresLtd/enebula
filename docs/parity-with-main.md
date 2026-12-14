@@ -23,7 +23,7 @@ passes), or a recorded reason if a row is intentionally not carried over. A task
 | P11 | Charger simulator | Task 13 | todo |
 | P12 | QR sticker generator (PNG has no caption; the human-readable label (connector/charger code + station name) is added by the Task 26 print tooling before the final parity check) | Task 8 `TestSticker_IsPNG` | done |
 | P13 | Production safety check: refuses default secret, empty ops admin password, missing provider credentials | Task 3 `TestProductionProblems` | done |
-| P14 | IntouchPay MoMo and Airtel payments, callback protected by a `?key=` secret | Task 11 `TestIntouchPay_<legacy case>` (one per case in `legacy/tests/test_intouchpay.py`), `TestCallback_WrongKeyRejected` | todo |
+| P14 | IntouchPay MoMo and Airtel payments, callback protected by a `?key=` secret (deliberate change: IntouchPay collects Airtel only, see below) | Task 11 `TestIntouchPay_<legacy case>` (one per case in `legacy/tests/test_intouchpay.py`: `ClassifyCode`, `MessageForCode`, `ReferencePackUnpack`, `PasswordMatchesSpec`, `TimestampFormat`, `PhoneNormalized`, `RequestCollectionPending`, `RequestCollectionInstantSuccess`, `RequestCollectionDeclined`, `RequestCollectionNetworkError`, `RequestCollectionNoCredentials`, `CheckStatusSuccessful`, `CheckStatusPending`, `CheckStatusNetworkErrorStaysPending`, `CallbackSuccessCreditsWallet`, `CallbackIsIdempotent`, `CallbackFailureMarksFailedNoCredit`, `CallbackUnknownRefStill200`, `CallbackMissingRef400`, `CallbackSecretGuard`, `ApplyCallbackUnknownRefReturnsNone`, `ApplyCallbackCreditsOnceThenGuards`), `TestCallback_WrongKeyRejected` | done |
 | P15 | Manager / admin sign-in with email + password (bcrypt) | Task 5 `TestStaffLogin_BcryptCost12` | done |
 | P16 | ESP32 firmware (`firmware/`) is untouched | Task 26 check: `git diff main -- firmware` is empty | todo |
 | P17 | PostgreSQL deployment and runbook | Task 26 (deploy files, `docs/backup-recovery.md`, compose) | todo |
@@ -45,6 +45,16 @@ These are intentional differences, not parity gaps:
   value on every login. An empty `OPS_ADMIN_PASSWORD` no longer disables the account (it changes
   nothing); production still refuses to boot without one (P13). Managers and the ops admin share one
   staff login endpoint, and the refresh token lives in an `HttpOnly; SameSite=Strict` cookie.
+
+- IntouchPay collects **Airtel Money only**; MTN MoMo goes to NexPay. Main used IntouchPay for
+  both networks. An Airtel number is refused on the MTN channel and vice versa (`invalid_phone`).
+- IntouchPay outcomes are read more cautiously than on main: a network error or timeout on
+  `requestpayment` leaves the payment pending (main marked it failed; the gateway may have created
+  it), an empty or unknown response code is pending (main: failed), a callback claiming success is
+  confirmed with a signed `gettransactionstatus` read before the wallet is credited, and a
+  re-submission asks the gateway about the reference first instead of sending a second request.
+- The IntouchPay callback moves to `POST /api/v1/webhooks/intouchpay`; a wrong key answers 401
+  (main: 403) and the key is required in production (main: optional).
 
 ## Legacy test run
 

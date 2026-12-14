@@ -68,10 +68,14 @@ type Payment struct {
 // CollectRequest asks a provider to collect AmountRWF from Phone (E.164; the
 // provider writes it its own way). Reference is ours; IdempotencyKey is sent
 // as the provider's idempotency key (the reference itself for NexPay).
+// Resubmission marks the reconciler re-sending a request whose first
+// submission may have reached the provider: a provider without idempotent
+// replay (IntouchPay) must find out before sending it again.
 type CollectRequest struct {
 	Reference, IdempotencyKey string
 	AmountRWF                 int64
 	Phone, Description        string
+	Resubmission              bool
 }
 
 // CollectResult is the provider's answer: its transaction id and status
@@ -92,6 +96,9 @@ type StatusResult struct {
 
 // WebhookEvent is a verified provider event. Ignore marks an authentic event
 // that is not about a collection (a ping, a payout): acknowledged, not applied.
+// NeedsConfirmation marks a delivery that is authenticated but not signed
+// (IntouchPay's callback): a successful status is applied only after the
+// provider's own Status read confirms it, and never otherwise.
 type WebhookEvent struct {
 	EventID, EventType     string
 	Reference, ProviderRef string
@@ -99,6 +106,13 @@ type WebhookEvent struct {
 	AmountRWF              int64
 	FailureCode            string
 	Ignore                 bool
+	NeedsConfirmation      bool
+}
+
+// PollIntervaler is an optional Provider capability: how often GET
+// /payments/:id may re-read a pending payment (default PollEvery).
+type PollIntervaler interface {
+	PollInterval() time.Duration
 }
 
 // Provider collects money. Errors should be *ProviderError; any other error

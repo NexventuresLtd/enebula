@@ -37,9 +37,20 @@ type Config struct {
 
 	PaymentDefault string // "nexpay" | "simulator"
 
+	// SimulatorPaymentDelay: how long a simulated top-up stays pending (development only).
+	SimulatorPaymentDelay time.Duration
+
 	NexPay struct{ BaseURL, KeyID, PrivateKey, WebhookKey string }
 
-	IntouchPay struct{ Username, AccountNo, PartnerPassword, BaseURL, CallbackURL, CallbackSecret string }
+	IntouchPay IntouchPay
+}
+
+// IntouchPay is the IntouchPay gateway's configuration (Airtel Money).
+type IntouchPay struct{ Username, AccountNo, PartnerPassword, BaseURL, CallbackURL, CallbackSecret string }
+
+// Configured reports whether the credentials IntouchPay needs are all set.
+func (c IntouchPay) Configured() bool {
+	return c.Username != "" && c.AccountNo != "" && c.PartnerPassword != ""
 }
 
 // IsProduction reports whether the process runs outside development. Anything
@@ -77,6 +88,7 @@ func (c Config) IsProduction() bool {
 //	OTPDevEcho                  OTP_DEV_ECHO              (bool)
 //	OCPPAllowInsecure           OCPP_ALLOW_INSECURE       (bool)
 //	PaymentDefault              PAYMENT_DEFAULT  (nexpay | simulator)
+//	SimulatorPaymentDelay       SIMULATOR_PAYMENT_DELAY  (Go duration, default 5s)
 //	NexPay.BaseURL              NEXPAY_BASE_URL
 //	NexPay.KeyID                NEXPAY_KEY_ID
 //	NexPay.PrivateKey           NEXPAY_PRIVATE_KEY  (file path or PEM)
@@ -85,7 +97,7 @@ func (c Config) IsProduction() bool {
 //	IntouchPay.AccountNo        INTOUCHPAY_ACCOUNT_NO
 //	IntouchPay.PartnerPassword  INTOUCHPAY_PARTNER_PASSWORD
 //	IntouchPay.BaseURL          INTOUCHPAY_BASE_URL
-//	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL
+//	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL  (the key is appended from the secret)
 //	IntouchPay.CallbackSecret   INTOUCHPAY_CALLBACK_SECRET
 //
 // ENEBULA_ENV is the primary name for Env (a bare ENV is a shell startup-file
@@ -125,6 +137,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.PaymentDefault != "nexpay" && c.PaymentDefault != "simulator" {
 		r.fail("PAYMENT_DEFAULT", `must be "nexpay" or "simulator"`)
 	}
+	c.SimulatorPaymentDelay = r.duration("SIMULATOR_PAYMENT_DELAY", 5*time.Second)
 	c.NexPay.BaseURL = r.str("NEXPAY_BASE_URL", "https://pay-api.nexventures.net")
 	c.NexPay.KeyID = r.str("NEXPAY_KEY_ID", "")
 	c.NexPay.PrivateKey = r.str("NEXPAY_PRIVATE_KEY", "")
@@ -150,7 +163,8 @@ type configPlain Config
 
 // String keeps secrets out of every %v / %+v / %s output: the JWT secret, the
 // ops admin password, NexPay's private and webhook keys and IntouchPay's
-// password and callback secret print as [redacted] when set, and the database
+// password, callback secret and callback URL (it may carry ?key=) print as
+// [redacted] when set, and the database
 // and Redis URLs as scheme://host only (they can embed credentials).
 func (c Config) String() string {
 	m := configPlain(c)
@@ -162,6 +176,7 @@ func (c Config) String() string {
 	m.NexPay.WebhookKey = mask(c.NexPay.WebhookKey)
 	m.IntouchPay.PartnerPassword = mask(c.IntouchPay.PartnerPassword)
 	m.IntouchPay.CallbackSecret = mask(c.IntouchPay.CallbackSecret)
+	m.IntouchPay.CallbackURL = mask(c.IntouchPay.CallbackURL)
 	return fmt.Sprintf("config.Config%+v", m)
 }
 
@@ -219,6 +234,9 @@ func (c Config) ProductionProblems() []string {
 		}
 	case "simulator":
 		p = append(p, "PAYMENT_DEFAULT is simulator; the simulator must not run in production")
+	}
+	if c.IntouchPay.Configured() && c.IntouchPay.CallbackSecret == "" {
+		p = append(p, "IntouchPay is configured but INTOUCHPAY_CALLBACK_SECRET is empty; its callback would be unauthenticated")
 	}
 	if c.AllowSimulatedChargers {
 		p = append(p, "ALLOW_SIMULATED_CHARGERS is true; simulated chargers must not connect in production")

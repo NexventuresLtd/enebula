@@ -23,7 +23,9 @@ import (
 	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/payments"
+	"github.com/enebula/charge/internal/payments/intouchpay"
 	"github.com/enebula/charge/internal/payments/nexpay"
+	"github.com/enebula/charge/internal/payments/simulator"
 	"github.com/enebula/charge/internal/qr"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/stations"
@@ -150,16 +152,30 @@ func run() error {
 	return nil
 }
 
-// buildPayments builds the payments service with its providers. With
-// PAYMENT_DEFAULT=nexpay a NexPay client that cannot be built (a malformed
-// key, a bad base URL, a malformed webhook key) stops the boot. In
-// development without NEXPAY_KEY_ID, and for the simulator (Task 11), it
-// returns nil: the payment routes answer 503 payments_unavailable.
-// Production never gets here without a key (ProductionProblems).
+// buildPayments builds the payments service with its channel registry:
+//
+//   - mtn_momo -> the default provider: NexPay (PAYMENT_DEFAULT=nexpay with
+//     NEXPAY_KEY_ID; production always has one, ProductionProblems) or the
+//     simulator (PAYMENT_DEFAULT=simulator, development only);
+//   - airtel_money -> IntouchPay when its credentials are all set, else the
+//     simulator when it is the default, else nothing (channel_unavailable).
+//     Airtel is never routed to NexPay (it collects MTN only).
+//
+// A provider that cannot be built (a malformed NexPay key, a bad base URL)
+// stops the boot; so does a simulator in production. With no provider at all
+// it returns nil: the payment routes answer 503 payments_unavailable.
 func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws *wallet.Service, logger zerolog.Logger) (*payments.Service, error) {
 	providers := map[payments.Channel]payments.Provider{}
+	var sim *simulator.Provider
 	switch {
-	case cfg.PaymentDefault == "nexpay" && (cfg.NexPay.KeyID != "" || cfg.IsProduction()):
+	case cfg.PaymentDefault == "simulator":
+		if cfg.IsProduction() {
+			return nil, errors.New("PAYMENT_DEFAULT is simulator; the simulator must not run in production")
+		}
+		sim = simulator.New(clock.Real, cfg.SimulatorPaymentDelay)
+		providers[payments.ChannelMTNMoMo] = sim
+		logger.Warn().Dur("delay", cfg.SimulatorPaymentDelay).Msg("simulated payments enabled (development only)")
+	case cfg.NexPay.KeyID != "" || cfg.IsProduction():
 		client, err := nexpay.NewClient(nexpay.Config{
 			BaseURL: cfg.NexPay.BaseURL, KeyID: cfg.NexPay.KeyID,
 			PrivateKey: cfg.NexPay.PrivateKey, WebhookKey: cfg.NexPay.WebhookKey,
@@ -169,12 +185,22 @@ func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws 
 		}
 		providers[payments.ChannelMTNMoMo] = payments.NewNexPayProvider(client, logger)
 		logger.Info().Str("nexpay_env", client.KeyEnvironment()).Msg("NexPay payments enabled for MTN MoMo")
-	case cfg.PaymentDefault == "nexpay":
-		logger.Warn().Msg("NEXPAY_KEY_ID is empty; payment routes answer 503 payments_unavailable (development only)")
-		return nil, nil
 	default:
-		logger.Warn().Str("payment_default", cfg.PaymentDefault).
-			Msg("payment provider not available yet; payment routes answer 503 payments_unavailable (development only)")
+		logger.Warn().Msg("NEXPAY_KEY_ID is empty; MTN MoMo top-ups are unavailable (development only)")
+	}
+	switch {
+	case cfg.IntouchPay.Configured():
+		ip, err := intouchpay.New(cfg.IntouchPay, nil, clock.Real, intouchpay.WithLogger(logger))
+		if err != nil {
+			return nil, err
+		}
+		providers[payments.ChannelAirtelMoney] = ip
+		logger.Info().Msg("IntouchPay payments enabled for Airtel Money")
+	case sim != nil:
+		providers[payments.ChannelAirtelMoney] = sim
+	}
+	if len(providers) == 0 {
+		logger.Warn().Msg("no payment provider is configured; payment routes answer 503 payments_unavailable (development only)")
 		return nil, nil
 	}
 	return payments.NewService(payments.Options{

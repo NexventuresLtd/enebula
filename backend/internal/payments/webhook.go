@@ -20,12 +20,14 @@ const (
 	webhookNoChange    = "no_change"
 	webhookUnknownRef  = "unknown_reference"
 	webhookRefMismatch = "provider_ref_mismatch"
+	webhookUnconfirmed = "unconfirmed" // not recorded: the claim was not confirmed
 )
 
 // webhookResult is what HandleWebhook did, for the handler's log line.
 type webhookResult struct {
 	Duplicate bool
 	EventID   string
+	Reference string
 	PaymentID uuid.UUID
 	Status    Status
 	Outcome   string
@@ -36,7 +38,11 @@ type webhookResult struct {
 // same transaction: a duplicate id is acknowledged (duplicate true) without
 // applying anything, and a failed apply rolls the claim back so the
 // provider's redelivery is processed. An unknown reference is acknowledged
-// and recorded with no effect. Errors: ErrNotFound (no such provider),
+// and recorded with no effect. An event that NeedsConfirmation and claims
+// successful is first confirmed with the provider's Status read, outside any
+// transaction; unconfirmed, it is acknowledged with no effect and not
+// claimed (the reconciler or a redelivery settles it later).
+// Errors: ErrNotFound (no such provider),
 // ErrWebhookUnauthorized, ErrWebhookMalformed, or an internal error (the
 // provider should retry).
 func (s *Service) HandleWebhook(ctx context.Context, provider string, h http.Header, q url.Values, raw []byte) (bool, error) {
@@ -53,10 +59,20 @@ func (s *Service) handleWebhook(ctx context.Context, provider string, h http.Hea
 	if err != nil {
 		return webhookResult{}, err
 	}
-	res := webhookResult{EventID: ev.EventID, Status: ev.Status}
+	res := webhookResult{EventID: ev.EventID, Reference: ev.Reference, Status: ev.Status}
 	if ev.Ignore {
 		res.Outcome = "ignored"
 		return res, nil
+	}
+	if ev.NeedsConfirmation && ev.Status == StatusSuccessful {
+		confirmed, err := s.confirmByPolling(ctx, wp, &ev)
+		if err != nil {
+			return webhookResult{EventID: ev.EventID, Reference: ev.Reference}, err
+		}
+		if !confirmed {
+			res.Outcome = webhookUnconfirmed
+			return res, nil
+		}
 	}
 	// The stored payload is reduced to what we act on: never the raw body
 	// (it may carry the payer's phone).

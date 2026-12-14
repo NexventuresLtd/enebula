@@ -1,5 +1,6 @@
 // Package payments tops up customers' prepaid wallets through mobile-money
-// providers (NexPay for MTN MoMo; IntouchPay for Airtel in Task 11).
+// providers (NexPay for MTN MoMo, IntouchPay for Airtel Money, the simulator
+// in development).
 //
 // Money rules:
 //
@@ -144,6 +145,22 @@ func NewService(o Options) (*Service, error) {
 // HasProvider reports whether any channel can be collected.
 func (s *Service) HasProvider() bool { return len(s.byChannel) > 0 }
 
+// ProviderFor names the provider collecting ch ("" when none does).
+func (s *Service) ProviderFor(ch Channel) string {
+	if p := s.byChannel[ch]; p != nil {
+		return p.Name()
+	}
+	return ""
+}
+
+// pollEvery is prov's GET re-read interval (PollIntervaler, else PollEvery).
+func pollEvery(prov Provider) time.Duration {
+	if pi, ok := prov.(PollIntervaler); ok && pi.PollInterval() > 0 {
+		return pi.PollInterval()
+	}
+	return PollEvery
+}
+
 const paymentColumns = `id, user_id, reference, provider, coalesce(provider_ref, ''), amount, coalesce(credited_amount, 0),
 	channel, status, coalesce(failure_code, ''), coalesce(phone, ''), created_at, updated_at, last_checked_at`
 
@@ -166,7 +183,7 @@ func (s *Service) byID(ctx context.Context, q db.Querier, id uuid.UUID) (Payment
 
 // Get returns userID's payment id (ErrNotFound for anyone else's). With
 // refresh, a pending payment is re-read from its provider at most once per
-// PollEvery (Redis SET NX, else last_checked_at) and the answer applied like
+// PollEvery, or the provider's PollInterval (Redis SET NX, else last_checked_at) and the answer applied like
 // the reconciler's.
 func (s *Service) Get(ctx context.Context, userID, id uuid.UUID, refresh bool) (Payment, error) {
 	p, err := scanPayment(s.pool.QueryRow(ctx, `SELECT `+paymentColumns+` FROM payments WHERE id = $1 AND user_id = $2`, id, userID))
@@ -177,7 +194,7 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID, refresh bool) (
 		return p, nil
 	}
 	prov := s.byName[p.Provider]
-	if prov == nil || !s.mayPoll(ctx, p) {
+	if prov == nil || !s.mayPoll(ctx, p, pollEvery(prov)) {
 		return p, nil
 	}
 	if err := s.readProvider(ctx, prov, p, SourcePoll); err != nil {
@@ -189,15 +206,15 @@ func (s *Service) Get(ctx context.Context, userID, id uuid.UUID, refresh bool) (
 
 // mayPoll claims the poll slot for p: Redis SET NX EX, or without Redis the
 // recorded last check. A Redis failure falls back to the recorded check.
-func (s *Service) mayPoll(ctx context.Context, p Payment) bool {
+func (s *Service) mayPoll(ctx context.Context, p Payment, every time.Duration) bool {
 	if s.rdb != nil {
-		ok, err := s.rdb.SetNX(ctx, "ebc:pay:poll:"+p.ID.String(), "1", PollEvery).Result()
+		ok, err := s.rdb.SetNX(ctx, "ebc:pay:poll:"+p.ID.String(), "1", every).Result()
 		if err == nil {
 			return ok
 		}
 		s.log.Warn().Msg("payment poll throttle could not reach Redis; using the recorded last check")
 	}
-	return p.LastCheckedAt == nil || s.clock.Now().Sub(*p.LastCheckedAt) >= PollEvery
+	return p.LastCheckedAt == nil || s.clock.Now().Sub(*p.LastCheckedAt) >= every
 }
 
 // readProvider re-reads p from prov and applies the answer. A provider error

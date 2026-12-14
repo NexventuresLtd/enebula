@@ -57,6 +57,12 @@ func Network(e164 string) string {
 // country code first ("+250788123456" -> "250788123456").
 func ForNexPay(e164 string) string { return strings.TrimPrefix(e164, "+") }
 
+// ForIntouchPay writes a number the way IntouchPay expects its MSISDN: no
+// '+', no spaces ("+250728123456" -> "250728123456"), as legacy sent it.
+func ForIntouchPay(e164 string) string {
+	return strings.ReplaceAll(strings.TrimPrefix(strings.TrimSpace(e164), "+"), " ", "")
+}
+
 // Mask hides the middle of a number for logs and partner screens:
 // "+250788123456" -> "+25078*****56".
 func Mask(e164 string) string {

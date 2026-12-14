@@ -3,6 +3,7 @@ package payments
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -38,7 +39,10 @@ func (s *Service) webhookHandler(provider string) fiber.Handler {
 			}
 		}
 		body := append([]byte(nil), raw...) // fiber reuses its buffers
-		res, err := s.handleWebhook(c.Context(), provider, h, nil, body)
+		// The query is passed on for providers that authenticate with it
+		// (IntouchPay's ?key=); it is never logged.
+		q, _ := url.ParseQuery(string(c.Request().URI().QueryString()))
+		res, err := s.handleWebhook(c.Context(), provider, h, q, body)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			return errNoProvider
@@ -59,6 +63,10 @@ func (s *Service) webhookHandler(provider string) fiber.Handler {
 			ev = ev.Str("payment_id", res.PaymentID.String()).Str("status", string(res.Status))
 		}
 		ev.Msg("webhook received")
+		if provider == IntouchPayName {
+			// The answer IntouchPay expects, so it stops retrying.
+			return c.Status(http.StatusOK).JSON(fiber.Map{"message": "success", "success": true, "request_id": res.Reference})
+		}
 		out := fiber.Map{"received": true}
 		if res.Duplicate {
 			out["duplicate"] = true
