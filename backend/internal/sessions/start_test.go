@@ -236,7 +236,7 @@ func TestStartTransaction_ReplayIdempotent(t *testing.T) {
 	assert.Equal(t, sessions.StateCharging, e.state(id))
 }
 
-func TestStartTransaction_MismatchOrExpiredIgnored(t *testing.T) {
+func TestStartTransaction_MismatchIgnored(t *testing.T) {
 	e := newEnv(t)
 	s := e.site()
 	other := e.site()
@@ -259,11 +259,10 @@ func TestStartTransaction_MismatchOrExpiredIgnored(t *testing.T) {
 		assert.Equal(t, sessions.StateStarting, e.state(id), name)
 	}
 
-	e.clk.Advance(e.cfg.AuthLifetime + time.Second)
-	require.NoError(t, e.svc.OnTransactionStarted(e.ctx, e.startTx(s, 1, id, 22)))
-	assert.Equal(t, sessions.StateStarting, e.state(id), "expired authorization")
 	assert.Zero(t, e.count(`SELECT count(*) FROM notifications WHERE code = 'orphan_transaction'`),
-		"a mismatch or an expired tag is not an orphan of this session")
+		"a mismatch is not an orphan of this session")
+	// An expired authorization: see TestLateStartAfterAuthorizationExpired_*
+	// (recovery_test.go).
 }
 
 // TestCommandsNeverSentSynchronously (R97): RemoteStart runs on the service's

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/enebula/charge/internal/alerts"
 	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/identity"
@@ -27,11 +28,10 @@ import (
 //
 // charging -> stop_requested (stop_reason = reason) and RemoteStop is sent
 // from the service's own goroutine: Accepted -> stopping; Rejected -> back
-// to charging (stop_reason cleared); timeout or offline -> stays
-// stop_requested (Task 15 retries and reconciles). A session already
-// stop_requested is returned as it is, with no second command (a double
-// tap). Any other state is ErrNotStoppable. The session ends (completed,
-// settlement) on the charger's StopTransaction, in Task 15.
+// to charging (stop_reason cleared); no answer -> retried, then interrupted
+// (remoteStop). A session already stop_requested is returned as it is, with
+// no second command (a double tap). Any other state is ErrNotStoppable. The
+// session ends (completed, settlement) only on the charger's StopTransaction.
 func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, reason StopReason) (Session, error) {
 	if !reason.valid() {
 		return Session{}, ErrInvalidStopReason
@@ -99,8 +99,8 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 	if err != nil {
 		return Session{}, err
 	}
-	if send && !s.spawn(sessionID, func() { s.remoteStop(sessionID, chargerID, txID) }) {
-		s.log.Warn().Str("session_id", sessionID.String()).Msg("sessions: shutting down, RemoteStop not sent")
+	if send {
+		s.sendStop(sessionID, chargerID, txID, false)
 	}
 	return s.load(ctx, s.pool, sessionID)
 }
@@ -122,27 +122,113 @@ func (a Actor) may(owner, org uuid.UUID) bool {
 	return ok && o == org
 }
 
-func (s *Service) remoteStop(sessionID, chargerID uuid.UUID, txID int) {
-	ctx, cancel := context.WithTimeout(s.base, s.cfg.OCPPCommandTimeout+cmdGrace)
-	err := s.command(sessionID, func() error { return s.cmd.RemoteStop(ctx, chargerID, txID) })
-	cancel()
+// sendStop starts the RemoteStop loop for a stop_requested session from the
+// service's own goroutine, unless one is already running for it, and
+// reports whether it started one. recheck makes the loop confirm the session
+// is still stop_requested first (the watchdog's list may be older than a
+// loop that just finished).
+func (s *Service) sendStop(sessionID, chargerID uuid.UUID, txID int, recheck bool) bool {
+	if !s.claimStop(sessionID) {
+		return false
+	}
+	if !s.spawn(sessionID, func() {
+		defer s.releaseStop(sessionID)
+		if recheck {
+			if still, err := s.inState(sessionID, StateStopRequested); err != nil || !still {
+				return
+			}
+		}
+		s.remoteStop(sessionID, chargerID, txID)
+	}) {
+		s.releaseStop(sessionID)
+		s.log.Warn().Str("session_id", sessionID.String()).Msg("sessions: shutting down, RemoteStop not sent")
+		return false
+	}
+	return true
+}
 
-	wctx, wcancel := s.writeCtx()
-	defer wcancel()
+// remoteStop sends RemoteStop and records the answer:
+//
+//   - Accepted: stop_requested -> stopping (completed only on the charger's
+//     StopTransaction);
+//   - Rejected: back to charging, stop_reason cleared, alert
+//     remote_stop_rejected (the watchdog asks again while a limit holds);
+//   - no answer (timeout, offline, a panicking commander: the outcome is
+//     unknown, R90): tried stopTries times, stopRetryDelay apart, while the
+//     session is still stop_requested; after the last unanswered try it is
+//     interrupted (alert remote_stop_unanswered), keeping its stop_reason so
+//     the stop is asked again if the charger comes back charging;
+//   - not sent at all: back to charging.
+func (s *Service) remoteStop(sessionID, chargerID uuid.UUID, txID int) {
 	l := s.log.With().Str("session_id", sessionID.String()).Logger()
-	var werr error
-	switch classify(err) {
-	case outcomeAccepted:
-		_, werr = move(wctx, s.pool, sessionID, StateStopRequested, StateStopping, s.clock.Now(), "")
-	case outcomeRejected:
-		_, werr = move(wctx, s.pool, sessionID, StateStopRequested, StateCharging, s.clock.Now(), `, stop_reason = NULL`)
-	case outcomeTimeout, outcomeOffline:
-		l.Warn().Err(err).Msg("sessions: RemoteStop not confirmed; the session stays stop_requested")
-	default:
-		l.Error().Err(err).Msg("sessions: RemoteStop could not be sent")
-		_, werr = move(wctx, s.pool, sessionID, StateStopRequested, StateCharging, s.clock.Now(), `, stop_reason = NULL`)
+	for try := 1; ; try++ {
+		ctx, cancel := context.WithTimeout(s.base, s.cfg.OCPPCommandTimeout+cmdGrace)
+		err := s.command(sessionID, func() error { return s.cmd.RemoteStop(ctx, chargerID, txID) })
+		cancel()
+
+		out := classify(err)
+		if (out == outcomeTimeout || out == outcomeOffline) && try < stopTries {
+			l.Warn().Err(err).Int("try", try).Msg("sessions: RemoteStop not confirmed; trying again")
+			if !s.retryWait(s.base, stopRetryDelay) {
+				return // shutting down: the watchdog resumes the loop after a restart
+			}
+			if still, err := s.inState(sessionID, StateStopRequested); err != nil || !still {
+				if err != nil {
+					l.Error().Err(err).Msg("sessions: could not read the session before retrying RemoteStop")
+				}
+				return
+			}
+			continue
+		}
+		if err := s.recordStop(sessionID, out, err); err != nil {
+			l.Error().Err(err).Msg("sessions: could not record the RemoteStop outcome")
+		}
+		return
 	}
-	if werr != nil {
-		l.Error().Err(werr).Msg("sessions: could not record the RemoteStop outcome")
+}
+
+// inState reports whether the session is in state.
+func (s *Service) inState(id uuid.UUID, state State) (bool, error) {
+	ctx, cancel := s.writeCtx()
+	defer cancel()
+	var cur State
+	if err := s.pool.QueryRow(ctx, `SELECT state FROM charging_sessions WHERE id = $1`, id).Scan(&cur); err != nil {
+		return false, err
 	}
+	return cur == state, nil
+}
+
+// recordStop records RemoteStop's final outcome, in one transaction with its
+// alert.
+func (s *Service) recordStop(sessionID uuid.UUID, out outcome, cmdErr error) error {
+	ctx, cancel := s.writeCtx()
+	defer cancel()
+	now := s.clock.Now()
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		switch out {
+		case outcomeAccepted:
+			_, err := move(ctx, tx, sessionID, StateStopRequested, StateStopping, now, "")
+			return err
+		case outcomeRejected:
+			moved, err := move(ctx, tx, sessionID, StateStopRequested, StateCharging, now, `, stop_reason = NULL`)
+			if err != nil || !moved {
+				return err
+			}
+			return alerts.Raise(ctx, tx, alertStopRejected, sessionSubject(sessionID), fmt.Sprintf(
+				"The charger rejected RemoteStop for session %s; it is still charging.", sessionID))
+		case outcomeTimeout, outcomeOffline:
+			moved, err := move(ctx, tx, sessionID, StateStopRequested, StateInterrupted, now, `, power_w = 0`)
+			if err != nil || !moved {
+				return err
+			}
+			s.log.Warn().Err(cmdErr).Str("session_id", sessionID.String()).
+				Msg("sessions: RemoteStop unanswered after every try; session interrupted")
+			return alerts.Raise(ctx, tx, alertStopUnanswered, sessionSubject(sessionID), fmt.Sprintf(
+				"RemoteStop for session %s was not answered after %d tries; the session is interrupted and the "+
+					"charger may still be charging.", sessionID, stopTries))
+		}
+		s.log.Error().Err(cmdErr).Str("session_id", sessionID.String()).Msg("sessions: RemoteStop could not be sent")
+		_, err := move(ctx, tx, sessionID, StateStopRequested, StateCharging, now, `, stop_reason = NULL`)
+		return err
+	})
 }

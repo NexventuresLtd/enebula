@@ -1,6 +1,8 @@
 // Package sessions runs charging sessions: the state machine, the charging
 // authorization (QR token, connector, PIN, wallet hold, tariff snapshot), the
-// RemoteStart/RemoteStop commands and the charger's StartTransaction.
+// RemoteStart/RemoteStop commands, and, as the OCPP gateway's SessionSink,
+// metering, automatic stop, settlement and reconciliation
+// (docs/safety-policy.md).
 //
 // Every state change is one SQL UPDATE guarded by the state it leaves
 // (`… WHERE id = $1 AND state = $from`), checked against CanTransition first,

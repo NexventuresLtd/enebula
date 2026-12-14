@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog"
+
+	"github.com/enebula/charge/internal/db"
 )
 
 // expireBatch bounds one ExpireStalledStarts pass.
@@ -21,9 +23,16 @@ const expireBatch = 500
 // read in, so a StartTransaction committing at the same moment wins or
 // loses cleanly. authorized is included so a session whose RemoteStart was
 // never sent (a crash between the two) cannot keep its hold. StartTimeout <
-// AuthLifetime, so the id_tag is valid for the whole window. It returns how
-// many sessions it failed; a session that cannot be failed is logged and
-// skipped, and the first such error is returned after the whole batch.
+// AuthLifetime, so the id_tag is valid for the whole window.
+//
+// A start_requested or starting session whose tag has a running charger
+// transaction is adopted (moved to charging) instead: the charger started,
+// only OnTransactionStarted was lost, and failing it would release the hold
+// of a session that is drawing energy.
+//
+// It returns how many sessions it failed; a session that cannot be failed is
+// logged and skipped, and the first such error is returned after the whole
+// batch. When ctx ends it stops at once and returns ctx's error.
 func (s *Service) ExpireStalledStarts(ctx context.Context) (int, error) {
 	cutoff := s.clock.Now().Add(-s.cfg.StartTimeout)
 	rows, err := s.pool.Query(ctx, `SELECT id, state FROM charging_sessions
@@ -47,7 +56,13 @@ func (s *Service) ExpireStalledStarts(ctx context.Context) (int, error) {
 	n := 0
 	var first error
 	for _, x := range list {
-		moved, err := s.fail(ctx, x.id, x.state, failStartTimeout)
+		if s.expireHook != nil {
+			s.expireHook(x.id)
+		}
+		if err := ctx.Err(); err != nil {
+			return n, err // shutting down: no error per remaining session
+		}
+		moved, err := s.expireOne(ctx, x.id, x.state)
 		if err != nil {
 			// One poisoned session must not keep the others' holds: log it,
 			// go on, and report the first error after the batch.
@@ -64,8 +79,23 @@ func (s *Service) ExpireStalledStarts(ctx context.Context) (int, error) {
 	return n, first
 }
 
-// Worker runs ExpireStalledStarts on a fixed cadence. Task 15's watchdog
-// takes it over.
+// expireOne adopts the session's running transaction or fails it, in one
+// transaction; it reports whether it failed it.
+func (s *Service) expireOne(ctx context.Context, id uuid.UUID, state State) (bool, error) {
+	var failed bool
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		adopted, err := s.adoptActive(ctx, tx, id, true)
+		if err != nil || adopted {
+			failed = false
+			return err
+		}
+		failed, err = s.failTx(ctx, tx, id, state, failStartTimeout)
+		return err
+	})
+	return failed, err
+}
+
+// Worker runs ExpireStalledStarts on a fixed cadence (cmd/api: every 5 s).
 type Worker struct {
 	svc   *Service
 	every time.Duration

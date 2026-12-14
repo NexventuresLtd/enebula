@@ -103,6 +103,10 @@ func TestStop_RejectedBackToCharging(t *testing.T) {
 	assert.Equal(t, sessions.StateStopping, e.state(id))
 }
 
+// TestStop_TimeoutOrOfflineStaysStopRequested: while an unanswered
+// RemoteStop is being retried the session stays stop_requested (stoppable,
+// hold kept) and a second tap sends nothing more; Task 15's retries then
+// interrupt it (recovery_test.go).
 func TestStop_TimeoutOrOfflineStaysStopRequested(t *testing.T) {
 	for _, stopErr := range []error{ocpp.ErrTimeout, ocpp.ErrOffline} {
 		t.Run(stopErr.Error(), func(t *testing.T) {
@@ -111,8 +115,9 @@ func TestStop_TimeoutOrOfflineStaysStopRequested(t *testing.T) {
 			c := e.customer(5000)
 			id := e.charging(s, c, 55)
 			e.cmd.setStopErr(fmt.Errorf("%w: RemoteStopTransaction", stopErr))
+			entered, release := e.waits.hold()
 			require.Equal(t, http.StatusAccepted, e.stop(c.token, id).status)
-			e.settle()
+			<-entered
 			assert.Equal(t, sessions.StateStopRequested, e.state(id))
 			g := e.get(c.token, id).data()
 			assert.Equal(t, "stop_requested", g["state"])
@@ -121,8 +126,11 @@ func TestStop_TimeoutOrOfflineStaysStopRequested(t *testing.T) {
 
 			// Tapping again while stop_requested is accepted and sends nothing more.
 			require.Equal(t, http.StatusAccepted, e.stop(c.token, id).status)
-			e.settle()
 			assert.Len(t, e.cmd.stopCalls(), 1)
+			release()
+			e.settle()
+			assert.Len(t, e.cmd.stopCalls(), sessions.StopTries)
+			assert.Equal(t, sessions.StateInterrupted, e.state(id))
 		})
 	}
 }

@@ -159,6 +159,7 @@ type env struct {
 	seq   int
 	mr    *miniredis.Miniredis
 	epoch time.Time
+	waits *retryWaits
 }
 
 type envOpt func(*sessions.Options)
@@ -174,7 +175,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	logger := zerolog.New(io.Discard)
 	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123456789",
 		OfflineAfter: 90 * time.Second, LowBalanceStopRWF: 100, AuthLifetime: 5 * time.Minute,
-		StartTimeout: 120 * time.Second, OCPPCommandTimeout: 5 * time.Second}
+		StartTimeout: 120 * time.Second, OCPPCommandTimeout: 5 * time.Second, InterruptedGrace: 10 * time.Minute}
 	box := &smsBox{last: map[string]string{}}
 	ids, err := identity.NewService(identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Sender: box, Logger: &logger, BcryptCost: bcrypt.MinCost,
@@ -196,10 +197,12 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	svc, err := sessions.NewService(o)
 	require.NoError(t, err)
 	t.Cleanup(svc.Close)
+	waits := &retryWaits{}
+	sessions.SetStopRetryWait(svc, waits.wait)
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Logger: &logger},
 		identity.Mount(ids), sessions.Mount(svc, rdb))
 	return &env{t: t, ctx: context.Background(), pool: pool, clk: clk, cfg: cfg, ids: ids, ws: ws, qrs: qrs,
-		svc: svc, cmd: cmd, resv: resv, sms: box, app: app, mr: mr, epoch: epoch}
+		svc: svc, cmd: cmd, resv: resv, sms: box, app: app, mr: mr, epoch: epoch, waits: waits}
 }
 
 func randomPhone() string {

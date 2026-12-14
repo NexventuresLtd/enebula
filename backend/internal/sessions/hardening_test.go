@@ -91,13 +91,15 @@ func TestCommanderPanic_UnknownOutcome(t *testing.T) {
 	e.settle()
 	assert.Equal(t, sessions.StateStarting, e.state(r2.id()))
 
-	// A panicking RemoteStop leaves the session stop_requested.
+	// A panicking RemoteStop is an unknown outcome: retried, then the
+	// session is interrupted (R90).
 	oc := e.customer(5000)
 	id := e.charging(e.site(), oc, 77)
 	e.cmd.panics.Store(true)
 	require.Equal(t, http.StatusAccepted, e.stop(oc.token, id).status)
 	e.settle()
-	assert.Equal(t, sessions.StateStopRequested, e.state(id))
+	assert.Equal(t, sessions.StopTries, e.stopsFor(77))
+	assert.Equal(t, sessions.StateInterrupted, e.state(id))
 }
 
 // TestLateStartFailureAfterCharging: a Rejected or Offline RemoteStart answer
@@ -141,7 +143,7 @@ func TestOrphanTransactionAlert(t *testing.T) {
 			msg string
 		)
 		require.NoError(t, e.pool.QueryRow(e.ctx, `SELECT count(*), coalesce(max(message), '') FROM notifications
-			WHERE kind = 'alert' AND code = 'orphan_transaction' AND data->>'subject_id' = $1`, id.String()).Scan(&n, &msg))
+			WHERE kind = 'alert' AND code = 'orphan_transaction' AND data->>'subject_id' = $1`, subject(id)).Scan(&n, &msg))
 		return n, msg
 	}
 

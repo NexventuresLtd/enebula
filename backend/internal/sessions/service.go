@@ -33,9 +33,13 @@ type Options struct {
 	QR           QRResolver
 	Commander    Commander
 	Reservations ReservationChecker // defaults to NoReservations{}
-	Clock        clock.Clock        // defaults to clock.Real
+	// Receipts issues a completed session's receipt inside the settlement
+	// transaction; defaults to NoReceipts{} (Task 17 replaces it).
+	Receipts ReceiptIssuer
+	Clock    clock.Clock // defaults to clock.Real
 	// Cfg supplies LowBalanceStopRWF, OfflineAfter, AuthLifetime,
-	// StartTimeout, MaxHoldRWF and OCPPCommandTimeout.
+	// StartTimeout, MaxHoldRWF, OCPPCommandTimeout and InterruptedGrace.
+	// The session limits (minutes, Wh) come from the tariff snapshot.
 	Cfg    config.Config
 	Logger *zerolog.Logger
 }
@@ -55,6 +59,7 @@ type Service struct {
 	qr     QRResolver
 	cmd    Commander
 	resv   ReservationChecker
+	rcpt   ReceiptIssuer
 	clock  clock.Clock
 	cfg    config.Config
 	log    zerolog.Logger
@@ -65,7 +70,15 @@ type Service struct {
 	closed bool
 	wg     sync.WaitGroup
 
-	beforeLock func() // tests only (export_test.go)
+	// stopping holds the sessions whose RemoteStop loop is running, so the
+	// watchdog never starts a second one beside Stop's (under mu).
+	stopping map[uuid.UUID]bool
+
+	beforeLock    func()                                          // tests only (export_test.go)
+	retryWait     func(ctx context.Context, d time.Duration) bool // waits between RemoteStop tries
+	expireHook    func(id uuid.UUID)                              // tests only: before each stalled start
+	watchdogTicks <-chan time.Time                                // tests only: replaces the 5 s ticker
+	afterPass     func(what string, n int, err error)             // tests only: told after each loop pass
 }
 
 // NewService checks its options and builds the service.
@@ -83,12 +96,18 @@ func NewService(o Options) (*Service, error) {
 		return nil, errors.New("sessions: OCPPCommandTimeout and OfflineAfter must be positive")
 	case o.Cfg.StartTimeout <= o.Cfg.OCPPCommandTimeout+cmdGrace:
 		return nil, errors.New("sessions: StartTimeout must exceed OCPPCommandTimeout plus the command grace")
+	case o.Cfg.InterruptedGrace <= 0 || o.Cfg.LowBalanceStopRWF < 0:
+		return nil, errors.New("sessions: InterruptedGrace must be positive and LowBalanceStopRWF not negative")
 	}
 	s := &Service{pool: o.Pool, wallet: o.Wallet, qr: o.QR, cmd: o.Commander, resv: o.Reservations,
-		clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop()}
+		rcpt: o.Receipts, clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop(), stopping: map[uuid.UUID]bool{}}
 	if s.resv == nil {
 		s.resv = NoReservations{}
 	}
+	if s.rcpt == nil {
+		s.rcpt = NoReceipts{}
+	}
+	s.retryWait = sleepCtx
 	if s.clock == nil {
 		s.clock = clock.Real
 	}
@@ -132,6 +151,36 @@ func (s *Service) spawn(sessionID uuid.UUID, fn func()) bool {
 		fn()
 	})
 	return true
+}
+
+// claimStop marks sessionID's RemoteStop loop as running; false when one
+// already is.
+func (s *Service) claimStop(sessionID uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopping[sessionID] {
+		return false
+	}
+	s.stopping[sessionID] = true
+	return true
+}
+
+func (s *Service) releaseStop(sessionID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.stopping, sessionID)
+}
+
+// sleepCtx waits d, or less when ctx ends first (then false).
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 // errCommandPanicked: the Commander panicked. Whether the command reached the
