@@ -46,11 +46,11 @@ func TestHandlerPanicAnswersInternalError(t *testing.T) {
 	f := h.charger(chargerOpt{simulated: true})
 	c := h.connect(f)
 	h.boot(c)
-	h.g.testHookHandler = func(action string) {
+	h.g.testHookHandler.Store(ptr(func(action string) {
 		if action == "MeterValues" {
 			panic("handler panicked (test)")
 		}
-	}
+	}))
 	_, err := c.cp.MeterValues(1, []types.MeterValue{meterValue(t0, types.SampledValue{Value: "1"})})
 	require.Error(t, err)
 	assert.Equal(t, ocppj.InternalError, ocppCode(t, err))

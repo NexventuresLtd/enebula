@@ -125,8 +125,12 @@ type Gateway struct {
 	// active counts connections, upgrades in progress included (the cap).
 	active atomic.Int64
 
-	// testHookHandler, when set, runs at the start of every inbound handler.
-	testHookHandler func(action string)
+	// Test hooks: at the start of every inbound handler; in teardown between
+	// marking a connection done and the library forgetting it; in the write
+	// pump before each frame.
+	testHookHandler     atomic.Pointer[func(action string)]
+	testHookTeardown    atomic.Pointer[func(c *conn)]
+	testHookBeforeWrite atomic.Pointer[func(c *conn)]
 }
 
 // New builds a gateway; Start runs it.
@@ -288,40 +292,10 @@ func onlineKey(id uuid.UUID) string { return "ebc:charger:" + id.String() + ":on
 // current one, replacing (and closing) an older one. newClient is the
 // library's hook (it creates the per-client request queue).
 func (g *Gateway) connectionOpened(c *conn, newClient func(ocppws.Channel)) bool {
-	lock := g.reg.lockFor(c.chargerID)
-	lock.Lock()
-	old, ok := g.reg.add(c)
+	old, err, ok := g.recordOpened(c, newClient)
 	if !ok {
-		lock.Unlock()
 		return false
 	}
-	if newClient != nil {
-		newClient(c)
-	}
-	now := g.clock.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
-	defer cancel()
-	err := db.WithTx(ctx, g.pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO charger_connections (charger_id, connected_at, remote_addr, protocol)
-			VALUES ($1, $2, $3, $4) RETURNING id`, c.chargerID, now, c.remoteIP, subprotocolOCPP16).Scan(&c.rowID); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `UPDATE chargers SET connected = true, last_seen_at = $2 WHERE id = $1`, c.chargerID, now)
-		return err
-	})
-	if err != nil {
-		g.log.Error().Err(err).Str("charger_id", c.chargerID.String()).Msg("ocpp: could not record a connection")
-	} else {
-		g.setOnline(ctx, c.chargerID)
-		// Inside the charger's lock, so the sink hears connects and
-		// disconnects of one charger in the order they happened.
-		g.setSinkOnline(c.chargerID, true)
-		g.callSink("OnConnected", c.chargerID, func(ctx context.Context) error { return g.sink.OnConnected(ctx, c.chargerID) })
-	}
-	c.lastTouch.Store(now.UnixNano())
-	close(c.opened)
-	lock.Unlock()
-
 	if old != nil {
 		old.close(websocket.ClosePolicyViolation, "replaced")
 	}
@@ -336,6 +310,44 @@ func (g *Gateway) connectionOpened(c *conn, newClient func(ocppws.Channel)) bool
 		c.close(websocket.CloseTryAgainLater, "store_failed")
 	}
 	return true
+}
+
+// recordOpened is connectionOpened's part under the charger's lock: the
+// registry, the database, Redis and the ordered OnConnected.
+func (g *Gateway) recordOpened(c *conn, newClient func(ocppws.Channel)) (old *conn, err error, ok bool) {
+	unlock := g.reg.lockCharger(c.chargerID)
+	defer unlock()
+	old, ok = g.reg.add(c)
+	if !ok {
+		return nil, nil, false
+	}
+	if newClient != nil {
+		newClient(c)
+	}
+	now := g.clock.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
+	defer cancel()
+	err = db.WithTx(ctx, g.pool, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO charger_connections (charger_id, connected_at, remote_addr, protocol)
+			VALUES ($1, $2, $3, $4) RETURNING id`, c.chargerID, now, c.remoteIP, subprotocolOCPP16).Scan(&c.rowID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE chargers SET connected = true, last_seen_at = $2 WHERE id = $1`, c.chargerID, now)
+		return err
+	})
+	if err != nil {
+		g.log.Error().Err(err).Str("charger_id", c.chargerID.String()).Msg("ocpp: could not record a connection")
+	} else {
+		g.setOnline(ctx, c.chargerID)
+		// Under this charger's own lock, so the sink hears connects and
+		// disconnects of one charger in the order they happened, without
+		// holding up any other charger.
+		g.setSinkOnline(c.chargerID, true)
+		g.callSink("OnConnected", c.chargerID, func(ctx context.Context) error { return g.sink.OnConnected(ctx, c.chargerID) })
+	}
+	c.lastTouch.Store(now.UnixNano())
+	close(c.opened)
+	return old, err, true
 }
 
 // setSinkOnline records what the sink was last told about a charger and
@@ -374,11 +386,20 @@ func (g *Gateway) callSink(what string, chargerID uuid.UUID, fn func(context.Con
 // current connection makes it offline and reaches the sink; a replaced one
 // just closes its own charger_connections row.
 func (g *Gateway) connectionClosed(c *conn) {
-	lock := g.reg.lockFor(c.chargerID)
-	lock.Lock()
-	current := g.reg.remove(c)
+	current, reason := g.recordClosed(c)
+	g.events.add(eventRow{chargerID: &c.chargerID, identity: c.identity, direction: "in", action: "disconnected",
+		payload: mustJSON(map[string]any{"reason": reason, "current": current}), simulated: c.simulated})
+	g.log.Info().Str("charger_id", c.chargerID.String()).Str("reason", reason).Bool("current", current).
+		Msg("ocpp: charger disconnected")
+}
+
+// recordClosed is connectionClosed's part under the charger's lock.
+func (g *Gateway) recordClosed(c *conn) (current bool, reason string) {
+	unlock := g.reg.lockCharger(c.chargerID)
+	defer unlock()
+	current = g.reg.remove(c)
 	now := g.clock.Now()
-	reason := c.reason()
+	reason = c.reason()
 	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
 	defer cancel()
 	err := db.WithTx(ctx, g.pool, func(tx pgx.Tx) error {
@@ -406,12 +427,7 @@ func (g *Gateway) connectionClosed(c *conn) {
 			g.callSink("OnDisconnected", c.chargerID, func(ctx context.Context) error { return g.sink.OnDisconnected(ctx, c.chargerID) })
 		}
 	}
-	lock.Unlock()
-
-	g.events.add(eventRow{chargerID: &c.chargerID, identity: c.identity, direction: "in", action: "disconnected",
-		payload: mustJSON(map[string]any{"reason": reason, "current": current}), simulated: c.simulated})
-	g.log.Info().Str("charger_id", c.chargerID.String()).Str("reason", reason).Bool("current", current).
-		Msg("ocpp: charger disconnected")
+	return current, reason
 }
 
 // seen marks c alive now; last_seen_at (and the Redis TTL) follow, written at
@@ -484,3 +500,6 @@ func (g *Gateway) Disconnect(ctx context.Context, chargerID uuid.UUID) error {
 		return ctx.Err()
 	}
 }
+
+// chargerLocksLen is how many per-charger lock objects exist (tests).
+func (g *Gateway) chargerLocksLen() int { return g.reg.locksLen() }

@@ -100,7 +100,7 @@ func (v *v16) begin(key, action string) (*conn, context.Context, context.CancelF
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), handlerTimeout)
 	end := func() { cancel(); v.g.leave() }
-	if hook := v.g.testHookHandler; hook != nil {
+	if hook := v.g.testHookHandler.Load(); hook != nil {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -108,7 +108,7 @@ func (v *v16) begin(key, action string) (*conn, context.Context, context.CancelF
 					panic(r)
 				}
 			}()
-			hook(action)
+			(*hook)(action)
 		}()
 	}
 	return c, ctx, end, nil

@@ -24,10 +24,32 @@ import (
 // failed write calls the OnRequestCanceled handler with a GenericError
 // ("Request timed out") or InternalError; DeleteClient drops the queue and
 // pending state without calling the handler (the library's disconnect hook
-// fails those callbacks). Differences: no goroutine of its own; every
-// operation holds one mutex only briefly and never while writing or calling
-// back; timeouts are per-request timers; Stop is immediate and cancels
-// nothing (like the library's).
+// fails those callbacks). Differences: no pump goroutine of its own; one
+// mutex, never held while writing or calling back; per-request timers; Stop
+// is immediate and cancels nothing (like the library's).
+//
+// Calling contexts (ocpp-go v0.19.0; RE-VERIFY ON EVERY ocpp-go UPGRADE):
+//
+//   - SendRequest: from ocppj.Server.SendRequest, from
+//     ocpp1.6 centralSystem.SendRequestAsync, INSIDE callbackqueue.TryQueue,
+//     which holds the CallbackQueue mutex shared by ALL clients. So it must
+//     never write, cancel or call back into the library synchronously: the
+//     cancel path (OnRequestCanceled -> handleCanceledRequest -> Dequeue)
+//     would take that same non-reentrant mutex and freeze every charger (R98).
+//     It only queues and starts a goroutine (next) to dispatch.
+//   - CompleteRequest: from ocppj.Server.ocppMessageHandler on the
+//     charger's read loop, before the library's response handler (which
+//     Dequeues); no library lock held. It may write and cancel.
+//   - expire: our timer goroutine; no lock held. It writes and cancels.
+//   - next: our goroutines above only; writes via the ws server's Write
+//     (never blocks for long) and cancels with d.mu released.
+//   - CreateClient/DeleteClient: from ocppj.Server.onClientConnected/
+//     onClientDisconnected on the gateway's connection/teardown goroutines;
+//     no library lock held; they never write or call back.
+//   - Start/Stop/Set*: setup and shutdown, from ocppj.Server.Start/Stop and
+//     NewServer; they never call back.
+//   - The ServerState has its own lock; it is only ever taken after d.mu,
+//     and the library never holds it while calling the dispatcher.
 type dispatcher struct {
 	mu       sync.Mutex
 	running  bool
@@ -137,11 +159,15 @@ func (d *dispatcher) SendRequest(id string, req ocppj.RequestBundle) error {
 	}
 	q.queue = append(q.queue, req)
 	d.mu.Unlock()
-	d.next(id)
+	// Never on this goroutine: the caller holds the library's CallbackQueue
+	// mutex (see the calling contexts above).
+	go d.next(id)
 	return nil
 }
 
-// next writes the client's next request if none is outstanding.
+// next writes the client's next request if none is outstanding. It runs on
+// the dispatcher's own goroutines, a timer or a read loop: never while a
+// library lock is held by its caller.
 func (d *dispatcher) next(id string) {
 	for {
 		d.mu.Lock()

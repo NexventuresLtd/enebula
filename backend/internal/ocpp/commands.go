@@ -45,9 +45,18 @@ type command struct {
 	hard        bool
 }
 
+// Commands (RemoteStart, RemoteStop, ChangeAvailability, Reset) must not be
+// called synchronously from a SessionSink callback for the same charger:
+// from OnStatus/OnTransactionStarted/OnMeter/OnTransactionStopped they wait
+// on a charger whose next inbound call is held up behind the callback (one
+// at a time per connection); from OnConnected/OnDisconnected they run before
+// the connection's loops start, so they only time out. Call them from your
+// own goroutine after the callback returns. See SessionSink.
+
 // RemoteStart asks the charger to start a transaction on connectorNo for
 // idTag (RemoteStartTransaction). nil means Accepted: the transaction itself
-// begins only when the charger sends StartTransaction.
+// begins only when the charger sends StartTransaction. Not from a sink
+// callback for the same charger (see above).
 func (g *Gateway) RemoteStart(ctx context.Context, chargerID uuid.UUID, connectorNo int, idTag string) error {
 	if connectorNo < 1 || idTag == "" || len(idTag) > 20 {
 		return errors.New("ocpp: RemoteStart needs a connector number of 1 or more and an idTag of 1 to 20 characters")
@@ -57,13 +66,15 @@ func (g *Gateway) RemoteStart(ctx context.Context, chargerID uuid.UUID, connecto
 
 // RemoteStop asks the charger to stop a transaction (RemoteStopTransaction).
 // nil means Accepted: the transaction ends when StopTransaction arrives.
+// Not from a sink callback for the same charger (see above).
 func (g *Gateway) RemoteStop(ctx context.Context, chargerID uuid.UUID, ocppTxID int) error {
 	return g.command(ctx, chargerID, command{kind: cmdRemoteStop, txID: ocppTxID})
 }
 
 // ChangeAvailability makes a connector (0: the whole charger) Operative or
 // Inoperative. Scheduled (applied after the running transaction) is reported
-// as ErrRejected, like any status other than Accepted.
+// as ErrRejected, like any status other than Accepted. Not from a sink
+// callback for the same charger (see above).
 func (g *Gateway) ChangeAvailability(ctx context.Context, chargerID uuid.UUID, connectorNo int, available bool) error {
 	if connectorNo < 0 {
 		return errors.New("ocpp: ChangeAvailability needs a connector number of 0 or more")
@@ -71,7 +82,8 @@ func (g *Gateway) ChangeAvailability(ctx context.Context, chargerID uuid.UUID, c
 	return g.command(ctx, chargerID, command{kind: cmdChangeAvailability, connectorNo: connectorNo, available: available})
 }
 
-// Reset asks for a soft or hard reset.
+// Reset asks for a soft or hard reset. (Like every command: not from a sink
+// callback for the same charger; see above.)
 func (g *Gateway) Reset(ctx context.Context, chargerID uuid.UUID, hard bool) error {
 	return g.command(ctx, chargerID, command{kind: cmdReset, hard: hard})
 }

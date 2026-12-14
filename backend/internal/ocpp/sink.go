@@ -21,6 +21,22 @@ import (
 //
 // Duplicates are filtered before the sink: a replayed StartTransaction,
 // StopTransaction or meter sample is never passed on twice.
+//
+// Calls are made on the gateway's goroutines with a context that ends after
+// a timeout; a panic is recovered and logged. Commands from a sink:
+//
+//   - Never wait synchronously on a command (RemoteStart, RemoteStop,
+//     ChangeAvailability, Reset) to the SAME charger from OnStatus,
+//     OnTransactionStarted, OnMeter or OnTransactionStopped: the gateway
+//     handles one inbound call per connection at a time, so while the sink
+//     waits the charger's next call is not processed and the command can
+//     only end in ErrTimeout.
+//   - Never call a command synchronously from OnConnected or OnDisconnected:
+//     they run before the connection's read and write loops start (or after
+//     they ended), under that charger's lock, so the command only times out
+//     (and its frame may still go out later: outcome unknown).
+//
+// Send commands from your own goroutine, after the callback has returned.
 type SessionSink interface {
 	OnConnected(ctx context.Context, chargerID uuid.UUID) error
 	// OnDisconnected is called once per live connection that ends (clean

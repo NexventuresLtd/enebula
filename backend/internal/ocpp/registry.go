@@ -2,7 +2,6 @@ package ocpp
 
 import (
 	"crypto/tls"
-	"hash/fnv"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -223,19 +222,49 @@ type registry struct {
 	byCharger map[uuid.UUID]*conn
 	closed    bool
 
-	// locks serialise connect and disconnect bookkeeping per charger (striped,
-	// so the memory is bounded however many chargers exist).
-	locks [64]sync.Mutex
+	// locks serialise connect and disconnect bookkeeping (and the ordered
+	// connection sink calls) per charger: one lock object per charger, kept
+	// only while someone holds or waits for it, so a slow sink never delays
+	// another charger and memory stays bounded.
+	lmu   sync.Mutex
+	locks map[uuid.UUID]*chargerLock
+}
+
+type chargerLock struct {
+	mu   sync.Mutex
+	refs int // holders and waiters
 }
 
 func newRegistry() *registry {
-	return &registry{byKey: map[string]*conn{}, byCharger: map[uuid.UUID]*conn{}}
+	return &registry{byKey: map[string]*conn{}, byCharger: map[uuid.UUID]*conn{}, locks: map[uuid.UUID]*chargerLock{}}
 }
 
-func (r *registry) lockFor(id uuid.UUID) *sync.Mutex {
-	h := fnv.New32a()
-	_, _ = h.Write(id[:])
-	return &r.locks[h.Sum32()%uint32(len(r.locks))]
+// lockCharger takes the charger's own lock and returns its release.
+func (r *registry) lockCharger(id uuid.UUID) (unlock func()) {
+	r.lmu.Lock()
+	l := r.locks[id]
+	if l == nil {
+		l = &chargerLock{}
+		r.locks[id] = l
+	}
+	l.refs++
+	r.lmu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		r.lmu.Lock()
+		l.refs--
+		if l.refs == 0 {
+			delete(r.locks, id)
+		}
+		r.lmu.Unlock()
+	}
+}
+
+func (r *registry) locksLen() int {
+	r.lmu.Lock()
+	defer r.lmu.Unlock()
+	return len(r.locks)
 }
 
 // add registers c as the current connection of its charger and returns the

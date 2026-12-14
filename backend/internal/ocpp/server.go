@@ -299,6 +299,9 @@ func (s *wsServer) writePump(c *conn) {
 	for {
 		select {
 		case data := <-c.out:
+			if hook := s.g.testHookBeforeWrite.Load(); hook != nil {
+				(*hook)(c)
+			}
 			_ = c.ws.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.ws.WriteMessage(websocket.TextMessage, data); err != nil {
 				c.close(websocket.CloseGoingAway, "write_failed")
@@ -332,6 +335,9 @@ func (s *wsServer) teardown(c *conn) {
 		}
 		close(c.done)
 		_ = c.ws.Close()
+		if hook := s.g.testHookTeardown.Load(); hook != nil {
+			(*hook)(c)
+		}
 		if s.disconnected != nil {
 			s.disconnected(c)
 		}

@@ -28,12 +28,19 @@ func TestDispatcher_FIFOAndOneOutstanding(t *testing.T) {
 	for i := range 3 {
 		require.NoError(t, d.SendRequest("c", bundle(t, i)))
 	}
-	assert.Equal(t, []string{"m0"}, net.ids(), "one outstanding request")
+	waitIDs := func(want ...string) {
+		t.Helper()
+		require.Eventually(t, func() bool { return len(net.ids()) == len(want) }, time.Second, time.Millisecond)
+		time.Sleep(20 * time.Millisecond) // nothing more goes out
+		assert.Equal(t, want, net.ids())
+	}
+	waitIDs("m0")                // one outstanding request
 	d.CompleteRequest("c", "m1") // not the outstanding one: ignored
-	assert.Equal(t, []string{"m0"}, net.ids())
+	waitIDs("m0")
 	d.CompleteRequest("c", "m0")
+	waitIDs("m0", "m1")
 	d.CompleteRequest("c", "m1")
-	assert.Equal(t, []string{"m0", "m1", "m2"}, net.ids())
+	waitIDs("m0", "m1", "m2")
 	d.DeleteClient("c")
 	require.Error(t, d.SendRequest("c", bundle(t, 9)), "no client after DeleteClient")
 }

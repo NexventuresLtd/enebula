@@ -111,6 +111,15 @@ payments -> wallet; providers never touch the database
 admin, partner -> read queries over sessions, payments, wallet; audit.Write for every privileged action
 ```
 
+**Gateway-owned dispatcher.** `ocpp` replaces ocpp-go's `DefaultServerDispatcher` (the per-charger command
+queue) with its own `ocppj.ServerDispatcher` (`internal/ocpp/dispatcher.go`), because the library's single pump
+goroutine can block for good on its own capacity-1 channel and then freeze commands, answers and disconnects for
+every charger. Calling-context contract: `SendRequest` is called by ocpp1.6 inside its `CallbackQueue` lock (shared by
+all chargers), so it only queues and never writes, cancels or calls back on that goroutine; writes and cancellations
+happen on the dispatcher's own goroutines, timers and the chargers' read loops with no library lock held. The full
+list is at the top of `dispatcher.go`. **Re-verify it on every ocpp-go upgrade.** Sinks must not call commands
+synchronously from their callbacks for the same charger (see `SessionSink`).
+
 The OCPP gateway talks to the rest of the system **only** through `SessionSink` and its own command methods
 (`RemoteStart`, `RemoteStop`, `ChangeAvailability`, `Reset`). That boundary is also where manufacturer adapters
 attach (`docs/02`, section 4). Interfaces that exist so later phases need no rewrite: `payments.Provider`,

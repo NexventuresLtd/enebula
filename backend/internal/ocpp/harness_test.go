@@ -74,11 +74,23 @@ type recSink struct {
 	fail  map[string]bool
 	panic map[string]bool
 	delay map[string]time.Duration // sleep BEFORE recording the call
+	// slowCharger: every call for this charger sleeps slowBy first.
+	slowCharger uuid.UUID
+	slowBy      time.Duration
+}
+
+func (s *recSink) slowFor(id uuid.UUID, d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.slowCharger, s.slowBy = id, d
 }
 
 func (s *recSink) add(c sinkCall) error {
 	s.mu.Lock()
 	d, p := s.delay[c.kind], s.panic[c.kind]
+	if c.chargerID == s.slowCharger {
+		d += s.slowBy
+	}
 	s.mu.Unlock()
 	if d > 0 {
 		time.Sleep(d)
@@ -550,3 +562,5 @@ func requireNoServerGoroutines(t *testing.T) {
 	require.Eventually(t, func() bool { left = serverGoroutines(); return len(left) == 0 }, 10*time.Second,
 		20*time.Millisecond, "leaked: %v", left)
 }
+
+func ptr[T any](v T) *T { return &v }
