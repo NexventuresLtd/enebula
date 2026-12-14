@@ -55,8 +55,13 @@ func (s Scope) None() bool { return s.kind == scopeNone }
 // Org returns the one organization of an organization scope.
 func (s Scope) Org() (uuid.UUID, bool) { return s.org, s.kind == scopeOrg }
 
-// filter returns an SQL predicate restricting orgColumn to the scope,
-// appending its argument to args.
+// Predicate returns an SQL predicate restricting orgColumn (an organization
+// id column) to the scope, appending its argument to args: "TRUE" for
+// ScopeAll, "FALSE" for the zero scope, "<orgColumn> = $n" otherwise. Other
+// packages use it so their tenant-scoped queries follow the same rule.
+func (s Scope) Predicate(orgColumn string, args *[]any) string { return s.filter(orgColumn, args) }
+
+// filter is Predicate.
 func (s Scope) filter(orgColumn string, args *[]any) string {
 	switch s.kind {
 	case scopeAll:
