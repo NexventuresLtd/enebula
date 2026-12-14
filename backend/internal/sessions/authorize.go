@@ -322,6 +322,11 @@ type connector struct {
 	lastSeen                         *time.Time
 }
 
+// readConnector reads a connector's state; lock takes its row lock. The
+// occupied flag (an open session on it) is a fast, friendly refusal only:
+// a session committed by a transaction that did not take this lock (none
+// does today) could be missed, and it is the partial unique index
+// charging_sessions_one_active_per_connector that decides.
 func readConnector(ctx context.Context, q db.Querier, id uuid.UUID, lock bool) (connector, error) {
 	sql := `SELECT ch.id, s.enabled AND o.enabled, ch.enabled, cn.enabled, coalesce(cn.ocpp_status, ''),
 		       ch.connected, ch.last_seen_at, ch.is_simulated,

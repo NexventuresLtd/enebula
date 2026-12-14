@@ -253,6 +253,21 @@ func TestLoad_StartTimeoutBelowAuthLifetime(t *testing.T) {
 	assert.Equal(t, 3*time.Minute, cfg.AuthLifetime)
 }
 
+// TestLoad_StartTimeoutAboveCommandTimeout: START_TIMEOUT must outlast a
+// RemoteStart still in flight (OCPP_COMMAND_TIMEOUT plus the command grace),
+// or a session could be failed while its command may still be accepted.
+func TestLoad_StartTimeoutAboveCommandTimeout(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"OCPP_COMMAND_TIMEOUT": "60s", "START_TIMEOUT": "65s"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "START_TIMEOUT")
+	assert.Contains(t, err.Error(), "OCPP_COMMAND_TIMEOUT")
+
+	cfg, err := config.Load(env(map[string]string{"OCPP_COMMAND_TIMEOUT": "60s", "START_TIMEOUT": "66s"}))
+	require.NoError(t, err)
+	assert.Equal(t, 66*time.Second, cfg.StartTimeout)
+	assert.Equal(t, 5*time.Second, config.CommandGrace)
+}
+
 // prodOK is a production configuration with nothing wrong with it.
 func prodOK() config.Config {
 	var c config.Config

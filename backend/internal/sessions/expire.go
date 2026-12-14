@@ -22,7 +22,8 @@ const expireBatch = 500
 // loses cleanly. authorized is included so a session whose RemoteStart was
 // never sent (a crash between the two) cannot keep its hold. StartTimeout <
 // AuthLifetime, so the id_tag is valid for the whole window. It returns how
-// many sessions it failed.
+// many sessions it failed; a session that cannot be failed is logged and
+// skipped, and the first such error is returned after the whole batch.
 func (s *Service) ExpireStalledStarts(ctx context.Context) (int, error) {
 	cutoff := s.clock.Now().Add(-s.cfg.StartTimeout)
 	rows, err := s.pool.Query(ctx, `SELECT id, state FROM charging_sessions
@@ -44,16 +45,23 @@ func (s *Service) ExpireStalledStarts(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("sessions: finding stalled starts: %w", err)
 	}
 	n := 0
+	var first error
 	for _, x := range list {
 		moved, err := s.fail(ctx, x.id, x.state, failStartTimeout)
 		if err != nil {
-			return n, err
+			// One poisoned session must not keep the others' holds: log it,
+			// go on, and report the first error after the batch.
+			s.log.Error().Err(err).Str("session_id", x.id.String()).Msg("sessions: could not fail a stalled start")
+			if first == nil {
+				first = err
+			}
+			continue
 		}
 		if moved {
 			n++
 		}
 	}
-	return n, nil
+	return n, first
 }
 
 // Worker runs ExpireStalledStarts on a fixed cadence. Task 15's watchdog
@@ -62,6 +70,9 @@ type Worker struct {
 	svc   *Service
 	every time.Duration
 	log   zerolog.Logger
+
+	ticks     <-chan time.Time       // tests: replaces the ticker
+	afterTick func(n int, err error) // tests: told after each pass
 }
 
 // NewWorker builds a worker; logger may be nil.
@@ -78,19 +89,26 @@ func (w *Worker) Tick(ctx context.Context) (int, error) { return w.svc.ExpireSta
 
 // Run ticks until ctx ends.
 func (w *Worker) Run(ctx context.Context) {
-	t := time.NewTicker(w.every)
-	defer t.Stop()
+	ticks := w.ticks
+	if ticks == nil {
+		t := time.NewTicker(w.every)
+		defer t.Stop()
+		ticks = t.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
-			if n, err := w.Tick(ctx); err != nil {
-				if ctx.Err() == nil {
-					w.log.Error().Err(err).Msg("sessions: expiring stalled starts")
-				}
-			} else if n > 0 {
+		case <-ticks:
+			n, err := w.Tick(ctx)
+			switch {
+			case err != nil && ctx.Err() == nil:
+				w.log.Error().Err(err).Int("failed", n).Msg("sessions: expiring stalled starts")
+			case n > 0:
 				w.log.Info().Int("failed", n).Msg("sessions: failed sessions that never started")
+			}
+			if w.afterTick != nil {
+				w.afterTick(n, err)
 			}
 		}
 	}

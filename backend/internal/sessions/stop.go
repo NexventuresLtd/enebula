@@ -99,7 +99,7 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 	if err != nil {
 		return Session{}, err
 	}
-	if send && !s.spawn(func() { s.remoteStop(sessionID, chargerID, txID) }) {
+	if send && !s.spawn(sessionID, func() { s.remoteStop(sessionID, chargerID, txID) }) {
 		s.log.Warn().Str("session_id", sessionID.String()).Msg("sessions: shutting down, RemoteStop not sent")
 	}
 	return s.load(ctx, s.pool, sessionID)
@@ -124,7 +124,7 @@ func (a Actor) may(owner, org uuid.UUID) bool {
 
 func (s *Service) remoteStop(sessionID, chargerID uuid.UUID, txID int) {
 	ctx, cancel := context.WithTimeout(s.base, s.cfg.OCPPCommandTimeout+cmdGrace)
-	err := s.cmd.RemoteStop(ctx, chargerID, txID)
+	err := s.command(sessionID, func() error { return s.cmd.RemoteStop(ctx, chargerID, txID) })
 	cancel()
 
 	wctx, wcancel := s.writeCtx()

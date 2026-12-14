@@ -42,8 +42,8 @@ type Options struct {
 
 // cmdGrace is added to the gateway's own command timeout for the context a
 // command runs under, so the gateway's timer (which records the outcome)
-// normally fires first.
-const cmdGrace = 5 * time.Second
+// normally fires first. config.Load requires StartTimeout to exceed both.
+const cmdGrace = config.CommandGrace
 
 // writeTimeout bounds the database work after a command answered.
 const writeTimeout = 10 * time.Second
@@ -81,6 +81,8 @@ func NewService(o Options) (*Service, error) {
 		return nil, errors.New("sessions: StartTimeout must be positive and shorter than AuthLifetime")
 	case o.Cfg.OCPPCommandTimeout <= 0 || o.Cfg.OfflineAfter <= 0:
 		return nil, errors.New("sessions: OCPPCommandTimeout and OfflineAfter must be positive")
+	case o.Cfg.StartTimeout <= o.Cfg.OCPPCommandTimeout+cmdGrace:
+		return nil, errors.New("sessions: StartTimeout must exceed OCPPCommandTimeout plus the command grace")
 	}
 	s := &Service{pool: o.Pool, wallet: o.Wallet, qr: o.QR, cmd: o.Commander, resv: o.Reservations,
 		clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop()}
@@ -112,15 +114,39 @@ func (s *Service) Close() {
 // Wait blocks until the command goroutines started so far have finished.
 func (s *Service) Wait() { s.wg.Wait() }
 
-// spawn runs fn on the service's own goroutine (R97).
-func (s *Service) spawn(fn func()) bool {
+// spawn runs fn on the service's own goroutine (R97). A panic is recovered
+// and logged (without its value, which could carry an id_tag), so the API
+// process survives it.
+func (s *Service) spawn(sessionID uuid.UUID, fn func()) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
 		return false
 	}
-	s.wg.Go(fn)
+	s.wg.Go(func() {
+		defer func() {
+			if r := recover(); r != nil {
+				s.log.Error().Str("session_id", sessionID.String()).Msg("sessions: command goroutine panicked")
+			}
+		}()
+		fn()
+	})
 	return true
+}
+
+// errCommandPanicked: the Commander panicked. Whether the command reached the
+// charger is unknown, so it is handled like a timeout.
+var errCommandPanicked = fmt.Errorf("%w: the commander panicked", ErrCommandTimeout)
+
+// command runs a Commander call, turning a panic into errCommandPanicked.
+func (s *Service) command(sessionID uuid.UUID, call func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error().Str("session_id", sessionID.String()).Msg("sessions: commander panicked; outcome unknown")
+			err = errCommandPanicked
+		}
+	}()
+	return call()
 }
 
 // writeCtx is for the database work that records a command's outcome: it

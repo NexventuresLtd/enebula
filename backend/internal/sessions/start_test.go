@@ -50,6 +50,8 @@ func TestQRScanToCharging_FullPath(t *testing.T) {
 	assert.Equal(t, int64(1000), meterStart)
 	assert.True(t, used, "the authorization is marked used")
 	assert.False(t, e.holdReleased(id))
+	assertAuthExpired(t, e, id) // a used id_tag never authorizes another transaction
+	assert.Zero(t, e.count(`SELECT count(*) FROM notifications WHERE code = 'orphan_transaction'`))
 }
 
 func TestSessionNotChargingUntilStartTransaction(t *testing.T) {
@@ -185,10 +187,25 @@ func TestExpireStalledStarts_LeavesChargingAlone(t *testing.T) {
 
 func TestWorker_RunTicksUntilCancelled(t *testing.T) {
 	e := newEnv(t)
+	s := e.site()
+	c := e.customer(5000)
+	sess, err := e.svc.Authorize(e.ctx, sessions.AuthorizeInput{UserID: c.id, ConnectorID: s.conn[1],
+		QRToken: e.connectorToken(s.conn[1]), PIN: "1234", IdempotencyKey: uuid.NewString()})
+	require.NoError(t, err)
+	e.clk.Advance(e.cfg.StartTimeout + time.Second)
+
+	ticks := make(chan time.Time)
+	ticked := make(chan int)
+	w := sessions.NewWorker(e.svc, time.Hour, nil)
+	sessions.SetWorkerHooks(w, ticks, func(n int, err error) { assert.NoError(t, err); ticked <- n })
 	ctx, cancel := context.WithCancel(e.ctx)
 	done := make(chan struct{})
-	go func() { sessions.NewWorker(e.svc, 10*time.Millisecond, nil).Run(ctx); close(done) }()
-	time.Sleep(30 * time.Millisecond)
+	go func() { w.Run(ctx); close(done) }()
+	ticks <- e.clk.Now()
+	assert.Equal(t, 1, <-ticked)
+	assert.Equal(t, sessions.StateFailed, e.state(sess.ID))
+	ticks <- e.clk.Now()
+	assert.Equal(t, 0, <-ticked)
 	cancel()
 	select {
 	case <-done:
@@ -245,6 +262,8 @@ func TestStartTransaction_MismatchOrExpiredIgnored(t *testing.T) {
 	e.clk.Advance(e.cfg.AuthLifetime + time.Second)
 	require.NoError(t, e.svc.OnTransactionStarted(e.ctx, e.startTx(s, 1, id, 22)))
 	assert.Equal(t, sessions.StateStarting, e.state(id), "expired authorization")
+	assert.Zero(t, e.count(`SELECT count(*) FROM notifications WHERE code = 'orphan_transaction'`),
+		"a mismatch or an expired tag is not an orphan of this session")
 }
 
 // TestCommandsNeverSentSynchronously (R97): RemoteStart runs on the service's

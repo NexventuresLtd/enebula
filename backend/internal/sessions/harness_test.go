@@ -63,6 +63,7 @@ type fakeCmd struct {
 	gate     chan struct{}
 	entered  chan struct{}
 	inFlight atomic.Int32
+	panics   atomic.Bool // the next commands panic
 }
 
 type startCall struct {
@@ -96,10 +97,14 @@ func (f *fakeCmd) RemoteStart(ctx context.Context, chargerID uuid.UUID, connecto
 	defer f.inFlight.Add(-1)
 	f.mu.Lock()
 	f.starts = append(f.starts, startCall{chargerID, connectorNo, idTag})
-	err := f.startErr
 	f.mu.Unlock()
 	f.wait(ctx)
-	return err
+	if f.panics.Load() {
+		panic("commander exploded with id_tag " + idTag)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.startErr
 }
 
 func (f *fakeCmd) RemoteStop(ctx context.Context, chargerID uuid.UUID, txID int) error {
@@ -107,10 +112,14 @@ func (f *fakeCmd) RemoteStop(ctx context.Context, chargerID uuid.UUID, txID int)
 	defer f.inFlight.Add(-1)
 	f.mu.Lock()
 	f.stops = append(f.stops, stopCall{chargerID, txID})
-	err := f.stopErr
 	f.mu.Unlock()
 	f.wait(ctx)
-	return err
+	if f.panics.Load() {
+		panic("commander exploded")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stopErr
 }
 
 func (f *fakeCmd) setStartErr(err error) { f.mu.Lock(); f.startErr = err; f.mu.Unlock() }
@@ -423,6 +432,13 @@ func (e *env) idTag(sessionID uuid.UUID) string {
 	require.NoError(e.t, e.pool.QueryRow(e.ctx, `SELECT id_tag FROM charging_authorizations WHERE session_id = $1`,
 		sessionID).Scan(&tag))
 	return tag
+}
+
+func (e *env) balance(c customer) wallet.Balance {
+	e.t.Helper()
+	b, err := e.ws.Balance(e.ctx, c.walletID)
+	require.NoError(e.t, err)
+	return b
 }
 
 func (e *env) holdReleased(sessionID uuid.UUID) bool {

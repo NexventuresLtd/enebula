@@ -9,9 +9,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/enebula/charge/internal/alerts"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/ocpp"
 )
+
+// orphanAlert is the staff alert for an accepted transaction no session takes.
+const orphanAlert = "orphan_transaction"
 
 // OnTransactionStarted is the gateway's report of an accepted
 // StartTransaction (ocpp.SessionSink; Task 15 adds the other callbacks). It
@@ -24,8 +28,11 @@ import (
 // the authorization used.
 //
 // Anything else is ignored and logged (the gateway has already answered the
-// charger): an unknown or mismatched tag, an expired or used authorization,
-// a session in another state. A replay of the same transaction is a no-op.
+// charger): an unknown or mismatched tag, an expired authorization, a session
+// in another state. When the authorization was already used or the session
+// failed, a durable orphan_transaction alert (subject: the session, never the
+// id_tag) is raised as well. A replay of the same transaction is a no-op.
+// Marking the authorization used also expires it.
 // It never sends a command (R97) and returns quickly.
 //
 // Locks: the session row, then its authorization (the order failTx uses).
@@ -86,8 +93,21 @@ func (s *Service) startedTx(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID,
 	switch {
 	case chargerID != st.ChargerID || connectorNo != st.ConnectorNo:
 		return "charger_or_connector_mismatch", nil
-	case used:
-		return "authorization_used", nil
+	case used || state == StateFailed:
+		// The gateway accepted a transaction no session will bill: the
+		// charger may be delivering energy for free. Staff must stop it
+		// and reconcile (Task 15 automates this).
+		outcome := "authorization_used"
+		if !used {
+			outcome = "session_failed"
+		}
+		if err := alerts.Raise(ctx, tx, orphanAlert, sessionID.String(), fmt.Sprintf(
+			"Charger %s started OCPP transaction %d for session %s, which cannot take it (%s). "+
+				"Stop the transaction on the charger and reconcile.",
+			st.ChargerID, st.OCPPTxID, sessionID, outcome)); err != nil {
+			return "", err
+		}
+		return outcome, nil
 	case !expires.After(now):
 		return "authorization_expired", nil
 	}
@@ -109,7 +129,10 @@ func (s *Service) startedTx(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID,
 	if !moved {
 		return "", fmt.Errorf("sessions: session %s left starting under its lock", sessionID)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE charging_authorizations SET used_at = $2 WHERE session_id = $1`, sessionID, now); err != nil {
+	// Used is also expired: the gateway authorizes on expires_at, so a used
+	// tag must not start another (unbilled) transaction later.
+	if _, err := tx.Exec(ctx, `UPDATE charging_authorizations SET used_at = $2, expires_at = least(expires_at, $2)
+		WHERE session_id = $1`, sessionID, now); err != nil {
 		return "", fmt.Errorf("sessions: marking authorization used: %w", err)
 	}
 	return "", nil

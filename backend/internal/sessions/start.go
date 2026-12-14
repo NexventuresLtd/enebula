@@ -43,7 +43,7 @@ func (s *Service) Start(ctx context.Context, sessionID uuid.UUID) error {
 	if err != nil || !moved {
 		return err
 	}
-	if !s.spawn(func() { s.remoteStart(sessionID, chargerID, connectorNo, tag) }) {
+	if !s.spawn(sessionID, func() { s.remoteStart(sessionID, chargerID, connectorNo, tag) }) {
 		// Shutting down: the session stays start_requested and
 		// ExpireStalledStarts fails it and releases the hold.
 		s.log.Warn().Str("session_id", sessionID.String()).Msg("sessions: shutting down, RemoteStart not sent")
@@ -53,7 +53,7 @@ func (s *Service) Start(ctx context.Context, sessionID uuid.UUID) error {
 
 func (s *Service) remoteStart(sessionID, chargerID uuid.UUID, connectorNo int, tag string) {
 	ctx, cancel := context.WithTimeout(s.base, s.cfg.OCPPCommandTimeout+cmdGrace)
-	err := s.cmd.RemoteStart(ctx, chargerID, connectorNo, tag)
+	err := s.command(sessionID, func() error { return s.cmd.RemoteStart(ctx, chargerID, connectorNo, tag) })
 	cancel()
 
 	wctx, wcancel := s.writeCtx()
