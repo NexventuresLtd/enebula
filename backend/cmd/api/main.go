@@ -30,6 +30,7 @@ import (
 	"github.com/enebula/charge/internal/payments/simulator"
 	"github.com/enebula/charge/internal/qr"
 	"github.com/enebula/charge/internal/server"
+	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/tariff"
 	"github.com/enebula/charge/internal/wallet"
@@ -144,6 +145,17 @@ func run() error {
 		}
 		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
 			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
+
+		// Charging sessions. No Commander yet: Task 15 wires the gateway
+		// (sessions.GatewayCommander) with the sessions sink; until then
+		// starting a session answers 503 charging_unavailable.
+		sessionSvc, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: walletSvc, QR: qrSvc,
+			Clock: clock.Real, Cfg: cfg, Logger: &logger})
+		if err != nil {
+			return err
+		}
+		defer sessionSvc.Close()
+		mounts = append(mounts, sessions.Mount(sessionSvc, rdb))
 
 		// The gateway stops (and is waited for) before the pool closes.
 		ocppDone := startOCPP(runCtx, cfg, pool, rdb, stationSvc, logger)
