@@ -1,0 +1,66 @@
+/*
+ * Enebula Charge theme — the single source of colours, type and radii.
+ * Components use these through Tailwind utilities (bg-brand-600, text-navy-900,
+ * font-sans, …). Never write literal hex values in components.
+ *
+ * Brand: logo green #00a735 (brand-600), navy #0b1d3a (navy-900), slate
+ * neutrals (Tailwind's slate scale), white surfaces. No gradients.
+ *
+ * Contrast note: white text on brand-600 is ~3.2:1 (large/bold text only), so
+ * filled buttons and links use brand-700 (#15803d, ~5:1); brand-600 is for the
+ * logo, accents, focus rings and the active-tab indicator.
+ */
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Green ramp from Tailwind's green scale, with 600 = the logo green. */
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-200: #bbf7d0;
+  --color-brand-300: #86efac;
+  --color-brand-400: #4ade80;
+  --color-brand-500: #22c55e;
+  --color-brand-600: #00a735;
+  --color-brand-700: #15803d;
+  --color-brand-800: #166534;
+  --color-brand-900: #14532d;
+  --color-brand-950: #052e16;
+
+  /* Navy (headings, admin chrome). */
+  --color-navy-50: #f1f4f9;
+  --color-navy-100: #dde4ef;
+  --color-navy-700: #1f3557;
+  --color-navy-800: #142846;
+  --color-navy-900: #0b1d3a;
+  --color-navy-950: #07142a;
+
+  /* Semantic aliases. */
+  --color-danger-50: #fef2f2;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-warning-50: #fffbeb;
+  --color-warning-600: #d97706;
+  --color-warning-800: #92400e;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    font-family: var(--font-sans);
+  }
+  /* Figures that change (money, energy, time) never jump. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

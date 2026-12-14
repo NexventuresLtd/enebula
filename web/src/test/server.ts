@@ -1,0 +1,23 @@
+import { setupServer } from 'msw/node'
+import { http, HttpResponse } from 'msw'
+
+/** Error envelope as the API writes it. */
+export function apiError(status: number, code: string, message = code, extra: Record<string, unknown> = {}) {
+  return HttpResponse.json({ error: { code, message, request_id: 'req-test', ...extra } }, { status })
+}
+
+/** Success envelope as the API writes it. */
+export function apiOk(data: unknown, meta?: unknown, status = 200) {
+  return HttpResponse.json(meta === undefined ? { data } : { data, meta }, { status })
+}
+
+/**
+ * Default handlers: nobody is signed in (the refresh cookie is missing), so
+ * bootstrap ends anonymous. Tests override per case with server.use(...).
+ */
+export const defaultHandlers = [
+  http.post('*/api/v1/auth/refresh', () => apiError(401, 'refresh_invalid', 'Your session has ended. Please sign in again.')),
+  http.post('*/api/v1/auth/logout', () => apiOk({ signed_out: true })),
+]
+
+export const server = setupServer(...defaultHandlers)

@@ -1,0 +1,148 @@
+import { useState, type FormEvent } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { Button } from '../../components/Button'
+import { Field, TextInput } from '../../components/Field'
+import { FormError } from '../../components/FormError'
+import { PhoneInput } from '../../components/PhoneInput'
+import { homeFor } from '../../app/roles'
+import { ApiError } from '../../lib/api'
+import { requestOtp, safeNext, verifyOtp } from '../../lib/auth'
+import { errorMessage } from '../../lib/errors'
+import { DEFAULT_DIAL_CODE, toInternational } from '../../lib/phone'
+import { AuthLayout } from './AuthLayout'
+
+/** Customer sign-in: phone → SMS code (POST /auth/otp/request, /auth/otp/verify). */
+export default function SignIn() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [step, setStep] = useState<'phone' | 'code'>('phone')
+  const [phone, setPhone] = useState(DEFAULT_DIAL_CODE)
+  const [sentTo, setSentTo] = useState('')
+  const [code, setCode] = useState('')
+  const [devCode, setDevCode] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [staffAccount, setStaffAccount] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function sendCode(e?: FormEvent) {
+    e?.preventDefault()
+    setError(null)
+    setStaffAccount(false)
+    const intl = toInternational(phone)
+    if (intl === '' || intl === DEFAULT_DIAL_CODE) {
+      setError(t('auth.phoneRequired'))
+      return
+    }
+    setBusy(true)
+    try {
+      const res = await requestOtp(intl)
+      setSentTo(intl)
+      setDevCode(res.dev_code ?? null)
+      setCode('')
+      setStep('code')
+    } catch (err) {
+      setError(errorMessage(t, err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verify(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    if (!/^\d{6}$/.test(code)) {
+      setError(t('auth.codeRequired'))
+      return
+    }
+    setBusy(true)
+    try {
+      const s = await verifyOtp(sentTo, code)
+      navigate(safeNext(params.get('next')) ?? homeFor(s.user.role), { replace: true })
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'use_staff_login') setStaffAccount(true)
+      else setError(errorMessage(t, err))
+      setBusy(false)
+    }
+  }
+
+  const expired = params.get('expired') === '1'
+  const notice = expired ? (
+    <p role="status" className="mb-4 rounded-lg bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
+      {t('auth.sessionEnded')}
+    </p>
+  ) : null
+
+  const staffNotice = staffAccount && (
+    <div role="alert" className="my-3 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+      <p>{t('errors.use_staff_login')}</p>
+      <Link to="/staff/signin" className="mt-1 inline-block font-semibold underline underline-offset-2">
+        {t('auth.goToStaff')}
+      </Link>
+    </div>
+  )
+
+  return (
+    <AuthLayout
+      title={step === 'phone' ? t('auth.signInTitle') : t('auth.codeTitle')}
+      subtitle={step === 'phone' ? t('auth.signInSubtitle') : t('auth.codeSentTo', { phone: sentTo })}
+      notice={notice}
+      footer={
+        <Link to="/staff/signin" className="font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900">
+          {t('auth.staffLink')}
+        </Link>
+      }
+    >
+      {step === 'phone' ? (
+        <form onSubmit={sendCode} noValidate>
+          <Field label={t('auth.phoneLabel')} hint={t('auth.phoneHint')}>
+            {(p) => <PhoneInput {...p} value={phone} onChange={(e) => setPhone(e.target.value)} autoFocus />}
+          </Field>
+          <FormError>{error}</FormError>
+          <Button type="submit" block busy={busy}>
+            {busy ? t('auth.sending') : t('auth.sendCode')}
+          </Button>
+        </form>
+      ) : (
+        <form onSubmit={verify} noValidate>
+          {devCode && (
+            <div role="note" className="mb-4 rounded-lg border border-dashed border-warning-600 bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+              <p className="font-semibold">
+                {t('auth.devCodeLabel')}: <span className="font-mono tabular text-base tracking-widest">{devCode}</span>
+              </p>
+              <p className="mt-0.5 text-xs">{t('auth.devCodeHint')}</p>
+            </div>
+          )}
+          <Field label={t('auth.codeLabel')}>
+            {(p) => (
+              <TextInput
+                {...p}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                className="tabular tracking-[0.4em]"
+                autoFocus
+              />
+            )}
+          </Field>
+          <FormError>{error}</FormError>
+          {staffNotice}
+          <Button type="submit" block busy={busy}>
+            {busy ? t('auth.verifying') : t('auth.verify')}
+          </Button>
+          <div className="mt-3 flex justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setStep('phone')} disabled={busy}>
+              {t('auth.changeNumber')}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => void sendCode()} disabled={busy}>
+              {t('auth.resend')}
+            </Button>
+          </div>
+        </form>
+      )}
+    </AuthLayout>
+  )
+}

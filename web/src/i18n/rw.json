@@ -1,0 +1,360 @@
+{
+  "_meta": {
+    "draft": true,
+    "note": "DRAFT translation: needs review by a native Kinyarwanda speaker before launch. Legal text also needs counsel review."
+  },
+  "app": {
+    "name": "Enebula Charge",
+    "skipToContent": "Jya ku bikubiyemo",
+    "home": "Ahabanza ha Enebula Charge"
+  },
+  "common": {
+    "loading": "Biratunganywa…",
+    "tryAgain": "Ongera ugerageze",
+    "cancel": "Hagarika",
+    "confirm": "Emeza",
+    "close": "Funga",
+    "back": "Subira inyuma",
+    "continue": "Komeza",
+    "refresh": "Vugurura",
+    "optional": "(si ngombwa)",
+    "dismiss": "Funga",
+    "comingSoon": "Bizaza mu cyiciro gikurikira",
+    "comingSoonHint": "Uru rupapuro ruri muri gahunda ya porogaramu kandi ruzubakwa mu cyiciro gikurikira.",
+    "notFoundTitle": "Urupapuro ntirwabonetse",
+    "notFoundBody": "Urupapuro ushaka ntiruhari cyangwa rwimuwe.",
+    "goHome": "Jya ahabanza",
+    "openMenu": "Fungura menu",
+    "closeMenu": "Funga menu"
+  },
+  "lang": {
+    "label": "Ururimi"
+  },
+  "nav": {
+    "customer": "Ibyingenzi",
+    "map": "Ikarita",
+    "wallet": "Konti",
+    "charge": "Shyira umuriro",
+    "history": "Amateka",
+    "account": "Umwirondoro",
+    "admin": "Ubuyobozi",
+    "dashboard": "Incamake",
+    "stations": "Sitasiyo",
+    "chargers": "Imashini zishyira umuriro",
+    "sessions": "Ibikorwa byo gushyira umuriro",
+    "payments": "Ubwishyu",
+    "customers": "Abakiriya",
+    "organizations": "Ibigo",
+    "audit": "Igitabo cy'igenzura",
+    "partner": "Umufatanyabikorwa",
+    "summary": "Incamake"
+  },
+  "area": {
+    "admin": "Ubuyobozi",
+    "partner": "Urubuga rw'abafatanyabikorwa"
+  },
+  "roles": {
+    "super_admin": "Umuyobozi mukuru",
+    "enebula_admin": "Umuyobozi wa Enebula",
+    "operations_manager": "Ushinzwe ibikorwa",
+    "station_manager": "Ushinzwe sitasiyo",
+    "partner_admin": "Umuyobozi w'umufatanyabikorwa",
+    "partner_staff": "Umukozi w'umufatanyabikorwa",
+    "customer": "Umukiriya",
+    "support_agent": "Ushinzwe gufasha abakiriya"
+  },
+  "account": {
+    "menu": "Menu y'umwirondoro",
+    "title": "Umwirondoro",
+    "signedInAs": "Winjiye nka {{name}}",
+    "phone": "Nimero ya telefoni",
+    "email": "Imeyili",
+    "name": "Izina",
+    "legal": "Amategeko",
+    "terms": "Amabwiriza n'Amasezerano",
+    "privacy": "Politiki y'Ibanga",
+    "signOut": "Sohoka",
+    "signIn": "Injira"
+  },
+  "auth": {
+    "signInTitle": "Injira",
+    "signInSubtitle": "Koresha nimero ya telefoni yawe. Turakoherereza kode y'imibare 6 kuri SMS.",
+    "phoneLabel": "Nimero ya telefoni",
+    "phoneHint": "Nimero zo mu Rwanda zishobora gutangirwa na 07; ibindi bihugu bisaba + n'inomero y'igihugu.",
+    "sendCode": "Ohereza kode",
+    "sending": "Kohereza…",
+    "codeTitle": "Andika kode",
+    "codeSentTo": "Twohereje kode y'imibare 6 kuri {{phone}}.",
+    "codeLabel": "Kode y'imibare 6",
+    "verify": "Emeza winjire",
+    "verifying": "Kugenzura…",
+    "changeNumber": "Hindura nimero",
+    "resend": "Ohereza kode nshya",
+    "devCodeLabel": "Kode yo mu igerageza",
+    "devCodeHint": "Igaragara gusa kuko API ikora mu buryo bw'igerageza. Ntizigera igaragara mu mikoreshereze nyayo.",
+    "phoneRequired": "Andika nimero ya telefoni yawe.",
+    "codeRequired": "Andika kode y'imibare 6.",
+    "staffTitle": "Kwinjira kw'abakozi",
+    "staffSubtitle": "Ku bakozi ba Enebula n'abafatanyabikorwa.",
+    "emailLabel": "Imeyili",
+    "passwordLabel": "Ijambo ry'ibanga",
+    "credentialsRequired": "Andika imeyili n'ijambo ry'ibanga.",
+    "signIn": "Injira",
+    "signingIn": "Kwinjira…",
+    "goToStaff": "Jya aho abakozi binjirira",
+    "staffLink": "Uri umukozi cyangwa umufatanyabikorwa? Injira ukoresheje imeyili",
+    "customerLink": "Uri umukiriya? Injira ukoresheje nimero ya telefoni",
+    "legalNotice": "Ukomeje, wemera <terms>Amabwiriza n'Amasezerano</terms> na <privacy>Politiki y'Ibanga</privacy>.",
+    "sessionEnded": "Igihe cyawe cyarangiye. Ongera winjire."
+  },
+  "errors": {
+    "generic": "Habaye ikibazo.",
+    "network_error": "Ntibishoboye kugera kuri seriveri.",
+    "internal_error": "Habaye ikibazo iwacu. Ongera ugerageze.",
+    "invalid_phone": "Andika nimero nyayo, urugero 0788 123 456.",
+    "otp_invalid": "Iyo kode si yo. Reba SMS wongere ugerageze.",
+    "otp_expired": "Iyo kode yataye agaciro. Saba indi nshya.",
+    "otp_locked": "Kode zitari zo zabaye nyinshi. Saba kode nshya.",
+    "rate_limited": "Wagerageje inshuro nyinshi. Tegereza gato wongere ugerageze.",
+    "temporarily_unavailable": "Ntidushobora kohereza kode ubu. Ongera ugerageze mu kanya.",
+    "invalid_credentials": "Imeyili cyangwa ijambo ry'ibanga si byo.",
+    "account_suspended": "Iyi konti yarahagaritswe. Andikira info@enebularw.com.",
+    "use_staff_login": "Iyi nimero ni iy'umukozi. Injira ukoresheje imeyili n'ijambo ry'ibanga.",
+    "unauthorized": "Ongera winjire.",
+    "forbidden": "Nta burenganzira ufite bwo kubona ibi."
+  },
+  "states": {
+    "loadFailed": "Ntibyashobotse kuboneka.",
+    "nothingHere": "Nta kintu kirahari."
+  },
+  "toast": {
+    "region": "Amatangazo"
+  },
+  "pages": {
+    "map": "Sitasiyo zishyira umuriro",
+    "station": "Sitasiyo",
+    "qr": "Imashini ishyira umuriro",
+    "scan": "Sikana imashini",
+    "scanHint": "Sikana kode ya QR iri ku mashini kugira ngo utangire. Gusikana ukoresheje kamera bizaza mu cyiciro gikurikira.",
+    "wallet": "Konti",
+    "topup": "Shyira amafaranga kuri konti",
+    "charge": "Tangira gushyira umuriro",
+    "session": "Igikorwa cyo gushyira umuriro",
+    "receipt": "Inyemezabwishyu",
+    "history": "Amateka",
+    "adminDashboard": "Incamake",
+    "adminStations": "Sitasiyo",
+    "adminChargers": "Imashini zishyira umuriro",
+    "adminCharger": "Imashini ishyira umuriro",
+    "adminSessions": "Ibikorwa byo gushyira umuriro",
+    "adminPayments": "Ubwishyu",
+    "adminCustomers": "Abakiriya",
+    "adminOrganizations": "Ibigo",
+    "adminAudit": "Igitabo cy'igenzura",
+    "partnerSummary": "Incamake",
+    "partnerChargers": "Imashini zishyira umuriro",
+    "partnerSessions": "Ibikorwa byo gushyira umuriro"
+  },
+  "legal": {
+    "draftNotice": "Umushinga — utegereje gusuzumwa n'abanyamategeko. Iyi nyandiko ishobora guhinduka mbere yo gutangira.",
+    "lastUpdated": "Byavuguruwe bwa nyuma: {{date}}",
+    "backToApp": "Subira muri porogaramu",
+    "contents": "Ibikubiyemo",
+    "terms": {
+      "title": "Amabwiriza n'Amasezerano",
+      "intro": "Aya mabwiriza akurikizwa iyo ukoresha Enebula Charge: porogaramu ya interineti n'imashini zishyira umuriro z'urusobe rwa Enebula mu Rwanda. Iyo ufunguye konti cyangwa utangiye gushyira umuriro, uba uyemeye.",
+      "sections": {
+        "service": {
+          "title": "1. Serivisi",
+          "body": [
+            "Enebula Charge igufasha kubona imashini zishyira umuriro, gusikana kode ya QR y'imashini, kwishyura ukoresheje konti wishyuriye mbere no gushyira umuriro mu modoka y'amashanyarazi. Enebula ni yo icunga imashini; zimwe ziri ahantu h'abafatanyabikorwa nka hoteli.",
+            "Kuboneka kw'imashini kugaragazwa muri porogaramu ni amakuru gusa, si ugufatira umwanya."
+          ]
+        },
+        "account": {
+          "title": "2. Konti yawe",
+          "body": [
+            "Winjira ukoresheje nimero ya telefoni yawe na kode ikoreshwa rimwe ikoherezwa kuri SMS. Rinda telefoni yawe n'umubare w'ibanga (PIN) wa konti: ni wowe ubazwa ibikorerwa kuri konti yawe.",
+            "Tumenyeshe ako kanya niba ukeka ko undi muntu yakoresheje konti yawe. Dushobora guhagarika konti itubahiriza aya mabwiriza."
+          ]
+        },
+        "wallet": {
+          "title": "3. Konti y'amafaranga yishyuwe mbere",
+          "body": [
+            "Gushyira umuriro byishyurwa mbere. Ushyira amafaranga y'u Rwanda (RWF) kuri konti ukoresheje mobile money, kandi buri gikorwa cyishyurwa avuye kuri iyo konti.",
+            "Amafaranga make ashobora gushyirwa kuri konti agenwa na Enebula kandi agaragazwa muri porogaramu mbere yo kwishyura.",
+            "Amafaranga ashyirwa kuri konti ari uko gusa utanga serivisi yo kwishyura yemeje ubwishyu.",
+            "Amafaranga ari kuri konti si ubwizigame bwo muri banki, ntabyara inyungu kandi ntashobora kwimurirwa undi muntu.",
+            "Umubare w'ibanga (PIN) w'imibare 4 urinda gushyira umuriro. Nyuma ya PIN 3 zitari zo, konti irafungwa kugeza wongeye gushyiraho amafaranga."
+          ]
+        },
+        "charging": {
+          "title": "4. Gushyira umuriro n'umutekano",
+          "body": [
+            "Igiciro cya kWh kigaragazwa mbere yo gutangira kandi kirimo TVA. Wishyura ingufu zatanzwe nk'uko imashini yazipimye.",
+            "Mu gihe ushyira umuriro, amafaranga runaka ashobora gufatirwa kuri konti yawe; asigaye arekurwa igikorwa kirangiye.",
+            "Igikorwa gihagarara iyo ugihagaritse, iyo imodoka cyangwa umugozi ubihagaritse, cyangwa ubwacyo iyo amafaranga ari kuri konti ashize.",
+            "Kurikiza amabwiriza y'umutekano ari kuri sitasiyo, koresha ibikoresho bidafite ikibazo n'icyuma gikwiye, kandi umenyeshe abakozi b'aho n'abacu ikibazo cyangwa akaga ako ari ko kose. Mu gihe cy'impanuka, hagarika gushyira umuriro kandi witarure ibikoresho.",
+            "Ni wowe ubazwa imodoka yawe no kuba ihuye n'imashini."
+          ]
+        },
+        "refunds": {
+          "title": "5. Gusubizwa amafaranga n'impaka",
+          "body": [
+            "Niba igikorwa cyakwishyujwe nabi, cyangwa amafaranga yakuweho ntashyirwe kuri konti yawe, twandikire uduhe nimero y'inyemezabwishyu cyangwa indangamwishyu. Dusuzuma buri busabe kandi tugakosora amakosa yemejwe kuri konti yawe.",
+            "Ushobora gusaba gusubizwa amafaranga atakoreshejwe ari kuri konti. Enebula igena uburyo bwo kuyasubiza, hakurikijwe amategeko."
+          ]
+        },
+        "acceptableUse": {
+          "title": "6. Imikoreshereze yemewe",
+          "body": [
+            "Ntukangize imashini, ntugerageze kwinjira muri konti z'abandi, ntuhungabanye serivisi kandi ntukore ubwishyu bw'uburiganya.",
+            "Imura imodoka yawe igikorwa kirangiye kugira ngo abandi bashobore gushyira umuriro."
+          ]
+        },
+        "liability": {
+          "title": "7. Uburyozwe",
+          "body": [
+            "Duharanira ko imashini na porogaramu bihora bikora ariko ntidushobora kwemeza serivisi idahagarara na rimwe.",
+            "Mu rugero amategeko yemera, Enebula ntibazwa igihombo kitaziguye, cyangwa ibyangiritse bitewe n'imikoreshereze mibi, imodoka zidahuye n'imashini cyangwa ibintu birenze ubushobozi bwacu. Nta kintu muri aya mabwiriza kigabanya uburenganzira uhabwa n'amategeko y'u Rwanda arengera umuguzi."
+          ]
+        },
+        "law": {
+          "title": "8. Amategeko akurikizwa",
+          "body": [
+            "Aya mabwiriza agengwa n'amategeko ya Repubulika y'u Rwanda. Tubanza kugerageza gukemura impaka mu bwumvikane; bitabaye ibyo, zishyikirizwa inkiko zibifitiye ububasha mu Rwanda."
+          ]
+        },
+        "changes": {
+          "title": "9. Guhindura aya mabwiriza",
+          "body": [
+            "Dushobora guhindura aya mabwiriza. Itariki iri hejuru igaragaza verisiyo ikurikizwa, kandi impinduka z'ingenzi zitangazwa muri porogaramu mbere y'uko zitangira gukurikizwa."
+          ]
+        },
+        "contact": {
+          "title": "10. Aho wabariza",
+          "body": [
+            "Ibibazo bijyanye n'aya mabwiriza: info@enebularw.com."
+          ]
+        }
+      }
+    },
+    "privacy": {
+      "title": "Politiki y'Ibanga",
+      "intro": "Iyi politiki isobanura amakuru bwite Enebula Charge ibika, impamvu, abashobora kuyabona, igihe tuyabika n'uburenganzira bwawe hakurikijwe Itegeko N° 058/2021 ryo ku wa 13/10/2021 rirengera amakuru bwite n'ibanga ry'umuntu (u Rwanda).",
+      "sections": {
+        "controller": {
+          "title": "1. Abo turi bo",
+          "body": [
+            "Enebula icunga urusobe rw'imashini zishyira umuriro mu modoka z'amashanyarazi rwa Enebula Charge mu Rwanda kandi ni yo igenzura amakuru bwite asobanurwa hano. Aho wabariza: info@enebularw.com."
+          ]
+        },
+        "data": {
+          "title": "2. Amakuru bwite tubika",
+          "body": [
+            "Tubika gusa ibyo dukeneye kugira ngo dukoreshe konti yawe, amafaranga yawe n'ibikorwa byawe byo gushyira umuriro:"
+          ],
+          "items": [
+            "Nimero ya telefoni yawe: iranga konti yawe kandi ni yo yakira kode zo kwinjira. Iyo abandi bayibonye mu bikoresho byacu, urugero abafatanyabikorwa, igaragara ihishe igice (nka +25078*****56).",
+            "Izina ryawe, niba uhisemo kuritanga (si ngombwa).",
+            "Imeyili yawe, ari uko gusa uyitanze (si ngombwa). Abakozi binjira bakoresheje imeyili.",
+            "Konti yawe n'igitabo cyayo: amafaranga ariho, buri yinjiye n'asohotse, n'ishusho ihishe (hash) ya PIN yawe (nta na rimwe PIN ubwayo).",
+            "Amakuru y'ubwishyu bw'amafaranga washyize kuri konti: umubare, uburyo (MTN MoMo cyangwa Airtel Money), uko byagenze, indangamwishyu yacu, indangamwishyu y'utanga serivisi yo kwishyura, na nimero ya telefoni yakoreshejwe mu kwishyura na mobile money.",
+            "Amateka yawe yo gushyira umuriro: sitasiyo n'icyuma wakoresheje, igihe watangiriye n'igihe warangirije, ingufu zatanzwe, igiciro n'inyemezabwishyu.",
+            "Ibitabo by'umutekano n'igenzura: aderesi ya IP y'igikoresho cyagerageje kwinjira cyangwa cyakoze impinduka ikomeye, hamwe n'itariki, isaha n'inomero iranga icyo cyifuzo.",
+            "Amakuru y'umutekano wo kwinjira: kode zikoreshwa rimwe n'ibimenyetso by'igihe cyo kwinjira (refresh), bibikwa gusa mu ishusho ihishe kandi mu gihe gito."
+          ]
+        },
+        "notStored": {
+          "title": "3. Ibyo tutabika",
+          "body": [
+            "Aho uherereye. Niba ubyemeye, aho telefoni yawe iri bikoreshwa gusa mu gushaka sitasiyo zikwegereye: byoherezwa hamwe n'ubwo bushakashatsi kandi ntibibikwa cyangwa ngo bihuzwe na konti yawe.",
+            "PIN yawe ya mobile money cyangwa amakuru y'ikarita ya banki."
+          ]
+        },
+        "purposes": {
+          "title": "4. Impamvu tuyakoresha",
+          "items": [
+            "Gufungura no kurinda konti yawe no kukwinjiza ukoresheje kode zikoreshwa rimwe.",
+            "Gucunga konti yawe y'amafaranga yishyuwe mbere no gutunganya ishyirwa ry'amafaranga kuri konti hamwe n'abatanga serivisi zo kwishyura.",
+            "Gutangira, gukurikirana, guhagarika no kwishyuza ibikorwa byo gushyira umuriro no gutanga inyemezabwishyu.",
+            "Kubara no kwishyura abafatanyabikorwa bakira imashini zacu.",
+            "Kurinda umutekano wa serivisi: gukumira uburiganya n'imikoreshereze mibi, gukora iperereza ku bibazo, kubika ibitabo by'igenzura.",
+            "Kubahiriza inshingano zacu z'amategeko, iz'ibaruramari n'iz'imisoro.",
+            "Gusubiza ibibazo byawe n'ibirego."
+          ]
+        },
+        "legalBasis": {
+          "title": "5. Ishingiro ry'amategeko",
+          "body": [
+            "Dukoresha amakuru yawe kugira ngo twubahirize amasezerano tugirana nawe (konti, amafaranga no gushyira umuriro), twubahirize inshingano z'amategeko (inyandiko z'imari n'imisoro), no ku nyungu zacu zemewe zo kurinda umutekano wa serivisi, nk'uko Itegeko N° 058/2021 ribyemera. Iyo dushingiye ku ruhushya rwawe, urugero ku hantu telefoni yawe iri, ushobora kurwisubiraho igihe icyo ari cyo cyose."
+          ]
+        },
+        "recipients": {
+          "title": "6. Ababona amakuru yawe",
+          "items": [
+            "Abakozi ba Enebula, bakurikije gusa ibyo inshingano zabo zisaba: abafasha abakiriya n'abashinzwe ibikorwa babona amakuru ya konti, amafaranga n'ibikorwa kugira ngo bagufashe; abashinzwe imari babona ubwishyu; abayobozi bacunga sisitemu. Ibikorwa by'ubuyobozi byandikwa mu gitabo cy'igenzura.",
+            "Abafatanyabikorwa (urugero hoteli) bakira imashini babona ibikorwa byakorewe ku mashini zabo, ingufu n'amafaranga yishyujwe, nimero yawe ihishe igice. Ntibabona konti yawe cyangwa ubwishyu bwawe.",
+            "Abatanga serivisi zo kwishyura (NexPay, IntouchPay n'ibigo bya mobile money) bahabwa nimero, umubare w'amafaranga n'indangamwishyu bikenewe mu kwakira amafaranga.",
+            "Utanga serivisi ya SMS ahabwa nimero yawe na kode agomba kukugezaho.",
+            "Abatubikira amakuru (hosting) bayabika mu izina ryacu bakurikije amasezerano.",
+            "Inzego za Leta, iyo amategeko abisaba."
+          ],
+          "body": [
+            "Ntitugurisha amakuru yawe bwite. Iyo utanga serivisi akoresha amakuru hanze y'u Rwanda, tubikora gusa nk'uko Itegeko N° 058/2021 ribyemera, harimo n'uruhushya rusabwa n'Ikigo cy'Igihugu gishinzwe Umutekano w'Ikoranabuhanga (NCSA)."
+          ]
+        },
+        "retention": {
+          "title": "7. Igihe tuyabika",
+          "body": [
+            "Amakuru ya konti: igihe cyose konti yawe ikiriho.",
+            "Inyandiko z'imari (igitabo cya konti, ubwishyu n'inyemezabwishyu): igihe cyose amategeko y'u Rwanda abisaba ku nyandiko z'ibaruramari n'imisoro.",
+            "Ibitabo by'umutekano n'igenzura: mu gihe gito gikenewe mu kurinda serivisi.",
+            "Kode zikoreshwa rimwe n'ibimenyetso byo kwinjira: bita agaciro mu minota cyangwa mu minsi mike.",
+            "Ibihe nyabyo byo kubika bizemezwa n'abanyamategeko kandi bizatangazwa hano."
+          ]
+        },
+        "security": {
+          "title": "8. Uko tuyarinda",
+          "items": [
+            "Itumanaho rihishe (HTTPS) hagati y'igikoresho cyawe na serivisi yacu.",
+            "Kwinjira ukoresheje kode zikoreshwa rimwe, ibimenyetso byo kwinjira bimara igihe gito bibikwa gusa mu bubiko bw'agateganyo bwa porogaramu, n'ikimenyetso cyo kuvugurura kibikwa muri kuki irinzwe (HttpOnly).",
+            "PIN, amagambo y'ibanga, kode n'ibimenyetso bibikwa gusa mu ishusho ihishe idashobora gusubizwa inyuma.",
+            "Uburenganzira bukurikije inshingano: abakozi babona gusa ibyo inshingano zabo zisaba; abafatanyabikorwa babona gusa sitasiyo zabo, nimero zihishe igice.",
+            "Ibitabo by'igenzura by'ibikorwa by'ubuyobozi n'imipaka ku igerageza risubirwamo."
+          ]
+        },
+        "rights": {
+          "title": "9. Uburenganzira bwawe",
+          "body": [
+            "Hakurikijwe Itegeko N° 058/2021, ufite uburenganzira bwo:"
+          ],
+          "items": [
+            "kubona amakuru bwite tukubikiye;",
+            "gukosoza amakuru atari yo;",
+            "gusibisha amakuru yawe, uretse ayo amategeko adutegeka kubika, nk'inyandiko z'imari;",
+            "kwanga ko amakuru yawe akoreshwa cyangwa gusaba ko ikoreshwa ryayo rigabanywa;",
+            "guhabwa amakuru yawe mu buryo bushobora kwimurwa;",
+            "kwisubiraho ku ruhushya watanze iyo ari rwo dushingiyeho;",
+            "gutanga ikirego ku Kigo cy'Igihugu gishinzwe Umutekano w'Ikoranabuhanga (NCSA), urwego rugenzura irengerwa ry'amakuru bwite mu Rwanda."
+          ],
+          "footer": [
+            "Kugira ngo ukoreshe ubu burenganzira, andikira info@enebularw.com ukoresheje nimero ya telefoni cyangwa imeyili ya konti yawe."
+          ]
+        },
+        "changes": {
+          "title": "10. Guhindura iyi politiki",
+          "body": [
+            "Dushobora kuvugurura iyi politiki. Itariki iri hejuru igaragaza verisiyo ikurikizwa, kandi impinduka z'ingenzi zitangazwa muri porogaramu."
+          ]
+        },
+        "contact": {
+          "title": "11. Aho wabariza",
+          "body": [
+            "Ibibazo cyangwa ibyifuzo: info@enebularw.com. Urwego rugenzura: Ikigo cy'Igihugu gishinzwe Umutekano w'Ikoranabuhanga (NCSA), Kigali, u Rwanda."
+          ]
+        }
+      }
+    }
+  }
+}

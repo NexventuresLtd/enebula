@@ -1,0 +1,20 @@
+import '@testing-library/jest-dom/vitest'
+import { afterAll, afterEach, beforeAll } from 'vitest'
+import { cleanup } from '@testing-library/react'
+import { server } from './server'
+import { useAuth } from '../app/auth.store'
+import { resetApiForTests } from '../lib/api'
+import i18n from '../i18n'
+
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
+afterEach(async () => {
+  cleanup()
+  server.resetHandlers()
+  useAuth.getState().clear()
+  useAuth.setState({ status: 'unknown' })
+  resetApiForTests()
+  localStorage.clear()
+  sessionStorage.clear()
+  await i18n.changeLanguage('en')
+})
+afterAll(() => server.close())
