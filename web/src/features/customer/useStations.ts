@@ -52,6 +52,9 @@ export function useStations(filters: Filters, coords: Coords | undefined, enable
     error: query.error,
     isFetching: query.isFetching,
     isPlaceholder: query.isPlaceholderData,
+    /** A refresh failed while an earlier list is still on screen (not a failed "load more"). */
+    isRefreshError: query.isRefetchError && !query.isFetchNextPageError,
+    dataUpdatedAt: query.dataUpdatedAt,
     hasNextPage: query.hasNextPage,
     isFetchingNextPage: query.isFetchingNextPage,
     fetchNextPage: () => void query.fetchNextPage(),

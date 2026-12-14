@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import L from 'leaflet'
 import { renderApp, signedOut } from '../../test/render'
 import { apiError, apiOk, server } from '../../test/server'
 import { mockGeolocation, GEO } from '../../test/geolocation'
@@ -251,6 +252,142 @@ describe('MapPage: layout', () => {
       await router.navigate('/stations/xyz')
     })
     await waitFor(() => expect(mapMain().className).toContain('max-w-xl'))
+  })
+})
+
+describe('MapPage: markers are not rebuilt by unrelated re-renders', () => {
+  it('typing, selecting and polling neither move nor re-create the pins (a spiderfied cluster must stay open)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const setLatLng = vi.spyOn(L.Marker.prototype, 'setLatLng')
+    const created = vi.spyOn(L.Marker.prototype as unknown as { initialize: () => void }, 'initialize')
+    const stations = [
+      makeStation({ name: 'A', lat: -1.8, lng: 29.9, connectors: [makeConnector({ status: 'available' })] }),
+      makeStation({ name: 'B', lat: -1.9, lng: 30.0, connectors: [makeConnector({ status: 'offline' })] }),
+      makeStation({ name: 'C', lat: -2.0, lng: 30.1, connectors: [makeConnector({ status: 'charging' })] }),
+    ]
+    const urls = serve(stations)
+    await openMap()
+    await waitFor(() => expect(document.querySelectorAll('.ebc-marker').length).toBe(3))
+    setLatLng.mockClear()
+    created.mockClear()
+
+    // typing re-renders the page; the search then goes out and answers with new objects for the same stations
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    await user.type(screen.getByRole('searchbox', { name: 'Search by name or address' }), 'a')
+    await vi.advanceTimersByTimeAsync(400)
+    await waitFor(() => expect(urls.length).toBe(2))
+    await count(3)
+    // selecting a station re-renders every pin's props
+    fireEvent.click(document.querySelector('.ebc-marker')!)
+    await screen.findByRole('group', { name: 'Selected station' })
+    // a poll answers with equal data
+    const polls = urls.length
+    await vi.advanceTimersByTimeAsync(30_500)
+    await waitFor(() => expect(urls.length).toBeGreaterThan(polls))
+
+    expect(setLatLng).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
+    // (selecting zooms to the station, so only the pins in view are drawn; none were rebuilt)
+    expect(document.querySelectorAll('.ebc-marker').length).toBeGreaterThan(0)
+  })
+
+  it('a station that really moves is moved, and only that one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const setLatLng = vi.spyOn(L.Marker.prototype, 'setLatLng')
+    const a = makeStation({ name: 'A', lat: -1.8, lng: 29.9 })
+    const b = makeStation({ name: 'B', lat: -2.0, lng: 30.1 })
+    let current = [a, b]
+    server.use(http.get('*/api/v1/stations', () => apiOk(current, { total: 2, limit: 50, offset: 0 })))
+    await openMap()
+    await waitFor(() => expect(document.querySelectorAll('.ebc-marker').length).toBe(2))
+    setLatLng.mockClear()
+    current = [a, { ...b, lat: -2.05 }]
+    await vi.advanceTimersByTimeAsync(30_500)
+    await waitFor(() => expect(setLatLng).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('MapPage: map controls are translated and easy to hit', () => {
+  it.each([
+    ['en', 'Zoom in', 'Zoom out', 'A JavaScript library for interactive maps'],
+    ['fr', 'Zoom avant', 'Zoom arrière', 'Une bibliothèque JavaScript pour les cartes interactives'],
+    ['rw', 'Kwegereza ikarita', 'Gusubiza ikarita inyuma', 'Isomero rya JavaScript ry’amakarita aguhuza'],
+  ] as const)('%s: the zoom buttons and the Leaflet credit are in the person\'s language', async (lng, zoomIn, zoomOut, credit) => {
+    await setLanguage(lng)
+    serve([makeStation()])
+    await openMap()
+    await waitFor(() => expect(document.querySelector('.leaflet-control-zoom-in')).not.toBeNull())
+    const plus = document.querySelector('.leaflet-control-zoom-in') as HTMLElement
+    const minus = document.querySelector('.leaflet-control-zoom-out') as HTMLElement
+    expect([plus.title, plus.getAttribute('aria-label')]).toEqual([zoomIn, zoomIn])
+    expect([minus.title, minus.getAttribute('aria-label')]).toEqual([zoomOut, zoomOut])
+    const leaflet = document.querySelector<HTMLAnchorElement>('.leaflet-control-attribution a[href="https://leafletjs.com"]')
+    expect(leaflet).not.toBeNull()
+    expect(leaflet!.title).toBe(credit)
+    expect(leaflet!.textContent).toBe('Leaflet')
+    // the OpenStreetMap attribution itself is unchanged and still links to its copyright page
+    expect(document.querySelector('.leaflet-control-attribution')).toHaveTextContent('© OpenStreetMap contributors')
+  })
+
+  it('the controls follow a language change while the map is open', async () => {
+    serve([makeStation()])
+    await openMap()
+    await waitFor(() => expect(document.querySelector('.leaflet-control-zoom-in')).not.toBeNull())
+    expect((document.querySelector('.leaflet-control-zoom-in') as HTMLElement).title).toBe('Zoom in')
+    await act(async () => {
+      await setLanguage('fr')
+    })
+    await waitFor(() => expect((document.querySelector('.leaflet-control-zoom-in') as HTMLElement).title).toBe('Zoom avant'))
+    expect(document.querySelectorAll('.leaflet-control-zoom')).toHaveLength(1) // not doubled
+  })
+
+  it('every attribution link opens in a new tab without giving the page to the target', async () => {
+    serve([makeStation()])
+    await openMap()
+    await waitFor(() => expect(document.querySelector('.leaflet-control-attribution')).not.toBeNull())
+    const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('.leaflet-control-attribution a'))
+    expect(links.length).toBeGreaterThanOrEqual(2) // Leaflet and OpenStreetMap
+    for (const a of links) {
+      expect(a.getAttribute('target'), a.href).toBe('_blank')
+      expect(a.getAttribute('rel'), a.href).toBe('noopener noreferrer')
+    }
+    expect(links.map((a) => a.getAttribute('href'))).toContain('https://www.openstreetmap.org/copyright')
+  })
+})
+
+describe('MapPage: a failed refresh is not silent', () => {
+  it('keeps the last list, says when it was updated (polite live region), and clears the note when a refresh works again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z')) // 12:00 in Kigali
+    let fail = false
+    server.use(http.get('*/api/v1/stations', () => (fail ? apiError(400, 'invalid_filter', 'x') : apiOk([makeStation({ name: 'Dove Hotel Kigali' })], { total: 1, limit: 50, offset: 0 }))))
+    await openMap()
+    await count(1)
+    expect(screen.queryByText(/Couldn't refresh/)).toBeNull()
+
+    fail = true
+    await vi.advanceTimersByTimeAsync(30_500)
+    const note = await screen.findByText("Couldn't refresh — showing the last known status (updated 12:00).")
+    expect(note.closest('[aria-live="polite"]')).not.toBeNull()
+    expect(screen.getAllByRole('link', { name: 'Dove Hotel Kigali' }).length).toBeGreaterThan(0) // the list is still usable
+    expect(screen.queryByText('Could not load the stations.')).toBeNull() // not the blocking error
+
+    fail = false
+    await vi.advanceTimersByTimeAsync(30_500)
+    await waitFor(() => expect(screen.queryByText(/Couldn't refresh/)).toBeNull())
+  })
+
+  it('speaks the language of the person', async () => {
+    await setLanguage('fr')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'))
+    let fail = false
+    server.use(http.get('*/api/v1/stations', () => (fail ? apiError(400, 'invalid_filter', 'x') : apiOk([makeStation()], { total: 1, limit: 50, offset: 0 }))))
+    await openMap()
+    await count(1)
+    fail = true
+    await vi.advanceTimersByTimeAsync(30_500)
+    expect(await screen.findByText(/Actualisation impossible — dernier état connu affiché \(mis à jour à 12:00\)\./)).toBeInTheDocument()
   })
 })
 

@@ -3,6 +3,7 @@ import {
   applyConnectorStatus,
   countAvailable,
   directionsUrl,
+  formatClock,
   formatDistance,
   formatKw,
   formatPricePerKwh,
@@ -172,6 +173,19 @@ describe('formatting in the three locales', () => {
     expect(priceSummary([connector({ price_per_kwh: null }), connector({ price_per_kwh: 400 })], 'en')).toBe('400 RWF/kWh')
     expect(priceSummary([connector({ price_per_kwh: null })], 'en')).toBeNull()
     expect(priceSummary([], 'en')).toBeNull()
+  })
+})
+
+describe('formatClock (the "updated at" time)', () => {
+  it.each(['en', 'fr', 'rw'])('reads Kigali time on a 24-hour clock (%s)', (lng) => {
+    expect(formatClock(Date.parse('2026-12-14T10:00:00Z'), lng)).toBe('12:00')
+    expect(formatClock(Date.parse('2026-12-14T21:59:00Z'), lng)).toBe('23:59')
+    expect(formatClock(Date.parse('2026-12-14T22:05:00Z'), lng)).toBe('00:05') // after midnight in Kigali
+    expect(formatClock(Date.parse('2026-12-14T07:07:00Z'), lng)).toBe('09:07')
+  })
+
+  it('is empty for a time that is not a number', () => {
+    expect(formatClock(Number.NaN, 'en')).toBe('')
   })
 })
 

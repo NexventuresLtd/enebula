@@ -22,7 +22,13 @@
     "showOnMap": "Voir sur la carte",
     "selectedStation": "Station sélectionnée",
     "tapAPin": "Touchez un repère sur la carte pour voir une station.",
-    "myLocation": "Ma position"
+    "myLocation": "Ma position",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "leafletTitle": "Une bibliothèque JavaScript pour les cartes interactives",
+    "mapFailed": "La carte n’a pas pu être chargée.",
+    "mapFailedHint": "La liste des stations fonctionne toujours.",
+    "loadingMap": "Chargement de la carte…"
   },
   "geo": {
     "prompt": "Autorisez la localisation quand votre navigateur le demande, pour voir les stations proches et leur distance.",
@@ -102,7 +108,8 @@
       "sat": "Samedi",
       "sun": "Dimanche"
     },
-    "closed": "Fermée"
+    "closed": "Fermée",
+    "staleNote": "Actualisation impossible — dernier état connu affiché (mis à jour à {{time}})."
   },
   "status": {
     "available": "Disponible",

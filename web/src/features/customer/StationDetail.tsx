@@ -10,21 +10,18 @@ import { Skeleton } from '../../components/Skeleton'
 import { ApiError } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { errorMessage } from '../../lib/errors'
+import { safeImageUrl } from '../../lib/safeUrl'
 import { LEGAL_CONTACT_EMAIL } from '../../legal/meta'
 import { AmenityChips } from './AmenityChips'
 import { ConnectorRow } from './ConnectorRow'
 import { ArrowLeftIcon, DirectionsIcon } from './icons'
 import { OpeningHours } from './OpeningHours'
+import { StaleNote } from './StaleNote'
 import { directionsUrl, formatDistance, geoUri, haversineMeters, isBusy } from './stationFormat'
 import { StatusBadge } from './StatusBadge'
 import { useGeolocation } from './useGeolocation'
 import { useStation } from './useStation'
 import type { StationDto } from './stationTypes'
-
-/** Only web pictures are shown; anything else the API might carry is dropped. */
-function safePhotoUrl(url: string): string | null {
-  return /^https?:\/\//i.test(url) || url.startsWith('/') ? url : null
-}
 
 function BackLink() {
   const { t } = useTranslation()
@@ -62,7 +59,7 @@ function DetailSkeleton() {
   )
 }
 
-function Content({ station }: { station: StationDto }) {
+function Content({ station, staleSince }: { station: StationDto; staleSince: number | null }) {
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
   // Distance only if the person already allowed location; this page never prompts.
@@ -71,12 +68,15 @@ function Content({ station }: { station: StationDto }) {
   const directions = directionsUrl(station.lat, station.lng)
   const geoLink = geoUri(station.lat, station.lng, station.name)
   const anyBusy = station.connectors.some((c) => isBusy(c.status))
-  const photos = station.photos.map(safePhotoUrl).filter((u): u is string => u !== null)
+  const photos = station.photos.map(safeImageUrl).filter((u): u is string => u !== null)
   const subtitle = [station.operator, distance && t('station.away', { distance })].filter(Boolean).join(' · ')
 
   return (
     <>
       <PageHeader title={station.name} subtitle={subtitle} />
+      <div className={staleSince === null ? undefined : 'mb-4'}>
+        <StaleNote updatedAt={staleSince} />
+      </div>
 
       {!station.status_verified && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-300 bg-slate-100 p-3">
@@ -203,7 +203,7 @@ export default function StationDetail() {
     )
   } else if (q.isError && !q.data) {
     body = <ErrorState title={t('station.loadFailed')} message={errorMessage(t, q.error)} onRetry={() => void q.refetch()} />
-  } else if (q.data) body = <Content station={q.data} />
+  } else if (q.data) body = <Content station={q.data} staleSince={q.isRefetchError ? q.dataUpdatedAt : null} />
 
   return (
     <>

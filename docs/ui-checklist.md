@@ -186,6 +186,13 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       reports it." A station with `status_verified=false` says "Live status
       unverified". Counts ("n of m") are recomputed from the connectors, never
       read from the API's own `available_connectors`.
+- [ ] Live status is ordered: an event is never overwritten by an older response
+      (a slow poll, or the snapshot asked for after subscribing), and an event
+      whose `seq` is not above the last one on the connection is dropped
+      (`liveStatus.ts`, `useStation`). A failed refresh that leaves older data on
+      screen says so, politely and without blocking: "Couldn't refresh — showing
+      the last known status (updated 12:00)." (`StaleNote`, an always-present
+      `aria-live="polite"` region; the time is Kigali time).
 - [ ] Map pins follow the same states with a glyph inside the pin; the brand
       green is used for `available` and for nothing else. Clusters are neutral
       navy with the count.
@@ -232,6 +239,27 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       and a bottom panel on phones.
 - [ ] Anything that wraps Leaflet is `isolate` (its panes use z-index up to
       1000) and moves instantly (no decorative animation).
+- [ ] Leaflet's own controls follow the app: the zoom buttons are a
+      `ZoomControl` with translated titles, the credit prefix has a translated
+      tooltip, and the map is keyed by the language (Leaflet reads its options
+      once). The OpenStreetMap credit keeps its text and link, and every credit
+      link opens with `target="_blank" rel="noopener noreferrer"`.
+- [ ] Touch targets: Leaflet draws its zoom buttons 30 px and its credit as 12 px
+      text, so `features/customer/map.css` (scoped by `.ebc-map`) makes the zoom
+      buttons 44 x 44 and gives each credit link an invisible 44 px hit area
+      (a `::before` that grows upward from the link, because the bar sits on the
+      map's bottom edge). Measured in a browser: 44 x 44 buttons, 44 px-tall
+      credit hit areas. Any other third-party widget gets the same treatment in
+      its own scoped stylesheet.
+- [ ] A lazy chunk that can fail to load sits in a local error boundary
+      (`MapSlot`): the rest of the page keeps working and the slot shows a
+      translated message with **Try again**, which imports the chunk again (a
+      failed `React.lazy` stays failed, so every attempt is a new lazy component).
+- [ ] Pins are stable: one memoised marker per station with a position array that
+      changes only when the station moves, so typing, selecting or a refresh with
+      the same data does not rebuild markers or collapse an opened cluster.
+- [ ] Images from the API go through `lib/safeUrl.safeImageUrl`: absolute
+      `https:` URLs or single-slash same-origin paths only.
 - [ ] Links that leave the app (Directions) open in a new tab with
       `rel="noopener noreferrer"`, and their accessible name says "(opens in a
       new tab)". Directions go to Google Maps

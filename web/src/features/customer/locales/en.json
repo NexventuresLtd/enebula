@@ -22,7 +22,13 @@
     "showOnMap": "Show on map",
     "selectedStation": "Selected station",
     "tapAPin": "Tap a pin on the map to see a station.",
-    "myLocation": "My location"
+    "myLocation": "My location",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "leafletTitle": "A JavaScript library for interactive maps",
+    "mapFailed": "The map could not be loaded.",
+    "mapFailedHint": "The list of stations still works.",
+    "loadingMap": "Loading the map…"
   },
   "geo": {
     "prompt": "Allow location when your browser asks, to see stations near you and how far they are.",
@@ -102,7 +108,8 @@
       "sat": "Saturday",
       "sun": "Sunday"
     },
-    "closed": "Closed"
+    "closed": "Closed",
+    "staleNote": "Couldn't refresh — showing the last known status (updated {{time}})."
   },
   "status": {
     "available": "Available",

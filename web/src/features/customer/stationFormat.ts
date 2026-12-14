@@ -109,6 +109,12 @@ export function priceSummary(connectors: readonly ConnectorDto[], lng: string): 
   return min === max ? formatPricePerKwh(min, lng) : `${rwfNumber(min, lng)}–${formatPricePerKwh(max, lng)}`
 }
 
+/** "12:00": a time of day in Rwanda (Africa/Kigali), 24-hour, for "updated at". */
+export function formatClock(ms: number, lng: string): string {
+  if (!Number.isFinite(ms)) return ''
+  return new Intl.DateTimeFormat(intlLocale(lng), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Kigali' }).format(new Date(ms))
+}
+
 // ── Opening hours ───────────────────────────────────────────────────────────
 
 const SHORT_DAY: Record<string, Weekday> = { Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat', Sun: 'sun' }

@@ -15,16 +15,28 @@ import type { ConnectorStatusEvent, StationDto } from './stationTypes'
 // The real socket needs a signed-in ticket; here the test drives the events.
 vi.mock('../../lib/ws', () => ({ connectWs: vi.fn() }))
 
-let socket: { topic: string; emit: (e: Partial<WsEvent<ConnectorStatusEvent>>) => void; opts: WsOptions }
+let socket: {
+  topic: string
+  /** A server event; `seq` counts up per connection unless the test sets it. */
+  emit: (e: Partial<WsEvent<ConnectorStatusEvent>>) => void
+  opts: WsOptions
+  /** The connection (re)opens: the server's sequence starts over and the client is told. */
+  open: () => void
+}
 const closeSocket = vi.fn()
 
 beforeEach(() => {
   closeSocket.mockClear()
   vi.mocked(connectWs).mockImplementation(((topic: string, onEvent: (e: WsEvent<ConnectorStatusEvent>) => void, opts: WsOptions = {}) => {
+    let seq = 0
     socket = {
       topic,
       opts,
-      emit: (e) => onEvent({ topic, type: 'connector.status', seq: 1, data: { connector_id: '', status: '' }, ...e }),
+      emit: (e) => onEvent({ topic, type: 'connector.status', seq: ++seq, data: { connector_id: '', status: '' }, ...e }),
+      open: () => {
+        seq = 0
+        opts.onOpen?.()
+      },
     }
     return { close: closeSocket }
   }) as unknown as typeof connectWs)
@@ -136,7 +148,7 @@ describe('StationDetail', () => {
   })
 
   it('photos: a gallery with alt text, empty state when there are none, and no non-web URLs', async () => {
-    const { unmount } = await openDetail(makeStation({ photos: ['https://cdn.example.test/a.jpg', 'javascript:alert(1)', '/media/b.jpg'] }))
+    const { unmount } = await openDetail(makeStation({ photos: ['https://cdn.example.test/a.jpg', 'javascript:alert(1)', '//evil.example/x.jpg', 'http://insecure.example/y.jpg', 'data:image/png;base64,AAAA', '/media/b.jpg'] }))
     const imgs = screen.getAllByRole('img', { name: /Photo \d of Dove Hotel Kigali/ })
     expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['https://cdn.example.test/a.jpg', '/media/b.jpg'])
     unmount()
@@ -240,19 +252,25 @@ describe('live status', () => {
     expect(within(row()).queryByText('Available')).toBeNull()
   })
 
-  it('refetches when the socket opens and when it reconnects, so a missed event is reconciled', async () => {
+  it('refetches when the socket opens and on every reconnect, so a missed event is reconciled', async () => {
     const a = makeConnector({ number: 1, status: 'available' })
     const station = makeStation({ connectors: [a] })
     const { hits, set } = await openDetail(station)
     const before = hits.length
     set({ ...station, connectors: [{ ...a, status: 'faulted' }] })
-    await act(async () => socket.opts.onReconnect?.())
+    await act(async () => socket.open())
     await waitFor(() => expect(hits.length).toBeGreaterThan(before))
     expect(await screen.findByText('Fault')).toBeInTheDocument()
 
+    // a reconnect: the client is told through onOpen and then onReconnect; that is one request, not two
+    const beforeReconnect = hits.length
     set({ ...station, connectors: [{ ...a, status: 'occupied' }] })
-    await act(async () => socket.opts.onOpen?.())
+    await act(async () => {
+      socket.open()
+      socket.opts.onReconnect?.()
+    })
     expect(await screen.findByText('In use')).toBeInTheDocument()
+    expect(hits.length).toBe(beforeReconnect + 1)
   })
 
   it('polls every 30 s when no socket event arrives (the fallback, and the only path for visitors who are not signed in)', async () => {
@@ -272,6 +290,180 @@ describe('live status', () => {
     })
     await waitFor(() => expect(hits).toHaveLength(2))
     expect(await screen.findByText('In use')).toBeInTheDocument()
+  })
+})
+
+/** A station endpoint whose next response can be held back, like a slow poll. Each response is the server's state when the request ARRIVED. */
+function serveHeldable(station: StationDto) {
+  let current = station
+  let hold: Promise<void> | null = null
+  const arrived: number[] = []
+  let completed = 0
+  server.use(
+    http.get('*/api/v1/stations/:id', async () => {
+      const snapshot = current
+      arrived.push(arrived.length + 1)
+      if (hold) {
+        const h = hold
+        hold = null
+        await h
+      }
+      completed++
+      return apiOk(snapshot)
+    }),
+  )
+  return {
+    arrived: () => arrived.length,
+    completed: () => completed,
+    set: (s: StationDto) => (current = s),
+    /** The next request is held until the returned function is called. */
+    holdNext: () => {
+      let release!: () => void
+      hold = new Promise<void>((r) => (release = r))
+      return release
+    },
+  }
+}
+
+/** Lets React Query deliver its pending notifications. */
+const settle = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 40))
+  })
+
+describe('live status ordering: a newer event is never overwritten by an older response', () => {
+  async function open(a: ReturnType<typeof makeConnector>) {
+    signedOut()
+    const station = makeStation({ connectors: [a, makeConnector({ number: 2, status: 'available' })] })
+    const api = serveHeldable(station)
+    renderApp(`/stations/${station.id}`)
+    await screen.findByRole('heading', { level: 1, name: station.name })
+    return { station, ...api, row: () => screen.getByText('Connector 1').closest('li')! }
+  }
+
+  it('a poll that started before the event does not bring the old status back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { arrived, completed, holdNext, row, set, station } = await open(a)
+
+    const release = holdNext()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_500) // the poll fires and is held at the server
+    })
+    await waitFor(() => expect(arrived()).toBe(2))
+
+    act(() => socket.emit(evt(a.id, 'charging')))
+    expect(await within(row()).findByText('In use')).toBeInTheDocument()
+
+    release() // the old poll answers now, with the state from before the event
+    await waitFor(() => expect(completed()).toBe(2))
+    await settle()
+    expect(within(row()).getByText('In use')).toBeInTheDocument()
+    expect(within(row()).queryByText('Available')).toBeNull()
+
+    // The next poll starts after the event, so the server's word wins again.
+    set({ ...station, connectors: [{ ...a, status: 'offline' }, station.connectors[1]!] })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_500)
+    })
+    expect(await within(row()).findByText('Offline')).toBeInTheDocument()
+  })
+
+  it('the snapshot requested right after subscribing may answer with older state; an event that came in meanwhile still wins', async () => {
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { arrived, completed, holdNext, row } = await open(a)
+
+    const release = holdNext()
+    await act(async () => socket.open())
+    await waitFor(() => expect(arrived()).toBe(2))
+
+    act(() => socket.emit(evt(a.id, 'charging')))
+    expect(await within(row()).findByText('In use')).toBeInTheDocument()
+    release()
+    await waitFor(() => expect(completed()).toBe(2))
+    await settle()
+    expect(within(row()).getByText('In use')).toBeInTheDocument()
+  })
+
+  it('an event the snapshot already includes is not applied twice over newer data', async () => {
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { station, set, row, completed } = await open(a)
+    // event first, then a snapshot requested AFTER it (the server has moved on to "offline")
+    act(() => socket.emit(evt(a.id, 'charging')))
+    expect(await within(row()).findByText('In use')).toBeInTheDocument()
+    set({ ...station, connectors: [{ ...a, status: 'offline' }, station.connectors[1]!] })
+    await act(async () => socket.open())
+    await waitFor(() => expect(completed()).toBeGreaterThanOrEqual(2))
+    expect(await within(row()).findByText('Offline')).toBeInTheDocument()
+  })
+
+  it('ignores events that arrive out of order or twice (seq not above the last one)', async () => {
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { row } = await open(a)
+    act(() => socket.emit({ ...evt(a.id, 'charging'), seq: 5 }))
+    expect(await within(row()).findByText('In use')).toBeInTheDocument()
+
+    act(() => socket.emit({ ...evt(a.id, 'offline'), seq: 4 })) // older: ignored
+    act(() => socket.emit({ ...evt(a.id, 'faulted'), seq: 5 })) // duplicate: ignored
+    await settle()
+    expect(within(row()).getByText('In use')).toBeInTheDocument()
+
+    act(() => socket.emit({ ...evt(a.id, 'offline'), seq: 6 }))
+    expect(await within(row()).findByText('Offline')).toBeInTheDocument()
+  })
+
+  it('ignores an event without a usable seq', async () => {
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { row } = await open(a)
+    act(() => socket.emit({ ...evt(a.id, 'charging'), seq: undefined as never }))
+    act(() => socket.emit({ ...evt(a.id, 'charging'), seq: 'x' as never }))
+    act(() => socket.emit({ ...evt(a.id, 'charging'), seq: Number.NaN }))
+    await settle()
+    expect(within(row()).getByText('Available')).toBeInTheDocument()
+  })
+
+  it('a new connection starts the sequence over: seq 1 is accepted again after (re)opening', async () => {
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { row } = await open(a)
+    act(() => socket.emit({ ...evt(a.id, 'charging'), seq: 40 }))
+    expect(await within(row()).findByText('In use')).toBeInTheDocument()
+    await act(async () => socket.open()) // server restarted its counter
+    act(() => socket.emit({ ...evt(a.id, 'faulted'), seq: 1 }))
+    expect(await within(row()).findByText('Fault')).toBeInTheDocument()
+  })
+
+  it('an event for an unknown connector changes nothing and is not kept', async () => {
+    const a = makeConnector({ number: 1, status: 'available' })
+    const { row } = await open(a)
+    act(() => socket.emit(evt('ghost', 'offline')))
+    await settle()
+    expect(within(row()).getByText('Available')).toBeInTheDocument()
+    expect(screen.queryByText('Offline')).toBeNull()
+  })
+})
+
+describe('StationDetail: a failed refresh is not silent', () => {
+  it('keeps the last known status with a polite note saying when it was updated, and clears it when a refresh works', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z')) // 12:00 in Kigali
+    signedOut()
+    const station = makeStation({ connectors: [makeConnector({ number: 1, status: 'occupied' })] })
+    let fail = false
+    server.use(http.get('*/api/v1/stations/:id', () => (fail ? apiError(400, 'invalid_filter', 'x') : apiOk(station))))
+    renderApp(`/stations/${station.id}`)
+    await screen.findByRole('heading', { level: 1, name: station.name })
+    expect(screen.queryByText(/Couldn't refresh/)).toBeNull()
+
+    fail = true
+    await vi.advanceTimersByTimeAsync(30_500)
+    const note = await screen.findByText("Couldn't refresh — showing the last known status (updated 12:00).")
+    expect(note.closest('[aria-live="polite"]')).not.toBeNull()
+    expect(screen.getByText('In use')).toBeInTheDocument() // the last known status stays on screen
+    expect(within(main()).queryByRole('alert')).toBeNull() // and nothing blocks the page
+
+    fail = false
+    await vi.advanceTimersByTimeAsync(30_500)
+    await waitFor(() => expect(screen.queryByText(/Couldn't refresh/)).toBeNull())
   })
 })
 

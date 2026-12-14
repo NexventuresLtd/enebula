@@ -22,7 +22,13 @@
     "showOnMap": "Yerekane ku ikarita",
     "selectedStation": "Sitasiyo yatoranyijwe",
     "tapAPin": "Kanda ku kimenyetso ku ikarita urebe sitasiyo.",
-    "myLocation": "Aho ndi"
+    "myLocation": "Aho ndi",
+    "zoomIn": "Kwegereza ikarita",
+    "zoomOut": "Gusubiza ikarita inyuma",
+    "leafletTitle": "Isomero rya JavaScript ry’amakarita aguhuza",
+    "mapFailed": "Ikarita ntiyashoboye gufungurwa.",
+    "mapFailedHint": "Urutonde rwa sitasiyo rurakora.",
+    "loadingMap": "Turimo gufungura ikarita…"
   },
   "geo": {
     "prompt": "Emera gusangiza aho uri mushakisha igihe ibisabye, kugira ngo ubone sitasiyo ziri hafi n'intera iziriho.",
@@ -102,7 +108,8 @@
       "sat": "Kuwa gatandatu",
       "sun": "Ku cyumweru"
     },
-    "closed": "Ifunze"
+    "closed": "Ifunze",
+    "staleNote": "Kuvugurura ntibyashobotse — herekanwa imimerere ya nyuma izwi (yavuguruwe saa {{time}})."
   },
   "status": {
     "available": "Kiraboneka",

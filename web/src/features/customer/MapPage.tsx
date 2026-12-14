@@ -1,15 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useTranslation } from './i18n'
 import { Button } from '../../components/Button'
 import { MapIcon } from '../../components/icons'
 import { inputClass } from '../../components/Field'
-import { Skeleton } from '../../components/Skeleton'
 import { cn } from '../../lib/cn'
 import { defaultCenter } from './defaultCenter'
 import { FilterSheet } from './FilterSheet'
 import { FilterIcon, ListIcon, LocateIcon, SearchIcon } from './icons'
 import { LocationBanner } from './LocationBanner'
+import { MapSlot } from './MapSlot'
+import { StaleNote } from './StaleNote'
 import { StationCard } from './StationCard'
 import { StationList } from './StationList'
 import {
@@ -25,7 +26,8 @@ import { useLocationReady } from './useLocationReady'
 import { useSearchField } from './useSearchField'
 import { useStations } from './useStations'
 
-const StationMap = lazy(() => import('./StationMap'))
+/** The map (Leaflet) is its own chunk, fetched when the screen opens. */
+const loadStationMap = () => import('./StationMap')
 
 type View = 'map' | 'list'
 
@@ -149,6 +151,7 @@ export default function MapPage() {
         </div>
 
         <LocationBanner state={geo.state} onRetry={geo.refresh} retrying={geo.refreshing} />
+        <StaleNote updatedAt={list.isRefreshError ? list.dataUpdatedAt : null} />
       </div>
 
       {/* The list: the side panel on a wide screen, a full view on a phone. */}
@@ -177,16 +180,15 @@ export default function MapPage() {
       {/* The map, with the selected station's card under it on a phone. */}
       <section className={cn('relative min-h-0 flex-col md:col-start-2 md:row-span-2 md:row-start-1 md:flex', view === 'map' ? 'flex' : 'hidden')}>
         <div className="relative min-h-0 flex-1 bg-slate-100">
-          <Suspense fallback={<Skeleton className="absolute inset-0 h-full w-full rounded-none" />}>
-            <StationMap
-              stations={list.stations}
-              center={coords ?? fallbackCenter}
-              user={coords}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              fitToken={fitToken}
-            />
-          </Suspense>
+          <MapSlot
+            load={loadStationMap}
+            stations={list.stations}
+            center={coords ?? fallbackCenter}
+            user={coords}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            fitToken={fitToken}
+          />
         </div>
         <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-slate-200 bg-white p-3 md:hidden">
           {selected ? (
