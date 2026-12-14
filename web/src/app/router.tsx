@@ -18,6 +18,10 @@ const Privacy = lazy(() => import('../legal/Privacy'))
 // The map pulls in Leaflet: loaded only when the customer opens it.
 const MapPage = lazy(() => import('../features/customer/MapPage'))
 const StationDetail = lazy(() => import('../features/customer/StationDetail'))
+const QrLanding = lazy(() => import('../features/customer/QrLanding'))
+const Wallet = lazy(() => import('../features/customer/Wallet'))
+const PinSettings = lazy(() => import('../features/customer/PinSettings'))
+const TopUp = lazy(() => import('../features/customer/TopUp'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
 const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
@@ -61,14 +65,15 @@ export const routes: RouteObject[] = [
           // The map fills the screen (the shell drops its column and padding for it).
           { index: true, element: page(<MapPage />), handle: { fullBleed: true } },
           { path: 'stations/:id', element: page(<StationDetail />) },
-          { path: 'c/:token', element: soon('pages.qr') },
+          { path: 'c/:token', element: page(<QrLanding />) },
           { path: 'scan', element: soon('pages.scan', 'pages.scanHint') },
           // Signed-in customers only.
           {
             element: <RequireArea area="customer" />,
             children: [
-              { path: 'wallet', element: soon('pages.wallet') },
-              { path: 'wallet/topup', element: soon('pages.topup') },
+              { path: 'wallet', element: page(<Wallet />) },
+              { path: 'wallet/topup', element: page(<TopUp />) },
+              { path: 'wallet/pin', element: page(<PinSettings />) },
               { path: 'charge/:connectorId', element: soon('pages.charge') },
               { path: 'session/:id', element: soon('pages.session') },
               { path: 'receipts/:id', element: soon('pages.receipt') },

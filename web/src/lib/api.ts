@@ -37,6 +37,8 @@ export interface RequestOptions {
   idempotencyKey?: string
   signal?: AbortSignal
   headers?: Record<string, string>
+  /** `blob`: a successful answer is returned as a Blob (a file), not parsed as JSON. Errors are always JSON. */
+  responseType?: 'json' | 'blob'
 }
 
 /**
@@ -86,7 +88,9 @@ function toError(status: number, body: unknown): ApiError {
   return new ApiError(status, `http_${status}`, `Request failed (${status}).`)
 }
 
-async function send(method: string, path: string, body: unknown, token: string | null, opts: RequestOptions, auth: boolean) {
+type Envelope = { data: unknown; meta?: Record<string, unknown> } | undefined
+
+async function send(method: string, path: string, body: unknown, token: string | null, opts: RequestOptions, auth: boolean): Promise<Envelope | Blob> {
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -106,9 +110,10 @@ async function send(method: string, path: string, body: unknown, token: string |
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'network_error', 'Could not reach the server.')
   }
+  if (res.ok && opts.responseType === 'blob') return await res.blob()
   const parsed = await parseBody(res)
   if (!res.ok) throw toError(res.status, parsed)
-  return parsed as { data: unknown; meta?: Record<string, unknown> } | undefined
+  return parsed as Envelope
 }
 
 // ── Refresh: single flight (R35) ────────────────────────────────────────────
@@ -142,7 +147,7 @@ const DEFAULT_TUNING = { ...apiTuning }
 async function doRefresh(): Promise<RefreshResult> {
   const generation = useAuth.getState().generation
   try {
-    const env = await send('POST', '/auth/refresh', undefined, null, { headers: { 'X-EBC-CSRF': '1' } }, true)
+    const env = (await send('POST', '/auth/refresh', undefined, null, { headers: { 'X-EBC-CSRF': '1' } }, true)) as Envelope
     // Signed out meanwhile: never bring the session back.
     if (useAuth.getState().generation !== generation) return { outcome: 'stale' }
     useAuth.getState().setSession(env?.data as SessionReply)
@@ -176,13 +181,20 @@ export function refreshSessionDetailed(): Promise<RefreshResult> {
   return refreshOnce()
 }
 
-async function request(method: string, path: string, body: unknown, opts: RequestOptions = {}) {
+async function request(method: string, path: string, body: unknown, opts: RequestOptions = {}): Promise<Envelope | Blob> {
   const isAuthRoute = path.startsWith('/auth/')
   const token = useAuth.getState().accessToken
+  // Which sign-in this request belongs to. Signing out bumps it, so an answer
+  // that arrives after sign-out (or after someone else signed in) is never a
+  // reason to refresh or to replay under another person's token (R96).
+  const generation = useAuth.getState().generation
+  const sameSession = () => useAuth.getState().generation === generation
   try {
     return await send(method, path, body, token, opts, isAuthRoute)
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 401 || !SESSION_CODES.has(e.code) || CREDENTIAL_ROUTE.test(path)) throw e
+    // Late 401 after sign-out: the caller gets the error; nothing else happens.
+    if (!sameSession() || useAuth.getState().accessToken === null) throw e
     // Another request may already have refreshed while this one was in
     // flight: retry with the newer token instead of refreshing again.
     const current = useAuth.getState().accessToken
@@ -194,36 +206,43 @@ async function request(method: string, path: string, body: unknown, opts: Reques
     if (outcome !== 'ok') {
       // Only the first request to see the failure signs out; the others
       // (and a sign-out that already happened) find the store cleared.
-      if (outcome === 'rejected' && useAuth.getState().accessToken === token) {
+      if (outcome === 'rejected' && sameSession() && useAuth.getState().accessToken === token) {
         useAuth.getState().clear()
         onSessionExpired({ role })
       }
       throw e
     }
+    if (!sameSession()) throw e
     // Same method, body and options (so the same Idempotency-Key).
     return send(method, path, body, useAuth.getState().accessToken, opts, false)
   }
 }
 
+const envelope = (v: Envelope | Blob): Envelope => v as Envelope
+
 export const api = {
   async get<T>(path: string, opts?: RequestOptions): Promise<T> {
-    return (await request('GET', path, undefined, opts))?.data as T
+    return envelope(await request('GET', path, undefined, opts))?.data as T
   },
   async getPage<T>(path: string, opts?: RequestOptions): Promise<Page<T>> {
-    const env = await request('GET', path, undefined, opts)
+    const env = envelope(await request('GET', path, undefined, opts))
     return { data: env?.data as T, meta: env?.meta }
   },
+  /** A file (for example a PDF) fetched with the signed-in person's token: never a bare link. */
+  async blob(path: string, opts?: RequestOptions): Promise<Blob> {
+    return (await request('GET', path, undefined, { ...opts, responseType: 'blob', headers: { Accept: '*/*', ...opts?.headers } })) as Blob
+  },
   async post<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
-    return (await request('POST', path, body, opts))?.data as T
+    return envelope(await request('POST', path, body, opts))?.data as T
   },
   async put<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
-    return (await request('PUT', path, body, opts))?.data as T
+    return envelope(await request('PUT', path, body, opts))?.data as T
   },
   async patch<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
-    return (await request('PATCH', path, body, opts))?.data as T
+    return envelope(await request('PATCH', path, body, opts))?.data as T
   },
   async delete<T>(path: string, opts?: RequestOptions): Promise<T> {
-    return (await request('DELETE', path, undefined, opts))?.data as T
+    return envelope(await request('DELETE', path, undefined, opts))?.data as T
   },
 }
 

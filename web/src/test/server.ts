@@ -20,6 +20,8 @@ export const defaultHandlers = [
   http.get('*/api/v1/stations', () => apiOk([], { total: 0, limit: 50, offset: 0 })),
   http.post('*/api/v1/auth/refresh', () => apiError(401, 'refresh_invalid', 'Your session has ended. Please sign in again.')),
   http.post('*/api/v1/auth/logout', () => apiOk({ signed_out: true })),
+  // No live socket unless a test installs a fake one: the ticket is refused, so screens fall back to polling.
+  http.post('*/api/v1/ws/ticket', () => apiError(403, 'forbidden', 'Live updates are not available in this test.')),
 ]
 
 export const server = setupServer(...defaultHandlers)

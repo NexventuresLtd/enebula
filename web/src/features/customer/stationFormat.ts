@@ -26,6 +26,20 @@ export function isBusy(status: ConnectorStatus): boolean {
   return status === 'occupied' || status === 'preparing' || status === 'charging' || status === 'finishing'
 }
 
+/**
+ * A connector the charging flow may offer to start: `available`, or `preparing`
+ * (a plug is in but nothing has started; R101). Everything else is shown with
+ * its status and no Start button.
+ */
+export function isStartable(status: ConnectorStatus): boolean {
+  return status === 'available' || status === 'preparing'
+}
+
+/** The charger's label (R100), or '' when the API did not provide one. */
+export function chargerLabel(c: Pick<ConnectorDto, 'charger_label'>): string {
+  return typeof c.charger_label === 'string' ? c.charger_label.trim() : ''
+}
+
 export function countAvailable(connectors: readonly ConnectorDto[]): number {
   return connectors.filter((c) => c.status === 'available').length
 }

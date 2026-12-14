@@ -1,3 +1,4 @@
+import { createRef } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -271,8 +272,8 @@ describe('staff sign-in uses it', () => {
     expect(screen.getByRole('button', { name: 'Show password' })).not.toHaveAttribute('aria-pressed')
   })
 
-  it('no other password input in the app bypasses it', async () => {
-    // Every <input type="password"> is rendered by SecretInput: it is the only place that source says so.
+  it('no source file outside SecretInput writes a raw type="password" input', async () => {
+    // Every password or PIN field is rendered by SecretInput: it is the only file whose source says type="password".
     const { readdirSync, readFileSync, statSync } = await import('node:fs')
     const { join } = await import('node:path')
     const offenders: string[] = []
@@ -285,5 +286,21 @@ describe('staff sign-in uses it', () => {
     }
     walk(join(__dirname, '..'))
     expect(offenders).toEqual([])
+  })
+})
+
+describe('SecretInput: a ref reaches the input', () => {
+  it('lets the caller move focus to the field while the component keeps working', async () => {
+    const ref = createRef<HTMLInputElement>()
+    render(
+      <form>
+        <SecretInput kind="pin" ref={ref} aria-label="PIN" />
+      </form>,
+    )
+    expect(ref.current).toBe(screen.getByLabelText('PIN', { selector: 'input' }))
+    ref.current!.focus()
+    expect(ref.current).toHaveFocus()
+    await userEvent.click(screen.getByRole('button', { name: 'Show PIN' }))
+    expect(ref.current).toHaveAttribute('type', 'text')
   })
 })

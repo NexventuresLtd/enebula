@@ -116,7 +116,8 @@
       "sun": "Sunday"
     },
     "closed": "Closed",
-    "staleNote": "Couldn't refresh — showing the last known status (updated {{time}})."
+    "staleNote": "Couldn't refresh — showing the last known status (updated {{time}}).",
+    "connectorLabeled": "{{label}} · connector {{number}}"
   },
   "status": {
     "available": "Available",
@@ -152,6 +153,141 @@
     "invalid_radius": "Enter a distance from 1 to 200 km.",
     "invalid_filter": "One of the filters is not valid. Clear the filters and try again.",
     "invalid_pagination": "Could not load more stations.",
-    "not_found": "We could not find that."
+    "not_found": "We could not find that.",
+    "pin_locked": "Your wallet is locked after 3 wrong PINs. Top up to unlock it.",
+    "invalid_pin": "Your PIN must be exactly 4 digits.",
+    "wrong_pin_one": "That PIN is not correct. {{count}} attempt left.",
+    "wrong_pin_other": "That PIN is not correct. {{count}} attempts left.",
+    "wrong_pin_locked": "That PIN is not correct. Your wallet is now locked. Top up to unlock it.",
+    "wrong_pin_unknown": "That PIN is not correct.",
+    "no_pin": "You have not set a wallet PIN yet. Set one in your wallet first.",
+    "current_pin_required": "Enter your current PIN to change it.",
+    "wallet_not_found": "We could not find your wallet.",
+    "channel_unavailable": "This payment channel is currently unavailable.",
+    "invalid_channel": "Choose MTN Mobile Money or Airtel Money.",
+    "payments_unavailable": "Payments are unavailable right now. Please try again later.",
+    "idempotency_conflict": "That request was already used for something else. Please try again.",
+    "idempotency_key_required": "Something went wrong. Please try again.",
+    "invalid_idempotency_key": "Something went wrong. Please try again."
+  },
+  "qr": {
+    "notFoundTitle": "This QR code is not active",
+    "notFoundBody": "The code may be wrong, or it was replaced. Scan the code on the charger again, or find a charger on the map.",
+    "toMap": "Find a charger on the map",
+    "loadFailed": "Could not read this QR code.",
+    "stationHint": "Choose the connector your vehicle will use.",
+    "nothingFree": "No connector is free right now.",
+    "chargeOn": "Charge on {{name}}"
+  },
+  "wallet": {
+    "title": "Wallet",
+    "available": "Available to charge",
+    "held": "On hold for charging",
+    "total": "Total balance",
+    "topUp": "Top up",
+    "pinTitle": "Wallet PIN",
+    "pinIsSet": "Your 4-digit PIN protects charging.",
+    "pinNeeded": "You need a 4-digit PIN to start charging. Set it once; you will enter it every time you start.",
+    "setPin": "Set your PIN",
+    "changePin": "Change PIN",
+    "locked": "Locked",
+    "loadFailed": "Could not load your wallet.",
+    "activity": "Activity",
+    "activityLabel": "Wallet activity",
+    "activityEmpty": "No wallet activity yet.",
+    "activityFailed": "Could not load your wallet activity.",
+    "showing": "Showing {{shown}} of {{total}}",
+    "balanceAfter": "Balance {{amount}}",
+    "entryType": {
+      "deposit": "Top-up",
+      "charge": "Charging",
+      "refund": "Refund",
+      "reversal": "Reversal",
+      "adjustment": "Adjustment",
+      "other": "Other"
+    },
+    "backToWallet": "Back to the wallet"
+  },
+  "pin": {
+    "setTitle": "Set your PIN",
+    "changeTitle": "Change PIN",
+    "subtitle": "You enter this 4-digit PIN every time you start charging. Never share it.",
+    "current": "Current PIN",
+    "new": "New PIN",
+    "confirm": "Confirm new PIN",
+    "hint": "4 digits",
+    "save": "Save PIN",
+    "saving": "Saving…",
+    "saved": "Your PIN was saved.",
+    "mismatch": "The two PINs are not the same.",
+    "currentInvalid": "Enter your current 4-digit PIN."
+  },
+  "topup": {
+    "title": "Top up",
+    "subtitle": "Add money to your wallet with mobile money. Your wallet is credited when the provider confirms the payment.",
+    "amount": "Amount (RWF)",
+    "minimum": "Minimum {{amount}}",
+    "minimumError": "The minimum top-up is {{amount}}.",
+    "amountRequired": "Enter an amount.",
+    "provider": "Pay with",
+    "channel": {
+      "mtn_momo": "MTN Mobile Money",
+      "airtel_money": "Airtel Money"
+    },
+    "phone": "Mobile money number",
+    "phoneHint": "The number the money is taken from. You approve the payment on this phone.",
+    "phoneRequired": "Enter your mobile money number.",
+    "invalidPhoneMtn": "Use an MTN Rwanda number (078 or 079) for MTN Mobile Money.",
+    "invalidPhoneAirtel": "Use an Airtel Rwanda number (072 or 073) for Airtel Money.",
+    "airtelUnavailable": "Airtel Money is not available yet. Use MTN Mobile Money.",
+    "pay": "Pay",
+    "paying": "Requesting payment…",
+    "pendingMessage": "Approve the payment on your phone. Your mobile-money provider asks for your mobile-money PIN. This page updates by itself; your wallet is credited only after the provider confirms.",
+    "leaveHint": "You can leave this page. Your wallet is credited as soon as the payment is confirmed.",
+    "rowAmount": "Amount",
+    "rowProvider": "Provider",
+    "rowReference": "Reference",
+    "rowStatus": "Status",
+    "status": {
+      "pending": "Waiting for approval",
+      "successful": "Successful",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "reversed": "Reversed",
+      "refunded": "Refunded",
+      "other": "Updating…"
+    },
+    "outcome": {
+      "successful": {
+        "title": "Top-up successful",
+        "body": "The payment was confirmed and your wallet was credited."
+      },
+      "failed": {
+        "title": "Payment failed",
+        "body": "The payment failed. No money was taken from your wallet."
+      },
+      "cancelled": {
+        "title": "Payment cancelled",
+        "body": "The payment was cancelled. No money was taken from your wallet."
+      },
+      "expired": {
+        "title": "Payment expired",
+        "body": "The payment was not approved in time. No money was taken from your wallet."
+      },
+      "reversed": {
+        "title": "Payment reversed",
+        "body": "This payment was reversed. Contact us if you have questions."
+      },
+      "refunded": {
+        "title": "Payment refunded",
+        "body": "This payment was refunded. Contact us if you have questions."
+      }
+    },
+    "successBalance": "Your wallet now has {{balance}}.",
+    "toWallet": "Back to the wallet",
+    "notFound": "We could not find that payment.",
+    "notFoundHint": "Check the link, or start a new top-up from your wallet.",
+    "loadFailed": "Could not load this payment."
   }
 }

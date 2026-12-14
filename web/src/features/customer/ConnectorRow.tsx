@@ -1,5 +1,6 @@
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
+import { connectorTitle } from './connectorTitle'
 import { formatKw, formatPricePerKwh } from './stationFormat'
 import { StatusBadge } from './StatusBadge'
 import type { ConnectorDto } from './stationTypes'
@@ -11,7 +12,7 @@ export function ConnectorRow({ connector }: { connector: ConnectorDto }) {
   return (
     <li data-connector-id={connector.id} className="flex items-start justify-between gap-3 py-3">
       <div className="min-w-0">
-        <p className="font-semibold text-slate-900">{t('station.connectorNo', { number: connector.number })}</p>
+        <p className="font-semibold text-slate-900">{connectorTitle(t, connector)}</p>
         <p className="tabular text-sm text-slate-600">
           {t(`connectorType.${connector.type}`, { defaultValue: connector.type })} · {formatKw(connector.max_power_kw, lng)} ·{' '}
           {connector.price_per_kwh === null ? t('station.priceUnknown') : formatPricePerKwh(connector.price_per_kwh, lng)}

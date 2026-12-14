@@ -116,7 +116,8 @@
       "sun": "Dimanche"
     },
     "closed": "Fermée",
-    "staleNote": "Actualisation impossible — dernier état connu affiché (mis à jour à {{time}})."
+    "staleNote": "Actualisation impossible — dernier état connu affiché (mis à jour à {{time}}).",
+    "connectorLabeled": "{{label}} · connecteur {{number}}"
   },
   "status": {
     "available": "Disponible",
@@ -152,6 +153,141 @@
     "invalid_radius": "Saisissez une distance de 1 à 200 km.",
     "invalid_filter": "Un des filtres n'est pas valide. Effacez les filtres et réessayez.",
     "invalid_pagination": "Impossible de charger d'autres stations.",
-    "not_found": "Nous n'avons rien trouvé."
+    "not_found": "Nous n'avons rien trouvé.",
+    "pin_locked": "Votre portefeuille est verrouillé après 3 codes PIN erronés. Rechargez-le pour le déverrouiller.",
+    "invalid_pin": "Votre code PIN doit comporter exactement 4 chiffres.",
+    "wrong_pin_one": "Ce code PIN n’est pas correct. Il reste {{count}} essai.",
+    "wrong_pin_other": "Ce code PIN n’est pas correct. Il reste {{count}} essais.",
+    "wrong_pin_locked": "Ce code PIN n’est pas correct. Votre portefeuille est maintenant verrouillé. Rechargez-le pour le déverrouiller.",
+    "wrong_pin_unknown": "Ce code PIN n’est pas correct.",
+    "no_pin": "Vous n’avez pas encore défini de code PIN. Définissez-en un d’abord dans votre portefeuille.",
+    "current_pin_required": "Saisissez votre code PIN actuel pour le changer.",
+    "wallet_not_found": "Nous n’avons pas trouvé votre portefeuille.",
+    "channel_unavailable": "Ce moyen de paiement n’est pas disponible pour le moment.",
+    "invalid_channel": "Choisissez MTN Mobile Money ou Airtel Money.",
+    "payments_unavailable": "Les paiements sont indisponibles pour le moment. Veuillez réessayer plus tard.",
+    "idempotency_conflict": "Cette demande a déjà servi à autre chose. Veuillez réessayer.",
+    "idempotency_key_required": "Une erreur s’est produite. Veuillez réessayer.",
+    "invalid_idempotency_key": "Une erreur s’est produite. Veuillez réessayer."
+  },
+  "qr": {
+    "notFoundTitle": "Ce code QR n’est pas actif",
+    "notFoundBody": "Le code est peut-être erroné ou a été remplacé. Scannez à nouveau le code sur la borne, ou trouvez une borne sur la carte.",
+    "toMap": "Trouver une borne sur la carte",
+    "loadFailed": "Impossible de lire ce code QR.",
+    "stationHint": "Choisissez le connecteur que votre véhicule utilisera.",
+    "nothingFree": "Aucun connecteur n’est libre pour le moment.",
+    "chargeOn": "Recharger sur {{name}}"
+  },
+  "wallet": {
+    "title": "Portefeuille",
+    "available": "Disponible pour recharger",
+    "held": "Réservé pour la recharge",
+    "total": "Solde total",
+    "topUp": "Recharger le portefeuille",
+    "pinTitle": "Code PIN du portefeuille",
+    "pinIsSet": "Votre code PIN à 4 chiffres protège la recharge.",
+    "pinNeeded": "Il vous faut un code PIN à 4 chiffres pour démarrer une recharge. Définissez-le une fois ; vous le saisirez à chaque démarrage.",
+    "setPin": "Définir mon code PIN",
+    "changePin": "Changer le code PIN",
+    "locked": "Verrouillé",
+    "loadFailed": "Impossible de charger votre portefeuille.",
+    "activity": "Activité",
+    "activityLabel": "Activité du portefeuille",
+    "activityEmpty": "Aucune activité pour le moment.",
+    "activityFailed": "Impossible de charger l’activité de votre portefeuille.",
+    "showing": "{{shown}} affichés sur {{total}}",
+    "balanceAfter": "Solde {{amount}}",
+    "entryType": {
+      "deposit": "Recharge du portefeuille",
+      "charge": "Recharge du véhicule",
+      "refund": "Remboursement",
+      "reversal": "Annulation",
+      "adjustment": "Ajustement",
+      "other": "Autre"
+    },
+    "backToWallet": "Retour au portefeuille"
+  },
+  "pin": {
+    "setTitle": "Définir mon code PIN",
+    "changeTitle": "Changer le code PIN",
+    "subtitle": "Vous saisissez ce code PIN à 4 chiffres à chaque démarrage d’une recharge. Ne le partagez jamais.",
+    "current": "Code PIN actuel",
+    "new": "Nouveau code PIN",
+    "confirm": "Confirmer le nouveau code PIN",
+    "hint": "4 chiffres",
+    "save": "Enregistrer le code PIN",
+    "saving": "Enregistrement…",
+    "saved": "Votre code PIN a été enregistré.",
+    "mismatch": "Les deux codes PIN ne sont pas identiques.",
+    "currentInvalid": "Saisissez votre code PIN actuel à 4 chiffres."
+  },
+  "topup": {
+    "title": "Recharger le portefeuille",
+    "subtitle": "Ajoutez de l’argent à votre portefeuille par mobile money. Votre portefeuille est crédité quand l’opérateur confirme le paiement.",
+    "amount": "Montant (RWF)",
+    "minimum": "Minimum {{amount}}",
+    "minimumError": "Le montant minimum est de {{amount}}.",
+    "amountRequired": "Saisissez un montant.",
+    "provider": "Payer avec",
+    "channel": {
+      "mtn_momo": "MTN Mobile Money",
+      "airtel_money": "Airtel Money"
+    },
+    "phone": "Numéro mobile money",
+    "phoneHint": "Le numéro depuis lequel l’argent est prélevé. Vous approuvez le paiement sur ce téléphone.",
+    "phoneRequired": "Saisissez votre numéro mobile money.",
+    "invalidPhoneMtn": "Utilisez un numéro MTN Rwanda (078 ou 079) pour MTN Mobile Money.",
+    "invalidPhoneAirtel": "Utilisez un numéro Airtel Rwanda (072 ou 073) pour Airtel Money.",
+    "airtelUnavailable": "Airtel Money n’est pas encore disponible. Utilisez MTN Mobile Money.",
+    "pay": "Payer",
+    "paying": "Demande de paiement…",
+    "pendingMessage": "Approuvez le paiement sur votre téléphone. Votre opérateur vous demande votre code PIN mobile money. Cette page se met à jour toute seule ; votre portefeuille n’est crédité qu’après la confirmation de l’opérateur.",
+    "leaveHint": "Vous pouvez quitter cette page. Votre portefeuille est crédité dès que le paiement est confirmé.",
+    "rowAmount": "Montant",
+    "rowProvider": "Opérateur",
+    "rowReference": "Référence",
+    "rowStatus": "Statut",
+    "status": {
+      "pending": "En attente d’approbation",
+      "successful": "Réussi",
+      "failed": "Échoué",
+      "cancelled": "Annulé",
+      "expired": "Expiré",
+      "reversed": "Inversé",
+      "refunded": "Remboursé",
+      "other": "Mise à jour…"
+    },
+    "outcome": {
+      "successful": {
+        "title": "Recharge réussie",
+        "body": "Le paiement a été confirmé et votre portefeuille a été crédité."
+      },
+      "failed": {
+        "title": "Paiement échoué",
+        "body": "Le paiement a échoué. Aucun argent n’a été pris sur votre portefeuille."
+      },
+      "cancelled": {
+        "title": "Paiement annulé",
+        "body": "Le paiement a été annulé. Aucun argent n’a été pris sur votre portefeuille."
+      },
+      "expired": {
+        "title": "Paiement expiré",
+        "body": "Le paiement n’a pas été approuvé à temps. Aucun argent n’a été pris sur votre portefeuille."
+      },
+      "reversed": {
+        "title": "Paiement inversé",
+        "body": "Ce paiement a été inversé. Contactez-nous pour toute question."
+      },
+      "refunded": {
+        "title": "Paiement remboursé",
+        "body": "Ce paiement a été remboursé. Contactez-nous pour toute question."
+      }
+    },
+    "successBalance": "Votre portefeuille contient maintenant {{balance}}.",
+    "toWallet": "Retour au portefeuille",
+    "notFound": "Nous n’avons pas trouvé ce paiement.",
+    "notFoundHint": "Vérifiez le lien, ou lancez une nouvelle recharge depuis votre portefeuille.",
+    "loadFailed": "Impossible de charger ce paiement."
   }
 }

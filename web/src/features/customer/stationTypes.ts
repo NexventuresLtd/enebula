@@ -29,6 +29,8 @@ export type OpeningHoursDto = { '24h'?: true } & Partial<Record<Weekday, DayHour
 
 export interface ConnectorDto {
   id: string
+  /** The charger's name or code ("DOVE-01"), when the API provides one (R100): two chargers can both have a connector 1. */
+  charger_label?: string | null
   number: number
   type: ConnectorType
   max_power_kw: number

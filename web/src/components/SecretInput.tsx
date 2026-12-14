@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentPropsWithRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../lib/cn'
 import { inputClass } from './Field'
 import { EyeIcon, EyeOffIcon } from './icons'
 
-export interface SecretInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+export interface SecretInputProps extends Omit<ComponentPropsWithRef<'input'>, 'type'> {
   /** Which secret this is; it only changes the words ("Show password" / "Show PIN"). */
   kind?: 'password' | 'pin'
 }
@@ -23,14 +23,24 @@ export interface SecretInputProps extends Omit<InputHTMLAttributes<HTMLInputElem
  * - The input is not spell-checked, capitalised or auto-corrected (so the secret
  *   is not sent to a spell-check service or changed); a PIN asks for the numeric
  *   keyboard. The caller's props win over these defaults.
+ * - A `ref` passed in reaches the input (to move focus to it), next to the one
+ *   this component keeps for its own form listeners.
  * - Edge's own reveal and clear icons are hidden so they never sit under the eye.
  * - The field is masked again when its form is submitted or reset, and a field
  *   that unmounts takes its state with it, so a secret is never left showing.
  */
-export function SecretInput({ kind = 'password', className, ...rest }: SecretInputProps) {
+export function SecretInput({ kind = 'password', className, ref, ...rest }: SecretInputProps) {
   const { t } = useTranslation()
   const [visible, setVisible] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLInputElement | null>(null)
+  const setRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      input.current = el
+      if (typeof ref === 'function') ref(el)
+      else if (ref) ref.current = el
+    },
+    [ref],
+  )
 
   useEffect(() => {
     const form = input.current?.form
@@ -49,7 +59,7 @@ export function SecretInput({ kind = 'password', className, ...rest }: SecretInp
   return (
     <div className="relative">
       <input
-        ref={input}
+        ref={setRef}
         type={visible ? 'text' : 'password'}
         spellCheck={false}
         autoCapitalize="off"

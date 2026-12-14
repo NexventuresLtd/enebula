@@ -110,7 +110,8 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "showPin": "Show PIN",
-    "hidePin": "Hide PIN"
+    "hidePin": "Hide PIN",
+    "signInToCharge": "Sign in to start charging."
   },
   "errors": {
     "generic": "Something went wrong.",

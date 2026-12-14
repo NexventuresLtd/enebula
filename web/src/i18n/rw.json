@@ -110,7 +110,8 @@
     "showPassword": "Erekana ijambobanga",
     "hidePassword": "Hisha ijambobanga",
     "showPin": "Erekana PIN",
-    "hidePin": "Hisha PIN"
+    "hidePin": "Hisha PIN",
+    "signInToCharge": "Injira kugira ngo utangire gushyiramo umuriro."
   },
   "errors": {
     "generic": "Habaye ikibazo.",

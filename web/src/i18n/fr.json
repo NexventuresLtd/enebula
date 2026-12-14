@@ -110,7 +110,8 @@
     "showPassword": "Afficher le mot de passe",
     "hidePassword": "Masquer le mot de passe",
     "showPin": "Afficher le code PIN",
-    "hidePin": "Masquer le code PIN"
+    "hidePin": "Masquer le code PIN",
+    "signInToCharge": "Connectez-vous pour démarrer une recharge."
   },
   "errors": {
     "generic": "Une erreur s'est produite.",

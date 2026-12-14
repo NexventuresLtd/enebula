@@ -116,7 +116,8 @@
       "sun": "Ku cyumweru"
     },
     "closed": "Ifunze",
-    "staleNote": "Kuvugurura ntibyashobotse — herekanwa imimerere ya nyuma izwi (yavuguruwe saa {{time}})."
+    "staleNote": "Kuvugurura ntibyashobotse — herekanwa imimerere ya nyuma izwi (yavuguruwe saa {{time}}).",
+    "connectorLabeled": "{{label}} · icyuma {{number}}"
   },
   "status": {
     "available": "Kiraboneka",
@@ -152,6 +153,141 @@
     "invalid_radius": "Andika intera kuva kuri 1 kugeza kuri 200 km.",
     "invalid_filter": "Rumwe mu muyunguruzi ntiruzuye neza. Siba byose ugerageze nanone.",
     "invalid_pagination": "Ntibyashobotse kubona izindi sitasiyo.",
-    "not_found": "Ntitwabibonye."
+    "not_found": "Ntitwabibonye.",
+    "pin_locked": "Ikofi yawe yafunzwe nyuma y’aho PIN itari yo inshuro 3. Shyiramo amafaranga kugira ngo ifungurwe.",
+    "invalid_pin": "PIN yawe igomba kuba imibare 4 neza.",
+    "wrong_pin_one": "PIN si yo. Ufite igerageza {{count}} gisigaye.",
+    "wrong_pin_other": "PIN si yo. Ufite ibigerageza {{count}} bisigaye.",
+    "wrong_pin_locked": "PIN si yo. Ikofi yawe ubu irafunze. Shyiramo amafaranga kugira ngo ifungurwe.",
+    "wrong_pin_unknown": "PIN si yo.",
+    "no_pin": "Ntabwo uragira PIN y’ikofi. Banza uyishyireho mu ikofi yawe.",
+    "current_pin_required": "Andika PIN yawe isanzwe kugira ngo uyihindure.",
+    "wallet_not_found": "Ntitwabonye ikofi yawe.",
+    "channel_unavailable": "Iyi nzira yo kwishyura ntabwo iboneka ubu.",
+    "invalid_channel": "Hitamo MTN Mobile Money cyangwa Airtel Money.",
+    "payments_unavailable": "Kwishyura ntibishoboka ubu. Ongera ugerageze nyuma.",
+    "idempotency_conflict": "Iki cyifuzo cyari cyarakoreshejwe ku kindi. Ongera ugerageze.",
+    "idempotency_key_required": "Hari ikitagenze neza. Ongera ugerageze.",
+    "invalid_idempotency_key": "Hari ikitagenze neza. Ongera ugerageze."
+  },
+  "qr": {
+    "notFoundTitle": "Iyi QR code ntikora",
+    "notFoundBody": "Birashoboka ko code atari yo cyangwa yasimbuwe. Ongera usikane code iri ku mashini, cyangwa ushake imashini ku ikarita.",
+    "toMap": "Shaka imashini ku ikarita",
+    "loadFailed": "Ntibyashobotse gusoma iyi QR code.",
+    "stationHint": "Hitamo icyuma imodoka yawe izakoresha.",
+    "nothingFree": "Nta cyuma kiri ubusa ubu.",
+    "chargeOn": "Shyiramo umuriro kuri {{name}}"
+  },
+  "wallet": {
+    "title": "Ikofi",
+    "available": "Ayo ushobora gukoresha",
+    "held": "Ayabikiwe kuri kwishyura",
+    "total": "Amafaranga yose",
+    "topUp": "Shyiramo amafaranga",
+    "pinTitle": "PIN y’ikofi",
+    "pinIsSet": "PIN yawe y’imibare 4 irinda kwishyura.",
+    "pinNeeded": "Ukeneye PIN y’imibare 4 kugira ngo utangire gushyiramo umuriro. Yishyireho rimwe; uzajya uyinjiza buri gihe utangiye.",
+    "setPin": "Shyiraho PIN yawe",
+    "changePin": "Hindura PIN",
+    "locked": "Ifunze",
+    "loadFailed": "Ntibyashobotse gufungura ikofi yawe.",
+    "activity": "Ibyakozwe",
+    "activityLabel": "Ibyakozwe mu ikofi",
+    "activityEmpty": "Nta byakozwe mu ikofi biraboneka.",
+    "activityFailed": "Ntibyashobotse gufungura ibyakozwe mu ikofi yawe.",
+    "showing": "Herekanywe {{shown}} kuri {{total}}",
+    "balanceAfter": "Asigaye {{amount}}",
+    "entryType": {
+      "deposit": "Amafaranga yashyizwemo",
+      "charge": "Kwishyura umuriro",
+      "refund": "Kugarurirwa amafaranga",
+      "reversal": "Gusubiza inyuma",
+      "adjustment": "Impinduka",
+      "other": "Ikindi"
+    },
+    "backToWallet": "Subira ku ikofi"
+  },
+  "pin": {
+    "setTitle": "Shyiraho PIN yawe",
+    "changeTitle": "Hindura PIN",
+    "subtitle": "Winjiza iyi PIN y’imibare 4 buri gihe utangiye gushyiramo umuriro. Ntuzigere uyigaragariza abandi.",
+    "current": "PIN isanzwe",
+    "new": "PIN nshya",
+    "confirm": "Emeza PIN nshya",
+    "hint": "Imibare 4",
+    "save": "Bika PIN",
+    "saving": "Birabikwa…",
+    "saved": "PIN yawe yabitswe.",
+    "mismatch": "PIN zombi ntizihuye.",
+    "currentInvalid": "Andika PIN yawe isanzwe y’imibare 4."
+  },
+  "topup": {
+    "title": "Shyiramo amafaranga",
+    "subtitle": "Shyira amafaranga mu ikofi yawe ukoresheje mobile money. Ikofi yawe ibikwamo amafaranga iyo uyitanga yemeje ubwishyu.",
+    "amount": "Amafaranga (RWF)",
+    "minimum": "Ntarengwa {{amount}}",
+    "minimumError": "Amafaranga make yemewe ni {{amount}}.",
+    "amountRequired": "Andika amafaranga.",
+    "provider": "Ishyura ukoresheje",
+    "channel": {
+      "mtn_momo": "MTN Mobile Money",
+      "airtel_money": "Airtel Money"
+    },
+    "phone": "Nimero ya mobile money",
+    "phoneHint": "Nimero amafaranga azakurwaho. Wemeza ubwishyu kuri iyi telefoni.",
+    "phoneRequired": "Andika nimero yawe ya mobile money.",
+    "invalidPhoneMtn": "Koresha nimero ya MTN Rwanda (078 cyangwa 079) kuri MTN Mobile Money.",
+    "invalidPhoneAirtel": "Koresha nimero ya Airtel Rwanda (072 cyangwa 073) kuri Airtel Money.",
+    "airtelUnavailable": "Airtel Money ntirabaho. Koresha MTN Mobile Money.",
+    "pay": "Ishyura",
+    "paying": "Biraseba ubwishyu…",
+    "pendingMessage": "Emeza ubwishyu kuri telefoni yawe. Uwo mukorana ya mobile money agusaba PIN yawe ya mobile money. Uru rupapuro rwivugurura ubwarwo; ikofi yawe izashyirwamo amafaranga gusa nyuma y’uko ubwishyu bwemejwe.",
+    "leaveHint": "Ushobora kuva kuri uru rupapuro. Ikofi yawe izashyirwamo amafaranga ubwishyu bumaze kwemezwa.",
+    "rowAmount": "Amafaranga",
+    "rowProvider": "Utanga serivisi",
+    "rowReference": "Nimero y’ubwishyu",
+    "rowStatus": "Uko bimeze",
+    "status": {
+      "pending": "Bategereje ko wemeza",
+      "successful": "Byagenze neza",
+      "failed": "Byanze",
+      "cancelled": "Byahagaritswe",
+      "expired": "Igihe cyarangiye",
+      "reversed": "Byasubijwe inyuma",
+      "refunded": "Yagaruriwe amafaranga",
+      "other": "Biravugururwa…"
+    },
+    "outcome": {
+      "successful": {
+        "title": "Amafaranga yashyizwemo",
+        "body": "Ubwishyu bwemejwe kandi ikofi yawe yashyizwemo amafaranga."
+      },
+      "failed": {
+        "title": "Ubwishyu bwanze",
+        "body": "Ubwishyu bwanze. Nta mafaranga yakuwe mu ikofi yawe."
+      },
+      "cancelled": {
+        "title": "Ubwishyu bwahagaritswe",
+        "body": "Ubwishyu bwahagaritswe. Nta mafaranga yakuwe mu ikofi yawe."
+      },
+      "expired": {
+        "title": "Ubwishyu bwarengeje igihe",
+        "body": "Ubwishyu ntibwemejwe ku gihe. Nta mafaranga yakuwe mu ikofi yawe."
+      },
+      "reversed": {
+        "title": "Ubwishyu bwasubijwe inyuma",
+        "body": "Ubu bwishyu bwasubijwe inyuma. Twandikire niba ufite ibibazo."
+      },
+      "refunded": {
+        "title": "Ubwishyu bwagaruwe",
+        "body": "Ubu bwishyu bwagaruwe. Twandikire niba ufite ibibazo."
+      }
+    },
+    "successBalance": "Ikofi yawe ubu ifite {{balance}}.",
+    "toWallet": "Subira ku ikofi",
+    "notFound": "Ntitwabonye ubu bwishyu.",
+    "notFoundHint": "Genzura umurongo, cyangwa utangire ubundi bwishyu uvuye mu ikofi yawe.",
+    "loadFailed": "Ntibyashobotse gufungura ubu bwishyu."
   }
 }

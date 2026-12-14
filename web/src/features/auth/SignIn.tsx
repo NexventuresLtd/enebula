@@ -85,11 +85,14 @@ export default function SignIn() {
   }
 
   const expired = params.get('expired') === '1'
-  const notice = expired ? (
-    <p role="status" className="mb-4 rounded-lg bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
-      {t('auth.sessionEnded')}
-    </p>
-  ) : null
+  // A charger's QR sticker (or the map) led here: say what the sign-in is for.
+  const toCharge = /^\/(charge\/|stations\/[^/]+\/charge(\/|\?|$))/.test(safeNext(params.get('next')) ?? '')
+  const notice =
+    expired || toCharge ? (
+      <p role="status" className="mb-4 rounded-lg bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
+        {expired ? t('auth.sessionEnded') : t('auth.signInToCharge')}
+      </p>
+    ) : null
 
   const staffNotice = staffAccount && (
     <div role="alert" className="my-3 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
