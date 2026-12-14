@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react'
+import { Link } from 'react-router'
 import { cn } from '../lib/cn'
 import { Spinner } from './Spinner'
 
@@ -24,25 +25,54 @@ export interface ButtonProps extends ComponentPropsWithRef<'button'> {
   children: ReactNode
 }
 
+function buttonClass({ variant = 'primary', size = 'md', block, className }: { variant?: ButtonVariant; size?: 'sm' | 'md'; block?: boolean; className?: string } = {}) {
+  return cn(
+    'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors',
+    'disabled:cursor-default disabled:opacity-50',
+    size === 'md' ? 'min-h-11 px-4 py-2.5 text-base' : 'min-h-11 px-3 py-1.5 text-sm md:min-h-9',
+    block && 'w-full',
+    VARIANTS[variant],
+    focusRing,
+    className,
+  )
+}
+
 export function Button({ variant = 'primary', size = 'md', block, busy, disabled, className, type = 'button', children, ...rest }: ButtonProps) {
   return (
-    <button
-      type={type}
-      disabled={disabled || busy}
-      aria-busy={busy || undefined}
-      className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors',
-        'disabled:cursor-default disabled:opacity-50',
-        size === 'md' ? 'min-h-11 px-4 py-2.5 text-base' : 'min-h-11 px-3 py-1.5 text-sm md:min-h-9',
-        block && 'w-full',
-        VARIANTS[variant],
-        focusRing,
-        className,
-      )}
-      {...rest}
-    >
+    <button type={type} disabled={disabled || busy} aria-busy={busy || undefined} className={buttonClass({ variant, size, block, className })} {...rest}>
       {busy && <Spinner className="size-4" />}
       {children}
     </button>
+  )
+}
+
+interface ButtonLinkBase {
+  variant?: ButtonVariant
+  size?: 'sm' | 'md'
+  block?: boolean
+  className?: string
+  children: ReactNode
+  'aria-label'?: string
+}
+
+/**
+ * A link that looks like a Button: an in-app route (`to`), or a page outside
+ * the app (`href`, opened in a new tab with rel="noopener noreferrer").
+ */
+export function ButtonLink(props: ButtonLinkBase & ({ to: string; href?: never } | { href: string; to?: never })) {
+  const { variant, size, block, className, children } = props
+  const cls = buttonClass({ variant, size, block, className })
+  const label = props['aria-label'] ? { 'aria-label': props['aria-label'] } : {}
+  if (props.to !== undefined) {
+    return (
+      <Link to={props.to} className={cls} {...label}>
+        {children}
+      </Link>
+    )
+  }
+  return (
+    <a href={props.href} className={cls} target="_blank" rel="noopener noreferrer" {...label}>
+      {children}
+    </a>
   )
 }

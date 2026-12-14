@@ -302,6 +302,7 @@
             "Payment providers (NexPay, IntouchPay and the mobile-money operators) receive the phone number, amount and reference needed to collect a top-up.",
             "Our SMS provider receives your phone number and the code it delivers.",
             "Our hosting providers store data for us under contract.",
+            "OpenStreetMap, which provides the map pictures (tiles): when you open the map, your browser asks its servers for them, so they receive your device's IP address and the part of the map you view. They do not receive your account or phone number.",
             "Public authorities, when the law requires it."
           ],
           "body": [

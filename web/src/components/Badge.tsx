@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { HTMLAttributes, ReactNode } from 'react'
 import { cn } from '../lib/cn'
 
 export type BadgeTone = 'success' | 'brand' | 'warning' | 'danger' | 'neutral' | 'info'
@@ -13,9 +13,9 @@ const TONES: Record<BadgeTone, string> = {
 }
 
 /** Status pill (Available / In use / Fault / Offline / Charging …). */
-export function Badge({ tone = 'neutral', children, className }: { tone?: BadgeTone; children: ReactNode; className?: string }) {
+export function Badge({ tone = 'neutral', children, className, ...rest }: { tone?: BadgeTone; children: ReactNode; className?: string } & HTMLAttributes<HTMLSpanElement>) {
   return (
-    <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide', TONES[tone], className)}>
+    <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide', TONES[tone], className)} {...rest}>
       {children}
     </span>
   )

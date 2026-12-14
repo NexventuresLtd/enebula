@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useMatches } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../app/auth.store'
 import { cn } from '../lib/cn'
@@ -21,8 +21,10 @@ const TABS = [
 export function CustomerShell() {
   const { t } = useTranslation()
   const signedIn = useAuth((s) => s.status === 'authenticated')
+  // A route with `handle: { fullBleed: true }` (the map) uses the whole screen between the bars.
+  const fullBleed = useMatches().some((m) => (m.handle as { fullBleed?: boolean } | undefined)?.fullBleed)
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50">
+    <div className={cn('flex flex-col bg-slate-50', fullBleed ? 'h-dvh' : 'min-h-dvh')}>
       <SkipLink />
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-14 max-w-xl items-center justify-between gap-3 px-4">
@@ -39,7 +41,14 @@ export function CustomerShell() {
           </div>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-xl flex-1 px-4 pt-5 pb-28 focus:outline-none">
+      <main
+        id="main"
+        tabIndex={-1}
+        className={cn(
+          'w-full flex-1 focus:outline-none',
+          fullBleed ? 'flex min-h-0 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'mx-auto max-w-xl px-4 pt-5 pb-28',
+        )}
+      >
         <Outlet />
       </main>
       <nav aria-label={t('nav.customer')} className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">

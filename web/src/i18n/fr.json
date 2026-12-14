@@ -302,6 +302,7 @@
             "Les prestataires de paiement (NexPay, IntouchPay et les opérateurs de mobile money) reçoivent le numéro, le montant et la référence nécessaires pour encaisser une recharge.",
             "Notre prestataire SMS reçoit votre numéro et le code qu'il transmet.",
             "Nos hébergeurs conservent les données pour notre compte, sous contrat.",
+            "OpenStreetMap, qui fournit les images de la carte (tuiles) : lorsque vous ouvrez la carte, votre navigateur les demande à ses serveurs, qui reçoivent donc l'adresse IP de votre appareil et la partie de la carte que vous regardez. Ils ne reçoivent ni votre compte ni votre numéro de téléphone.",
             "Les autorités publiques, lorsque la loi l'exige."
           ],
           "body": [

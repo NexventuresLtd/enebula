@@ -14,3 +14,13 @@ Rules:
 - Never hardcode user-facing text in components; add a key here.
 - Error messages are looked up as `errors.<api error code>`; unknown codes fall
   back to the API's own message.
+
+## Texts that belong to one feature
+
+The map and station screens keep their texts in
+`src/features/customer/locales/{en,rw,fr}.json`, merged into the same
+`translation` namespace when those screens load (`features/customer/i18n.ts`),
+so the sign-in and legal pages do not download them. They follow the rules
+above (`features/customer/locales.parity.test.ts` checks keys, placeholders and
+empty strings, and that no key collides with these app-wide files). Their rw and
+fr texts are drafts for native review too.

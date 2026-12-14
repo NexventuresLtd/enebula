@@ -105,7 +105,9 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
 - Buttons: "Continue", "Sign in", "Sign out", "Top up", "Pay", "Start
   charging", "Stop charging", "Charge again", "Try again", "Refresh", "Cancel",
   "Back".
-- Status: Available / In use / Fault / Offline / Charging (guest `chargerBadge`).
+- Status: Available / In use / Fault / Offline / Charging (guest `chargerBadge`);
+  Task 22 adds Preparing, Finishing, Reserved, Unavailable and Live status
+  unverified (see the status pill below).
 - Stop reasons: Stopped by you / Wallet ran low / Cable unplugged / Charger
   fault / Charger offline / Could not start (guest `stopLabel`).
 - Errors: "Enter your mobile number.", "Enter email and password.", "Could not
@@ -150,6 +152,100 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
 - [ ] Dialogs: `role="dialog"`/`alertdialog`, `aria-modal`, labelled by the
       title, focus moved in and restored on close.
 - [ ] Every string through i18next (en/rw/fr).
+
+## Patterns added by Task 22 (customer map and station detail)
+
+Tasks 23 and later reuse these instead of inventing their own. No new colour,
+spacing or radius tokens were introduced; everything below uses the tokens above.
+
+### Station card (`features/customer/StationCard`)
+
+- [ ] A `Card`-style article (`rounded-xl border bg-white p-4 shadow-sm`, 4 px
+      scale). The station name is the card's heading **and** a link to
+      `/stations/:id`; the status pill sits at the top right.
+- [ ] Facts, in this order: distance ("1.2 km away", only with a location), "n of
+      m available", plug types (`GB/T AC · CCS2`), "Up to 22 kW · 350 RWF/kWh",
+      open/closed now + hours, "Operated by …", amenity chips, then the
+      Simulated badge and the reservation note.
+- [ ] Actions row: **Details** (`outline`, sm), **Directions** (`secondary`, sm,
+      external link), **Show on map** (`outline`, sm, when the card sits beside
+      a map). Phones also get a plain-text "Open in maps app" `geo:` link.
+- [ ] `compact` variant (selected station under the phone map) drops hours,
+      amenities, operator and the reservation note.
+- [ ] The selected card has `aria-current="true"` and a brand ring.
+
+### Status pill (`features/customer/StatusBadge`)
+
+- [ ] Always an icon **and** a word (never colour alone). Tones: Available
+      `success`, In use / Preparing / Finishing `warning`, Reserved `info`,
+      Offline / Unavailable / Live status unverified `neutral`, Fault `danger`.
+- [ ] Status honesty: only the API status exactly `available` may say
+      "Available". An unknown status is "Unavailable". `occupied` and `charging`
+      both say "In use" and nothing promises when they free up; a page with an
+      in-use connector shows "Availability is not confirmed until the charger
+      reports it." A station with `status_verified=false` says "Live status
+      unverified". Counts ("n of m") are recomputed from the connectors, never
+      read from the API's own `available_connectors`.
+- [ ] Map pins follow the same states with a glyph inside the pin; the brand
+      green is used for `available` and for nothing else. Clusters are neutral
+      navy with the count.
+
+### Bottom sheet (`components/BottomSheet`)
+
+- [ ] A modal that rises from the bottom edge on a phone and is centred from
+      `md` up: `role="dialog"`, `aria-modal`, labelled by its title (an `h2`).
+      Header: title left, a 44 px close button right. Body scrolls; the primary
+      action is pinned in the footer (full width), the secondary below it.
+- [ ] Focus moves to the title on open, Tab/Shift+Tab stay inside, Esc, the close
+      button and the backdrop close it, focus returns to what opened it, and the
+      page behind does not scroll. No animation.
+- [ ] A sheet that edits values is a `<form>` (`onSubmit` prop): fields are a
+      draft, applied together with the primary button or Enter; invalid fields
+      keep the sheet open with a message on the field.
+
+### Search, filters and location (map screen)
+
+- [ ] The search field is a `type="search"` with a magnifier icon and a
+      placeholder; its `<label>` is visually hidden (the one deliberate exception
+      to "visible label": the icon and placeholder carry it on a crowded bar).
+      Typing is debounced (300 ms) before it reaches the URL and the API.
+- [ ] Filters are shareable: they live in the query string under the API's own
+      parameter names (`q`, `connector_type`, `min_kw`, `max_price`,
+      `available_now`, `radius_km`); values the API would refuse are ignored.
+      The person's location is **never** in the URL, storage or a cookie.
+- [ ] The filter button shows the count of active filters ("Filters (2)"); the
+      result count ("12 stations · Nearest first") is a polite live region;
+      **Clear all** resets the filters and the search box.
+- [ ] A refused, unavailable or slow location is a non-blocking warning banner
+      (`warning` tones, `role="status"`) with a retry button; the screen keeps
+      working with the default centre and search.
+- [ ] Lists that can grow use "Load more" with "Showing n of total"; loading is
+      card-shaped skeletons, an empty list says why and offers Clear all when
+      filters are on, a failed load is `ErrorState` with Try again.
+
+### Layout
+
+- [ ] A customer route that needs the whole screen sets `handle: { fullBleed:
+      true }` in the route table; `CustomerShell` then drops the 420 px column
+      and padding and fits the page between the top bar and the tab bar. The map
+      is the only user so far: list as a side panel from `md`, a Map/List toggle
+      and a bottom panel on phones.
+- [ ] Anything that wraps Leaflet is `isolate` (its panes use z-index up to
+      1000) and moves instantly (no decorative animation).
+- [ ] Links that leave the app (Directions) open in a new tab with
+      `rel="noopener noreferrer"`, and their accessible name says "(opens in a
+      new tab)". Directions go to Google Maps
+      (`https://www.google.com/maps/dir/?api=1&destination=lat,lng`).
+
+### Translations beside the feature
+
+- [ ] Texts used only by one area live in that feature's `locales/{en,rw,fr}.json`
+      and are merged into the app's `translation` namespace when the feature's
+      first screen loads (`features/customer/i18n.ts`, which also re-exports
+      `useTranslation`), so the sign-in and legal bundle does not carry them.
+      The same rules apply: identical keys and `{{placeholders}}` in all three
+      languages (`locales.parity.test.ts`), no key that collides with the
+      app-wide catalogue, rw/fr are drafts for native review.
 
 ## Cost of this read
 

@@ -1,0 +1,232 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { useTranslation } from './i18n'
+import { Button } from '../../components/Button'
+import { MapIcon } from '../../components/icons'
+import { inputClass } from '../../components/Field'
+import { Skeleton } from '../../components/Skeleton'
+import { cn } from '../../lib/cn'
+import { defaultCenter } from './defaultCenter'
+import { FilterSheet } from './FilterSheet'
+import { FilterIcon, ListIcon, LocateIcon, SearchIcon } from './icons'
+import { LocationBanner } from './LocationBanner'
+import { StationCard } from './StationCard'
+import { StationList } from './StationList'
+import {
+  DEFAULT_FILTERS,
+  MAX_QUERY_LENGTH,
+  activeFilterCount,
+  filtersToSearchParams,
+  parseFilters,
+  type Filters,
+} from './stationFilters'
+import { useGeolocation } from './useGeolocation'
+import { useLocationReady } from './useLocationReady'
+import { useSearchField } from './useSearchField'
+import { useStations } from './useStations'
+
+const StationMap = lazy(() => import('./StationMap'))
+
+type View = 'map' | 'list'
+
+/**
+ * The customer app's home: stations on a map with a list beside it (a side
+ * panel on a wide screen; a Map/List toggle and a bottom panel on a phone),
+ * search by name or address, and filters in a bottom sheet. Filters live in the
+ * URL so a link can be shared; the person's location never does.
+ */
+export default function MapPage() {
+  const { t } = useTranslation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filters = useMemo(() => parseFilters(searchParams), [searchParams])
+
+  const geo = useGeolocation()
+  const coords = geo.state === 'granted' ? geo.coords : undefined // sent to the API only when granted
+  const list = useStations(filters, coords, useLocationReady(geo.state))
+  const fallbackCenter = useMemo(() => defaultCenter(), [])
+
+  const [view, setView] = useState<View>('map')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const listRef = useRef<HTMLElement>(null)
+
+  const applyFilters = useCallback((next: Filters) => setSearchParams(filtersToSearchParams(next), { replace: true }), [setSearchParams])
+  const commitQuery = useCallback(
+    (q: string) => setSearchParams((prev) => filtersToSearchParams({ ...parseFilters(prev), q }), { replace: true }),
+    [setSearchParams],
+  )
+  const [text, setText] = useSearchField(filters.q, commitQuery)
+
+  const clearAll = useCallback(() => {
+    setText('')
+    applyFilters(DEFAULT_FILTERS)
+    setSheetOpen(false)
+  }, [setText, applyFilters])
+
+  const showOnMap = useCallback((id: string) => {
+    setSelectedId(id)
+    setView('map')
+  }, [])
+
+  // A marker chosen on the map brings its card into view in the side list.
+  useEffect(() => {
+    if (!selectedId) return
+    const card = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-station-id]') ?? []).find((el) => el.dataset.stationId === selectedId)
+    card?.scrollIntoView?.({ block: 'nearest' })
+  }, [selectedId])
+
+  const selected = list.stations.find((s) => s.id === selectedId) ?? null
+  const hasFilters = activeFilterCount(filters) > 0 || filters.q !== ''
+  const filterCount = activeFilterCount(filters)
+  const fitToken = filters.q && !list.isPlaceholder ? `${filters.q}|${list.stations.map((s) => s.id).join(',')}` : ''
+
+  const toggle = (v: View, label: string, Icon: typeof MapIcon) => (
+    <button
+      type="button"
+      aria-pressed={view === v}
+      onClick={() => setView(v)}
+      className={cn(
+        'inline-flex min-h-11 items-center gap-1.5 px-3 text-sm font-semibold',
+        view === v ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 hover:bg-slate-50',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600',
+      )}
+    >
+      <Icon className="size-5" />
+      {label}
+    </button>
+  )
+
+  return (
+    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] bg-white md:grid-cols-[26rem_minmax(0,1fr)]">
+      <h1 className="sr-only">{t('pages.map')}</h1>
+
+      {/* Search, filters and where-am-I */}
+      <div className="space-y-2 border-b border-slate-200 bg-white p-3 md:col-start-1 md:row-start-1">
+        <div className="flex gap-2">
+          <div className="relative min-w-0 flex-1">
+            <label htmlFor="station-search" className="sr-only">
+              {t('map.searchLabel')}
+            </label>
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-500" />
+            <input
+              id="station-search"
+              type="search"
+              value={text}
+              maxLength={MAX_QUERY_LENGTH}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={t('map.searchPlaceholder')}
+              autoComplete="off"
+              className={cn(inputClass, 'pl-10')}
+            />
+          </div>
+          <Button variant="outline" onClick={() => setSheetOpen(true)} aria-haspopup="dialog">
+            <FilterIcon className="size-5" />
+            {filterCount > 0 ? t('map.filtersCount', { count: filterCount }) : t('map.filters')}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="tabular min-h-5 text-sm text-slate-600">
+            {!list.isPending && (
+              <>
+                {t('map.resultCount', { count: list.total })} · {coords ? t('map.nearestFirst') : t('map.byName')}
+              </>
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            {/* With a position, refresh it here; without one the banner below explains why and offers the retry. */}
+            {geo.state === 'granted' && (
+              <Button variant="outline" size="sm" onClick={geo.refresh} busy={geo.refreshing}>
+                <LocateIcon className="size-5" />
+                {t('map.myLocation')}
+              </Button>
+            )}
+            <div role="group" aria-label={t('map.view')} className="inline-flex divide-x divide-slate-300 overflow-hidden rounded-lg border border-slate-300 md:hidden">
+              {toggle('map', t('map.viewMap'), MapIcon)}
+              {toggle('list', t('map.viewList'), ListIcon)}
+            </div>
+          </div>
+        </div>
+
+        <LocationBanner state={geo.state} onRetry={geo.refresh} retrying={geo.refreshing} />
+      </div>
+
+      {/* The list: the side panel on a wide screen, a full view on a phone. */}
+      <section
+        ref={listRef}
+        aria-label={t('map.panel')}
+        className={cn('min-h-0 overflow-y-auto bg-slate-50 p-3 md:col-start-1 md:row-start-2 md:block md:border-r md:border-slate-200', view === 'list' ? 'block' : 'hidden')}
+      >
+        <StationList
+          stations={list.stations}
+          total={list.total}
+          isPending={list.isPending}
+          isError={list.isError}
+          error={list.error}
+          hasNextPage={list.hasNextPage}
+          isFetchingNextPage={list.isFetchingNextPage}
+          selectedId={selectedId}
+          hasFilters={hasFilters}
+          onRetry={list.refetch}
+          onLoadMore={list.fetchNextPage}
+          onClearAll={clearAll}
+          onShowOnMap={showOnMap}
+        />
+      </section>
+
+      {/* The map, with the selected station's card under it on a phone. */}
+      <section className={cn('relative min-h-0 flex-col md:col-start-2 md:row-span-2 md:row-start-1 md:flex', view === 'map' ? 'flex' : 'hidden')}>
+        <div className="relative min-h-0 flex-1 bg-slate-100">
+          <Suspense fallback={<Skeleton className="absolute inset-0 h-full w-full rounded-none" />}>
+            <StationMap
+              stations={list.stations}
+              center={coords ?? fallbackCenter}
+              user={coords}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              fitToken={fitToken}
+            />
+          </Suspense>
+        </div>
+        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-slate-200 bg-white p-3 md:hidden">
+          {selected ? (
+            <div aria-label={t('map.selectedStation')} role="group">
+              <StationCard station={selected} variant="compact" selected headingLevel={2} />
+            </div>
+          ) : list.isPending ? (
+            <p role="status" className="text-sm text-slate-600">
+              {t('map.loadingStations')}
+            </p>
+          ) : list.isError && list.stations.length === 0 ? (
+            <div role="alert" className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-danger-700">{t('map.loadFailed')}</p>
+              <Button variant="outline" size="sm" onClick={list.refetch}>
+                {t('common.tryAgain')}
+              </Button>
+            </div>
+          ) : list.stations.length === 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-slate-800">{t('map.emptyTitle')}</p>
+              {hasFilters && (
+                <Button variant="outline" size="sm" onClick={clearAll}>
+                  {t('filters.clearAll')}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-600">{t('map.tapAPin')}</p>
+          )}
+        </div>
+      </section>
+
+      <FilterSheet
+        open={sheetOpen}
+        filters={filters}
+        hasLocation={coords !== undefined}
+        onApply={applyFilters}
+        onClearAll={clearAll}
+        onClose={() => setSheetOpen(false)}
+      />
+    </div>
+  )
+}

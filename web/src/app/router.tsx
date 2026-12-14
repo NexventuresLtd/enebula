@@ -15,6 +15,9 @@ import { NotFound } from './NotFound'
 
 const Terms = lazy(() => import('../legal/Terms'))
 const Privacy = lazy(() => import('../legal/Privacy'))
+// The map pulls in Leaflet: loaded only when the customer opens it.
+const MapPage = lazy(() => import('../features/customer/MapPage'))
+const StationDetail = lazy(() => import('../features/customer/StationDetail'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
 const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
@@ -23,7 +26,6 @@ const perm = (permission: string, node: ReactNode) => <RequirePermission permiss
 /**
  * The complete route table. Pages owned by later tasks are "coming in a
  * later step" placeholders; those tasks replace the element, not the route:
- *   Task 22 — `/` (map), `/stations/:id`
  *   Task 23 — `/c/:token`, `/wallet`, `/wallet/topup`, `/charge/:connectorId`,
  *             `/session/:id`, `/receipts/:id`, `/history`, `/scan`, `/account`
  *   Task 24 — `/admin/**`
@@ -56,8 +58,9 @@ export const routes: RouteObject[] = [
         element: <CustomerShell />,
         children: [
           // Public: discovery and QR landing.
-          { index: true, element: soon('pages.map') },
-          { path: 'stations/:id', element: soon('pages.station') },
+          // The map fills the screen (the shell drops its column and padding for it).
+          { index: true, element: page(<MapPage />), handle: { fullBleed: true } },
+          { path: 'stations/:id', element: page(<StationDetail />) },
           { path: 'c/:token', element: soon('pages.qr') },
           { path: 'scan', element: soon('pages.scan', 'pages.scanHint') },
           // Signed-in customers only.
