@@ -38,6 +38,9 @@ import (
 
 const shutdownTimeout = 10 * time.Second
 
+// stalledStartEvery is how often sessions that never started are failed.
+const stalledStartEvery = 5 * time.Second
+
 // redisLog sends go-redis's internal messages (dial failures and the like)
 // through the JSON logger instead of the standard library's plain-text one.
 type redisLog struct{ l zerolog.Logger }
@@ -146,19 +149,37 @@ func run() error {
 		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
 			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
 
-		// Charging sessions. No Commander yet: Task 15 wires the gateway
-		// (sessions.GatewayCommander) with the sessions sink; until then
-		// starting a session answers 503 charging_unavailable.
+		// Charging sessions. The service is the gateway's SessionSink and
+		// sends its commands through the gateway (GatewayCommander); the
+		// reference is filled before anything can send. Receipts are a no-op
+		// until Task 17.
+		gwRef := &gatewayRef{}
 		sessionSvc, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: walletSvc, QR: qrSvc,
+			Commander: sessions.GatewayCommander(gwRef), Receipts: sessions.NoReceipts{},
 			Clock: clock.Real, Cfg: cfg, Logger: &logger})
 		if err != nil {
 			return err
 		}
-		defer sessionSvc.Close()
+		defer sessionSvc.Close() // after its workers and the gateway stopped (defers run last-in first-out)
 		mounts = append(mounts, sessions.Mount(sessionSvc, rdb))
+		gw := newGateway(cfg, pool, rdb, stationSvc, sessionSvc, logger)
+		gwRef.g = gw
 
-		// The gateway stops (and is waited for) before the pool closes.
-		ocppDone := startOCPP(runCtx, cfg, pool, rdb, stationSvc, logger)
+		// Session workers: the watchdog (limits, every 5 s), the reconciler
+		// (interrupted sessions and orphan transactions, every
+		// ReconcileInterval) and the stalled-start expiry (every 5 s). They
+		// stop, and are waited for, before the service closes.
+		sessCtx, stopSessions := context.WithCancel(ctx)
+		var sessWG sync.WaitGroup
+		defer sessWG.Wait()
+		defer stopSessions()
+		sessWG.Go(func() { sessionSvc.RunWatchdog(sessCtx) })
+		sessWG.Go(func() { sessionSvc.RunReconciler(sessCtx, cfg.ReconcileInterval) })
+		sessWG.Go(func() { sessions.NewWorker(sessionSvc, stalledStartEvery, &logger).Run(sessCtx) })
+
+		// The gateway stops (and is waited for) before the session workers,
+		// the session service and the pool.
+		ocppDone := startOCPP(runCtx, gw, logger)
 		defer ocppWG.Wait()
 		defer cancelRun()
 		ocppWG.Go(func() {
@@ -189,19 +210,36 @@ func run() error {
 	return nil
 }
 
-// startOCPP runs the OCPP 1.6J gateway on cfg.OCPPAddr until ctx ends and
-// returns a channel with Start's result. Sessions are not wired yet
-// (NoopSink; Tasks 14 and 15). Rotating a charger's credentials drops its
-// live connection (R81). It logs one line with the listen address.
-func startOCPP(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client,
-	st *stations.Service, logger zerolog.Logger) <-chan error {
-	gw := ocpp.New(ocpp.Deps{Pool: pool, Cfg: cfg, Clock: clock.Real, Sink: ocpp.NoopSink{}, Redis: rdb,
+// gatewayRef lets the sessions service (built first: it is the gateway's
+// sink) send commands through the gateway built after it. g is set before
+// any worker, request or charger can use it.
+type gatewayRef struct{ g *ocpp.Gateway }
+
+func (r *gatewayRef) RemoteStart(ctx context.Context, chargerID uuid.UUID, connectorNo int, idTag string) error {
+	return r.g.RemoteStart(ctx, chargerID, connectorNo, idTag)
+}
+
+func (r *gatewayRef) RemoteStop(ctx context.Context, chargerID uuid.UUID, ocppTxID int) error {
+	return r.g.RemoteStop(ctx, chargerID, ocppTxID)
+}
+
+// newGateway builds the OCPP 1.6J gateway with the sessions service as its
+// sink. Rotating a charger's credentials drops its live connection (R81).
+func newGateway(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, st *stations.Service,
+	sink ocpp.SessionSink, logger zerolog.Logger) *ocpp.Gateway {
+	gw := ocpp.New(ocpp.Deps{Pool: pool, Cfg: cfg, Clock: clock.Real, Sink: sink, Redis: rdb,
 		Log: logger, Verifier: st})
 	st.SetOnCredentialsRotated(func(ctx context.Context, id uuid.UUID) {
 		if err := gw.Disconnect(ctx, id); err != nil {
 			logger.Warn().Err(err).Str("charger_id", id.String()).Msg("ocpp: could not drop the connection after a credential rotation")
 		}
 	})
+	return gw
+}
+
+// startOCPP runs the gateway on cfg.OCPPAddr until ctx ends and returns a
+// channel with Start's result. It logs one line with the listen address.
+func startOCPP(ctx context.Context, gw *ocpp.Gateway, logger zerolog.Logger) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- gw.Start(ctx) }()
 	go func() {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db/dbtest"
+	"github.com/enebula/charge/internal/ocpp"
 	"github.com/enebula/charge/internal/payments"
 	"github.com/enebula/charge/internal/payments/intouchpay/intouchpaytest"
 	"github.com/enebula/charge/internal/payments/nexpay/nexpaytest"
@@ -203,7 +204,7 @@ func TestStartOCPP_ListensWiresRotationAndStops(t *testing.T) {
 		HeartbeatInterval: 30 * time.Second, OCPPCommandTimeout: time.Second}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	done := startOCPP(ctx, cfg, pool, nil, st, logger)
+	done := startOCPP(ctx, newGateway(cfg, pool, nil, st, ocpp.NoopSink{}, logger), logger)
 	require.Eventually(t, func() bool { return strings.Count(logs.String(), "ocpp gateway listening") == 1 },
 		5*time.Second, 10*time.Millisecond, "one line with the listen address")
 	assert.Contains(t, logs.String(), `"addr":"127.0.0.1:`)
@@ -234,7 +235,7 @@ func TestStartOCPP_ListensWiresRotationAndStops(t *testing.T) {
 	ctx2, cancel2 := context.WithCancel(context.Background())
 	defer cancel2()
 	select {
-	case err := <-startOCPP(ctx2, cfg, pool, nil, st2, zerolog.Nop()):
+	case err := <-startOCPP(ctx2, newGateway(cfg, pool, nil, st2, ocpp.NoopSink{}, zerolog.Nop()), zerolog.Nop()):
 		require.Error(t, err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("no listen error")
