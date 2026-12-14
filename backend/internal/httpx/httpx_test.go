@@ -215,7 +215,7 @@ func TestParsePage_BoundsAndDefaults(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, httpx.Page{Limit: 20, Offset: 0}, p)
 	})
-	t.Run("invalid input is an error, never a panic or a 500", func(t *testing.T) {
+	t.Run("invalid input is an error", func(t *testing.T) {
 		for _, q := range []string{
 			"limit=0", "limit=-1", "limit=abc", "limit=1.5", "limit=99999999999999999999",
 			"offset=-1", "offset=abc", "offset=1.5", "offset=99999999999999999999",
@@ -224,4 +224,53 @@ func TestParsePage_BoundsAndDefaults(t *testing.T) {
 			require.Error(t, err, q)
 		}
 	})
+}
+
+// A handler that simply returns ParsePage's error must still answer 400 with
+// the error envelope, never a 500.
+func TestParsePage_ErrorAnswers400Envelope(t *testing.T) {
+	app := newApp(nil)
+	app.Get("/list", func(c fiber.Ctx) error {
+		p, err := httpx.ParsePage(c)
+		if err != nil {
+			return err
+		}
+		return httpx.OK(c, p)
+	})
+
+	for _, tc := range []struct{ query, message string }{
+		{"limit=0", "limit must be a whole number from 1 to 100"},
+		{"limit=abc", "limit must be a whole number from 1 to 100"},
+		{"offset=-1", "offset must be a whole number, 0 or more"},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			resp, body := do(t, app, httptest.NewRequest(http.MethodGet, "/list?"+tc.query, nil))
+			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+
+			var env errEnvelope
+			require.NoError(t, json.Unmarshal(body, &env))
+			assert.Equal(t, "invalid_pagination", env.Error.Code)
+			assert.Equal(t, tc.message, env.Error.Message)
+			assert.NotEmpty(t, env.Error.RequestID)
+			assert.Equal(t, resp.Header.Get("X-Request-ID"), env.Error.RequestID)
+		})
+	}
+
+	t.Run("limit above the maximum is clamped, not rejected", func(t *testing.T) {
+		resp, body := do(t, app, httptest.NewRequest(http.MethodGet, "/list?limit=1000", nil))
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		assert.JSONEq(t, `{"data":{"Limit":100,"Offset":0}}`, string(body))
+	})
+}
+
+func TestParsePage_ErrorIsNotLoggedAsServerError(t *testing.T) {
+	var logs bytes.Buffer
+	app := newApp(&logs)
+	app.Get("/list", func(c fiber.Ctx) error {
+		_, err := httpx.ParsePage(c)
+		return err
+	})
+	resp, _ := do(t, app, httptest.NewRequest(http.MethodGet, "/list?limit=0", nil))
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Empty(t, logs.String(), "a client mistake is not a server error")
 }

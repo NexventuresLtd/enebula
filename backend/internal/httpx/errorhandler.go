@@ -9,13 +9,33 @@ import (
 	"github.com/rs/zerolog"
 )
 
+// APIError is an error a handler (or a helper such as ParsePage) can simply
+// return and have ErrorHandler render as the error envelope with its own status
+// and machine-readable code. Message must be safe to show to the user.
+type APIError struct {
+	Status  int
+	Code    string
+	Message string
+}
+
+// NewError builds an APIError.
+func NewError(status int, code, message string) *APIError {
+	return &APIError{Status: status, Code: code, Message: message}
+}
+
+func (e *APIError) Error() string { return e.Message }
+
 // ErrorHandler is the fiber error handler that turns every returned error into
-// the error envelope. Framework errors (404, 405, 413, ...) keep their status
-// and message; anything else, and every 5xx, becomes a generic internal_error
-// so internal detail never reaches the client. The cause of a 5xx is logged
-// with the request id.
+// the error envelope. An APIError with a 4xx status and framework errors (404,
+// 405, 413, ...) keep their status and message; anything else, and every 5xx,
+// becomes a generic internal_error so internal detail never reaches the client.
+// The cause of a 5xx is logged with the request id.
 func ErrorHandler(l zerolog.Logger) fiber.ErrorHandler {
 	return func(c fiber.Ctx, err error) error {
+		var ae *APIError
+		if errors.As(err, &ae) && ae.Status >= http.StatusBadRequest && ae.Status < http.StatusInternalServerError {
+			return Fail(c, ae.Status, ae.Code, ae.Message)
+		}
 		var fe *fiber.Error
 		if errors.As(err, &fe) && fe.Code < http.StatusInternalServerError {
 			return Fail(c, fe.Code, codeFor(fe.Code), fe.Message)

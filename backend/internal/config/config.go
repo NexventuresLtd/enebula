@@ -51,7 +51,7 @@ func (c Config) IsProduction() bool {
 // variables take the development default. The environment variable name is the
 // UPPER_SNAKE of the field path (Env is the one exception):
 //
-//	Env                         ENEBULA_ENV  (plain ENV is too generic a name to own)
+//	Env                         ENEBULA_ENV, else the legacy ENVIRONMENT, else development
 //	HTTPAddr                    HTTP_ADDR
 //	OCPPAddr                    OCPP_ADDR
 //	PublicBaseURL               PUBLIC_BASE_URL
@@ -81,12 +81,18 @@ func (c Config) IsProduction() bool {
 //	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL
 //	IntouchPay.CallbackSecret   INTOUCHPAY_CALLBACK_SECRET
 //
+// ENEBULA_ENV is the primary name for Env (a bare ENV is a shell startup-file
+// variable). The legacy Python app and its deployment files used ENVIRONMENT,
+// so it is honoured when ENEBULA_ENV is unset or blank; when both are set,
+// ENEBULA_ENV wins. Without the fallback a migrated production deployment
+// would silently boot as development and skip ProductionProblems.
+//
 // Errors name the offending variable but never echo its value.
 func Load(getenv func(string) string) (Config, error) {
 	r := reader{getenv: getenv}
 	var c Config
 
-	c.Env = r.str("ENEBULA_ENV", "development")
+	c.Env = r.str("ENEBULA_ENV", r.str("ENVIRONMENT", "development"))
 	c.HTTPAddr = r.str("HTTP_ADDR", ":8000")
 	c.OCPPAddr = r.str("OCPP_ADDR", ":9000")
 	c.PublicBaseURL = r.str("PUBLIC_BASE_URL", "http://localhost:5173")

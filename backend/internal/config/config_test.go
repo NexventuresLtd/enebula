@@ -118,6 +118,47 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, "cbs", cfg.IntouchPay.CallbackSecret)
 }
 
+func TestLoad_LegacyEnvironmentFallback(t *testing.T) {
+	t.Run("ENVIRONMENT alone is honoured, so a migrated production deployment is not boxed as development", func(t *testing.T) {
+		cfg, err := config.Load(env(map[string]string{"ENVIRONMENT": "production"}))
+		require.NoError(t, err)
+		assert.Equal(t, "production", cfg.Env)
+		assert.True(t, cfg.IsProduction())
+		assert.NotEmpty(t, cfg.ProductionProblems(), "default secrets must be refused")
+	})
+
+	t.Run("ENEBULA_ENV wins when both are set", func(t *testing.T) {
+		cfg, err := config.Load(env(map[string]string{"ENEBULA_ENV": "development", "ENVIRONMENT": "production"}))
+		require.NoError(t, err)
+		assert.Equal(t, "development", cfg.Env)
+		assert.False(t, cfg.IsProduction())
+
+		cfg, err = config.Load(env(map[string]string{"ENEBULA_ENV": "production", "ENVIRONMENT": "development"}))
+		require.NoError(t, err)
+		assert.Equal(t, "production", cfg.Env)
+	})
+
+	t.Run("ENVIRONMENT=dev alone is development", func(t *testing.T) {
+		cfg, err := config.Load(env(map[string]string{"ENVIRONMENT": "dev"}))
+		require.NoError(t, err)
+		assert.Equal(t, "dev", cfg.Env)
+		assert.False(t, cfg.IsProduction())
+		assert.Empty(t, cfg.ProductionProblems())
+	})
+
+	t.Run("an empty ENEBULA_ENV does not mask ENVIRONMENT", func(t *testing.T) {
+		cfg, err := config.Load(env(map[string]string{"ENEBULA_ENV": "  ", "ENVIRONMENT": "production"}))
+		require.NoError(t, err)
+		assert.Equal(t, "production", cfg.Env)
+	})
+
+	t.Run("neither set is development", func(t *testing.T) {
+		cfg, err := config.Load(env(nil))
+		require.NoError(t, err)
+		assert.Equal(t, "development", cfg.Env)
+	})
+}
+
 func TestLoad_RejectsInvalidValues(t *testing.T) {
 	cases := map[string]struct {
 		key, val string
