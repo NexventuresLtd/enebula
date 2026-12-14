@@ -1,9 +1,11 @@
 package stations_test
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -12,6 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/stations"
 )
 
 var urlSafe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -108,6 +111,39 @@ func TestChargerRotateCredentials(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, r.status)
 	r = a.do(http.MethodPost, "/api/v1/admin/chargers/"+uuid.NewString()+"/credentials/rotate", tok, nil)
 	assert.Equal(t, http.StatusNotFound, r.status)
+}
+
+// TestRotateCredentials_CallsHook (R81): a successful rotation tells the
+// OCPP gateway (wired in cmd/api) so it drops the live connection; a failed
+// one (unknown charger, other scope) does not.
+func TestRotateCredentials_CallsHook(t *testing.T) {
+	a := newAPI(t)
+	f := a.fixture("Hook Hotel")
+	other := a.fixture("Other Hook Hotel")
+	var (
+		mu    sync.Mutex
+		calls []uuid.UUID
+	)
+	a.svc.SetOnCredentialsRotated(func(_ context.Context, id uuid.UUID) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, id)
+	})
+
+	_, err := a.svc.RotateCredentials(a.ctx, stations.ScopeAll(), f.charger.ID)
+	require.NoError(t, err)
+	_, err = a.svc.RotateCredentials(a.ctx, stations.ScopeAll(), uuid.New())
+	require.ErrorIs(t, err, stations.ErrNotFound)
+	_, err = a.svc.RotateCredentials(a.ctx, stations.ScopeOrg(f.org.ID), other.charger.ID)
+	require.ErrorIs(t, err, stations.ErrNotFound)
+
+	mu.Lock()
+	assert.Equal(t, []uuid.UUID{f.charger.ID}, calls)
+	mu.Unlock()
+
+	a.svc.SetOnCredentialsRotated(nil) // clearing the hook is allowed
+	_, err = a.svc.RotateCredentials(a.ctx, stations.ScopeAll(), f.charger.ID)
+	require.NoError(t, err)
 }
 
 func TestChargerIdentityValidationAndUniqueness(t *testing.T) {

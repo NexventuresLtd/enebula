@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -35,6 +36,14 @@ type Config struct {
 	OpsAdminEmail, OpsAdminPassword string
 
 	AllowSimulatedChargers, OTPDevEcho, OCPPAllowInsecure bool
+
+	// OCPPTrustedProxies are the reverse proxies (Nginx) whose
+	// X-Forwarded-Proto and X-Forwarded-For the OCPP gateway believes. Not
+	// secret: printed as is.
+	OCPPTrustedProxies []netip.Prefix
+
+	// OCPPCommandTimeout bounds a CSMS-to-charger command (RemoteStart, ...).
+	OCPPCommandTimeout time.Duration
 
 	PaymentDefault string // "nexpay" | "simulator"
 
@@ -120,6 +129,9 @@ func (c Config) IsProduction() bool {
 //	AllowSimulatedChargers      ALLOW_SIMULATED_CHARGERS  (bool)
 //	OTPDevEcho                  OTP_DEV_ECHO              (bool)
 //	OCPPAllowInsecure           OCPP_ALLOW_INSECURE       (bool)
+//	OCPPTrustedProxies          OCPP_TRUSTED_PROXIES  (comma separated CIDRs or addresses,
+//	                            default 127.0.0.1/32,::1/128)
+//	OCPPCommandTimeout          OCPP_COMMAND_TIMEOUT  (Go duration, default 30s)
 //	PaymentDefault              PAYMENT_DEFAULT  (nexpay | simulator)
 //	SimulatorPaymentDelay       SIMULATOR_PAYMENT_DELAY  (Go duration, default 5s)
 //	NexPay.BaseURL              NEXPAY_BASE_URL
@@ -166,6 +178,9 @@ func Load(getenv func(string) string) (Config, error) {
 	c.AllowSimulatedChargers = r.boolean("ALLOW_SIMULATED_CHARGERS")
 	c.OTPDevEcho = r.boolean("OTP_DEV_ECHO")
 	c.OCPPAllowInsecure = r.boolean("OCPP_ALLOW_INSECURE")
+	c.OCPPTrustedProxies = r.prefixes("OCPP_TRUSTED_PROXIES", []netip.Prefix{
+		netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")})
+	c.OCPPCommandTimeout = r.duration("OCPP_COMMAND_TIMEOUT", 30*time.Second)
 
 	c.PaymentDefault = r.str("PAYMENT_DEFAULT", "nexpay")
 	if c.PaymentDefault != "nexpay" && c.PaymentDefault != "simulator" {
@@ -365,6 +380,33 @@ func (r *reader) boolean(key string) bool {
 		return false
 	}
 	return b
+}
+
+// prefixes parses a comma separated list of CIDR prefixes; a bare address is
+// a single-host prefix. Any invalid entry fails Load (naming the variable).
+func (r *reader) prefixes(key string, def []netip.Prefix) []netip.Prefix {
+	v := r.raw(key)
+	if v == "" {
+		return def
+	}
+	var out []netip.Prefix
+	for _, item := range strings.Split(v, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if p, err := netip.ParsePrefix(item); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(item)
+		if err != nil {
+			r.fail(key, "must list CIDR prefixes or IP addresses, comma separated")
+			return def
+		}
+		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+	}
+	return out
 }
 
 // origins parses a comma separated origin list. Wildcards are refused because

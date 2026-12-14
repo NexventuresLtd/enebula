@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -53,6 +54,21 @@ type Service struct {
 	clock clock.Clock
 	cost  int
 	dummy []byte // compared against for unknown charger identities
+
+	// onRotated is called after a successful credential rotation (R81).
+	onRotated atomic.Pointer[func(ctx context.Context, chargerID uuid.UUID)]
+}
+
+// SetOnCredentialsRotated registers fn, called after every successful
+// RotateCredentials with the charger's id (cmd/api wires it to the OCPP
+// gateway's Disconnect, so a live connection authenticated with the old
+// password is dropped). nil clears it. Safe to call at any time.
+func (s *Service) SetOnCredentialsRotated(fn func(ctx context.Context, chargerID uuid.UUID)) {
+	if fn == nil {
+		s.onRotated.Store(nil)
+		return
+	}
+	s.onRotated.Store(&fn)
 }
 
 // NewService builds the service.

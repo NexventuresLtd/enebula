@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"fmt"
+	"net/netip"
 	"reflect"
 	"strings"
 	"testing"
@@ -43,6 +44,9 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.False(t, cfg.AllowSimulatedChargers)
 	assert.False(t, cfg.OTPDevEcho)
 	assert.False(t, cfg.OCPPAllowInsecure)
+	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")},
+		cfg.OCPPTrustedProxies)
+	assert.Equal(t, 30*time.Second, cfg.OCPPCommandTimeout)
 
 	assert.Equal(t, "nexpay", cfg.PaymentDefault)
 	assert.Equal(t, "https://pay-api.nexventures.net", cfg.NexPay.BaseURL)
@@ -92,6 +96,8 @@ func TestLoad_EnvNames(t *testing.T) {
 		"INTOUCHPAY_CALLBACK_SECRET":  "cbs",
 		"SIMULATOR_PAYMENT_DELAY":     "2s",
 		"INTOUCHPAY_ALLOW_RESUBMIT":   "true",
+		"OCPP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.7,,fd00::/8",
+		"OCPP_COMMAND_TIMEOUT":        "45s",
 	}))
 	require.NoError(t, err)
 
@@ -127,6 +133,9 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, 2*time.Second, cfg.SimulatorPaymentDelay)
 	assert.True(t, cfg.IntouchPay.Configured())
 	assert.True(t, cfg.IntouchPay.AllowResubmit)
+	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.168.1.7/32"),
+		netip.MustParsePrefix("fd00::/8")}, cfg.OCPPTrustedProxies, "a bare address is a single-host prefix")
+	assert.Equal(t, 45*time.Second, cfg.OCPPCommandTimeout)
 }
 
 func TestIntouchPay_Configured(t *testing.T) {
@@ -199,6 +208,9 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"unknown payment":     {"PAYMENT_DEFAULT", "nexpya"},
 		"wildcard cors":       {"CORS_ORIGINS", "*"},
 		"wildcard subdomain":  {"CORS_ORIGINS", "https://*.example.rw"},
+		"bad trusted proxy":   {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
+		"bad proxy mask":      {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
+		"bad command timeout": {"OCPP_COMMAND_TIMEOUT", "-5s"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -398,6 +410,16 @@ func stringFields(v reflect.Value, prefix string, out map[string]string) {
 		case fv.Kind() == reflect.Struct && fv.Type().PkgPath() != "time":
 			stringFields(fv, path+".", out)
 		}
+	}
+}
+
+// TestConfig_StringShowsTrustedProxies: the proxy list is not secret; it
+// prints as is (it is not a string field, so the masking never touches it).
+func TestConfig_StringShowsTrustedProxies(t *testing.T) {
+	cfg, err := config.Load(env(map[string]string{"OCPP_TRUSTED_PROXIES": "10.1.2.0/24"}))
+	require.NoError(t, err)
+	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
+		assert.Contains(t, fmt.Sprintf(format, cfg), "10.1.2.0/24", format)
 	}
 }
 

@@ -23,7 +23,7 @@ import (
 var expectedTables = []string{
 	"audit_logs", "charger_connections", "charger_credentials", "charger_events",
 	"charger_meter_values", "chargers", "charging_authorizations", "charging_sessions",
-	"connectors", "customer_profiles", "maintenance_records", "notifications",
+	"connectors", "customer_profiles", "maintenance_records", "notifications", "ocpp_transactions",
 	"organization_members", "organizations", "otp_codes", "partner_agreements",
 	"payment_attempts", "payment_webhooks", "payments", "qr_tokens", "receipt_counters",
 	"receipts", "refresh_tokens", "station_photos", "stations", "tariff_versions",
@@ -169,7 +169,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
-	assert.EqualValues(t, 13, version, "the template is migrated to the latest version")
+	assert.EqualValues(t, 14, version, "the template is migrated to the latest version")
 	assert.Equal(t, sortedCopy(append(slices.Clone(expectedTables), gooseTable)), publicTables(t, pool))
 
 	_, err = p.DownTo(ctx, 0)
@@ -201,7 +201,7 @@ func TestEveryPlannedTableExists(t *testing.T) {
 	for _, table := range expectedTables {
 		assert.Contains(t, got, table)
 	}
-	assert.Len(t, expectedTables, 31)
+	assert.Len(t, expectedTables, 32)
 }
 
 // --- wallet ------------------------------------------------------------------
@@ -512,6 +512,44 @@ func TestOCPPTransactionSequence(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT nextval('ocpp_transaction_seq')`).Scan(&b))
 	assert.Greater(t, a, int32(0))
 	assert.Equal(t, a+1, b)
+}
+
+// TestOCPPTransactions: ids come from ocpp_transaction_seq, a replayed start
+// collides on the start key, and the checks hold (R82).
+func TestOCPPTransactions(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	f := newFixture(t, pool)
+	insert := func(connector int, tag string, meterStart int64, startedAt string) (int32, error) {
+		var id int32
+		err := pool.QueryRow(ctx, `INSERT INTO ocpp_transactions (charger_id, connector_no, id_tag, meter_start_wh, started_at)
+			VALUES ($1, $2, $3, $4, $5::timestamptz) RETURNING ocpp_tx_id`, f.chargerID, connector, tag, meterStart, startedAt).Scan(&id)
+		return id, err
+	}
+	var before int32
+	require.NoError(t, pool.QueryRow(ctx, `SELECT nextval('ocpp_transaction_seq')`).Scan(&before))
+	id, err := insert(1, "0123456789abcdef", 1000, "2026-12-14T08:00:00Z")
+	require.NoError(t, err)
+	assert.Equal(t, before+1, id, "the id comes from ocpp_transaction_seq")
+
+	_, err = insert(1, "0123456789abcdef", 1000, "2026-12-14T08:00:00Z")
+	requirePgError(t, err, codeUniqueViolation, "ocpp_transactions_start_key")
+	_, err = insert(1, "0123456789abcdef", -1, "2026-12-14T08:00:01Z")
+	requirePgError(t, err, codeCheckViolation, "ocpp_transactions_meter_start_nonnegative")
+	_, err = insert(-1, "0123456789abcdef", 0, "2026-12-14T08:00:02Z")
+	requirePgError(t, err, codeCheckViolation, "ocpp_transactions_connector_no_nonnegative")
+
+	_, err = pool.Exec(ctx, `UPDATE ocpp_transactions SET stopped_at = started_at - interval '1 second' WHERE ocpp_tx_id = $1`, id)
+	requirePgError(t, err, codeCheckViolation, "ocpp_transactions_times_ordered")
+
+	var deleteRule string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT confdeltype::text FROM pg_constraint
+		WHERE conrelid = 'ocpp_transactions'::regclass AND contype = 'f'`).Scan(&deleteRule))
+	assert.Equal(t, "r", deleteRule, "RESTRICT")
+	var indexed bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_indexes
+		WHERE indexname = 'ocpp_transactions_active_idx' AND indexdef LIKE '%WHERE (stopped_at IS NULL)%')`).Scan(&indexed))
+	assert.True(t, indexed)
 }
 
 // --- network -----------------------------------------------------------------

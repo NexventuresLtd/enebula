@@ -319,7 +319,8 @@ func (s *Service) UpdateCharger(ctx context.Context, sc Scope, id uuid.UUID, p C
 }
 
 // RotateCredentials replaces the OCPP password of a charger visible in sc
-// and returns the new one, once; the old one stops working at once.
+// and returns the new one, once; the old one stops working at once for new
+// connections, and the OnCredentialsRotated hook (if set) drops a live one.
 func (s *Service) RotateCredentials(ctx context.Context, sc Scope, id uuid.UUID) (string, error) {
 	if _, err := s.GetCharger(ctx, sc, id); err != nil {
 		return "", err
@@ -332,6 +333,9 @@ func (s *Service) RotateCredentials(ctx context.Context, sc Scope, id uuid.UUID)
 		INSERT INTO charger_credentials (charger_id, password_hash) VALUES ($1, $2)
 		ON CONFLICT (charger_id) DO UPDATE SET password_hash = EXCLUDED.password_hash`, id, string(hash)); err != nil {
 		return "", err
+	}
+	if fn := s.onRotated.Load(); fn != nil {
+		(*fn)(ctx, id)
 	}
 	return plain, nil
 }

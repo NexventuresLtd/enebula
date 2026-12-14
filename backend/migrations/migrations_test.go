@@ -48,7 +48,8 @@ func TestEmbeddedSources(t *testing.T) {
 		names = append(names, e.Name())
 	}
 	assert.Equal(t, []string{"0001_core.sql", "0002_spatial.go", "0003_wallet_guards.sql",
-		"0011_partner_agreement_terms.sql", "0012_tariff_version_guard.sql", "0013_payment_phone_credit.sql"}, names)
+		"0011_partner_agreement_terms.sql", "0012_tariff_version_guard.sql", "0013_payment_phone_credit.sql",
+		"0014_ocpp_transactions.sql"}, names)
 	assert.Len(t, Hash(), 64)
 	assert.Equal(t, Hash(), Hash(), "stable")
 }
