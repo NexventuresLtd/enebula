@@ -21,6 +21,7 @@ import (
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/server"
+	"github.com/enebula/charge/internal/wallet"
 )
 
 const shutdownTimeout = 10 * time.Second
@@ -76,7 +77,7 @@ func run() error {
 		mounts []server.Mount
 	)
 	if cfg.DatabaseURL == "" {
-		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth routes are disabled (development only)")
+		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth and wallet routes are disabled (development only)")
 	} else {
 		if pool, err = db.Open(ctx, cfg.DatabaseURL); err != nil {
 			return err
@@ -88,6 +89,12 @@ func run() error {
 			return err
 		}
 		mounts = append(mounts, identity.Mount(svc)) // first: Require depends on it
+
+		walletSvc, err := wallet.NewService(wallet.Options{Pool: pool, Clock: clock.Real})
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, wallet.Mount(walletSvc, rdb))
 	}
 
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Logger: &logger}, mounts...)

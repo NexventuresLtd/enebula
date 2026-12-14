@@ -169,7 +169,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
-	assert.EqualValues(t, 2, version, "the template is migrated to the latest version")
+	assert.EqualValues(t, 3, version, "the template is migrated to the latest version")
 	assert.Equal(t, sortedCopy(append(slices.Clone(expectedTables), gooseTable)), publicTables(t, pool))
 
 	_, err = p.DownTo(ctx, 0)
@@ -298,7 +298,12 @@ func TestWalletHoldBounds(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `UPDATE wallet_holds SET consumed = 1001 WHERE id = $1`, holdID)
 	requirePgError(t, err, codeCheckViolation, "wallet_holds_consumed_bounds")
-	_, err = pool.Exec(ctx, `UPDATE wallet_holds SET consumed = -1 WHERE id = $1`, holdID)
+	// A negative consumed is caught by the bounds check on insert; on update
+	// the 0003 guard refuses any decrease first (TestWalletHoldGuard).
+	other0, err := f.addSession(t, f.addConnector(t, 9), "authorized")
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO wallet_holds (wallet_id, session_id, amount, consumed, idempotency_key)
+		VALUES ($1, $2, 1000, -1, 'hold-negative')`, f.walletID, other0)
 	requirePgError(t, err, codeCheckViolation, "wallet_holds_consumed_bounds")
 	_, err = pool.Exec(ctx, `UPDATE wallet_holds SET consumed = 1000, released_at = now() WHERE id = $1`, holdID)
 	require.NoError(t, err, "consuming the whole hold is allowed")
@@ -312,6 +317,57 @@ func TestWalletHoldBounds(t *testing.T) {
 	_, err = pool.Exec(ctx, `INSERT INTO wallet_holds (wallet_id, session_id, amount, idempotency_key)
 		VALUES ($1, $2, 500, 'hold-ok')`, f.walletID, other)
 	requirePgError(t, err, codeUniqueViolation, "wallet_holds_idempotency_key_key")
+}
+
+// TestWalletHoldGuard checks the 0003_wallet_guards trigger: consumed only
+// rises, released_at is set once, the identifying columns never change and
+// rows are never deleted.
+func TestWalletHoldGuard(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	f := newFixture(t, pool)
+	sessionID, err := f.addSession(t, f.connectorID, "authorized")
+	require.NoError(t, err)
+	var holdID string
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO wallet_holds (wallet_id, session_id, amount, idempotency_key)
+		VALUES ($1, $2, 1000, 'guard-hold') RETURNING id::text`, f.walletID, sessionID).Scan(&holdID))
+
+	refused := func(sql string, args ...any) {
+		t.Helper()
+		_, err := pool.Exec(ctx, sql, append([]any{holdID}, args...)...)
+		requirePgError(t, err, codeRaiseException, "")
+	}
+
+	_, err = pool.Exec(ctx, `UPDATE wallet_holds SET consumed = 300 WHERE id = $1`, holdID)
+	require.NoError(t, err, "raising consumed is allowed")
+	refused(`UPDATE wallet_holds SET consumed = 299 WHERE id = $1`)
+	refused(`UPDATE wallet_holds SET consumed = 0 WHERE id = $1`)
+
+	refused(`UPDATE wallet_holds SET amount = 2000 WHERE id = $1`)
+	refused(`UPDATE wallet_holds SET idempotency_key = 'other' WHERE id = $1`)
+	otherWallet := newFixture(t, pool).walletID
+	refused(`UPDATE wallet_holds SET wallet_id = $2 WHERE id = $1`, otherWallet)
+	otherSession, err := f.addSession(t, f.addConnector(t, 2), "authorized")
+	require.NoError(t, err)
+	refused(`UPDATE wallet_holds SET session_id = $2 WHERE id = $1`, otherSession)
+	refused(`UPDATE wallet_holds SET created_at = created_at - interval '1 day' WHERE id = $1`)
+	refused(`DELETE FROM wallet_holds WHERE id = $1`)
+
+	_, err = pool.Exec(ctx, `UPDATE wallet_holds SET released_at = now() WHERE id = $1`, holdID)
+	require.NoError(t, err, "releasing once is allowed")
+	refused(`UPDATE wallet_holds SET released_at = NULL WHERE id = $1`)
+	refused(`UPDATE wallet_holds SET released_at = now() + interval '1 hour' WHERE id = $1`)
+	refused(`UPDATE wallet_holds SET consumed = 400 WHERE id = $1`) // nothing is consumed after release
+
+	_, err = pool.Exec(ctx, `TRUNCATE wallet_holds CASCADE`)
+	requirePgError(t, err, codeRaiseException, "")
+
+	var consumed int64
+	var released bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT consumed, released_at IS NOT NULL FROM wallet_holds WHERE id = $1`,
+		holdID).Scan(&consumed, &released))
+	assert.Equal(t, int64(300), consumed)
+	assert.True(t, released)
 }
 
 // --- payments ----------------------------------------------------------------
