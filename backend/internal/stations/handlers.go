@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
@@ -49,26 +50,37 @@ func Mount(svc *Service) server.Mount {
 		a := r.Group("/admin")
 
 		a.Get("/organizations", read, svc.handleListOrgs)
-		a.Post("/organizations", orgW, svc.handleCreateOrg)
+		a.Post("/organizations", orgW, auditActor, svc.handleCreateOrg)
 		a.Get("/organizations/:id", read, svc.handleGetOrg)
-		a.Patch("/organizations/:id", orgW, svc.handleUpdateOrg)
+		a.Patch("/organizations/:id", orgW, auditActor, svc.handleUpdateOrg)
 
 		a.Get("/stations", read, svc.handleListStations)
-		a.Post("/stations", netW, svc.handleCreateStation)
+		a.Post("/stations", netW, auditActor, svc.handleCreateStation)
 		a.Get("/stations/:id", read, svc.handleGetStation)
-		a.Patch("/stations/:id", netW, svc.handleUpdateStation)
+		a.Patch("/stations/:id", netW, auditActor, svc.handleUpdateStation)
 
 		a.Get("/chargers", read, svc.handleListChargers)
-		a.Post("/chargers", netW, svc.handleCreateCharger)
+		a.Post("/chargers", netW, auditActor, svc.handleCreateCharger)
 		a.Get("/chargers/:id", read, svc.handleGetCharger)
-		a.Patch("/chargers/:id", netW, svc.handleUpdateCharger)
-		a.Post("/chargers/:id/credentials/rotate", netW, svc.handleRotate)
+		a.Patch("/chargers/:id", netW, auditActor, svc.handleUpdateCharger)
+		a.Post("/chargers/:id/credentials/rotate", netW, auditActor, svc.handleRotate)
 
 		a.Get("/connectors", read, svc.handleListConnectors)
-		a.Post("/connectors", netW, svc.handleCreateConnector)
+		a.Post("/connectors", netW, auditActor, svc.handleCreateConnector)
 		a.Get("/connectors/:id", read, svc.handleGetConnector)
-		a.Patch("/connectors/:id", netW, svc.handleUpdateConnector)
+		a.Patch("/connectors/:id", netW, auditActor, svc.handleUpdateConnector)
 	}
+}
+
+// auditActor puts the authenticated caller into the request context so the
+// service audits the write (audit.Record) in the transaction of the change.
+func auditActor(c fiber.Ctx) error {
+	p, ok := identity.PrincipalFrom(c)
+	if !ok {
+		return errNoPrincipal
+	}
+	c.SetContext(audit.WithActor(c.Context(), p.UserID))
+	return c.Next()
 }
 
 // scopeOf is the caller's scope (Require ran first).

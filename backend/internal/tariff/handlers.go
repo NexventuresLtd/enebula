@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
@@ -40,14 +41,23 @@ func Mount(svc *Service) server.Mount {
 		w := identity.Require(identity.PermTariffsWrite)
 		a := r.Group("/admin")
 		a.Get("/tariffs", w, svc.handleList)
-		a.Post("/tariffs", w, svc.handleCreate)
+		a.Post("/tariffs", w, auditActor, svc.handleCreate)
 		a.Get("/tariffs/:id", w, svc.handleGet)
-		a.Patch("/tariffs/:id", w, svc.handleUpdate)
-		a.Post("/tariffs/:id/versions", w, svc.handleAddVersion)
-		a.Patch("/tariffs/:id/versions/:versionId", w, svc.handleCloseVersion)
+		a.Patch("/tariffs/:id", w, auditActor, svc.handleUpdate)
+		a.Post("/tariffs/:id/versions", w, auditActor, svc.handleAddVersion)
+		a.Patch("/tariffs/:id/versions/:versionId", w, auditActor, svc.handleCloseVersion)
 		a.Get("/organizations/:id/agreements", w, svc.handleListAgreements)
-		a.Post("/organizations/:id/agreements", w, svc.handleAddAgreement)
+		a.Post("/organizations/:id/agreements", w, auditActor, svc.handleAddAgreement)
 	}
+}
+
+// auditActor puts the authenticated caller into the request context so the
+// service audits the write (audit.Record) in the transaction of the change.
+func auditActor(c fiber.Ctx) error {
+	if p, ok := identity.PrincipalFrom(c); ok {
+		c.SetContext(audit.WithActor(c.Context(), p.UserID))
+	}
+	return c.Next()
 }
 
 // pathID parses a path id; a malformed one is simply not found.

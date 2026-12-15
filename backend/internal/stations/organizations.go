@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/tariff"
 )
@@ -59,6 +60,7 @@ func (s *Service) CreateOrganization(ctx context.Context, in OrganizationInput, 
 		if err != nil {
 			return err
 		}
+		detail := map[string]any{"name": o.Name, "kind": o.Kind}
 		if in.Agreement != nil {
 			ag := *in.Agreement
 			ag.CreatedBy = createdBy
@@ -67,9 +69,10 @@ func (s *Service) CreateOrganization(ctx context.Context, in OrganizationInput, 
 				return agreementError(err)
 			}
 			o.Agreement = &a
+			detail["agreement_id"] = a.ID
 		}
 		out = o
-		return nil
+		return audit.Record(ctx, tx, "organization.create", "organization:"+o.ID.String(), detail)
 	})
 	return out, err
 }
@@ -138,12 +141,24 @@ func (s *Service) UpdateOrganization(ctx context.Context, sc Scope, id uuid.UUID
 		city = &c
 	}
 	args := []any{id, name, city, p.Enabled}
-	o, err := scanOrg(s.pool.QueryRow(ctx, `
+	var o Organization
+	err := s.audited(ctx, "organization.update", func(tx pgx.Tx) (string, any, error) {
+		var err error
+		o, err = scanOrg(tx.QueryRow(ctx, `
 		UPDATE organizations AS o SET name = COALESCE($2, o.name), city = COALESCE($3, o.city),
 			enabled = COALESCE($4, o.enabled)
 		WHERE o.id = $1 AND `+sc.filter("o.id", &args)+` RETURNING `+orgColumns, args...))
-	if _, dup := db.IsUniqueViolation(err); dup {
-		return Organization{}, ErrConflict
+		if _, dup := db.IsUniqueViolation(err); dup {
+			return "", nil, ErrConflict
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		return "organization:" + id.String(), map[string]any{"fields": patched(map[string]bool{
+			"name": p.Name != nil, "city": p.City != nil, "enabled": p.Enabled != nil}), "enabled": o.Enabled}, nil
+	})
+	if err != nil {
+		return Organization{}, err
 	}
-	return o, err
+	return o, nil
 }

@@ -23,7 +23,19 @@ func (s *Service) AddConnector(ctx context.Context, sc Scope, chargerID uuid.UUI
 	} else if err != nil {
 		return Connector{}, err
 	}
-	return insertConnector(ctx, s.pool, chargerID, in)
+	var cn Connector
+	err := s.audited(ctx, "connector.create", func(tx pgx.Tx) (string, any, error) {
+		var err error
+		if cn, err = insertConnector(ctx, tx, chargerID, in); err != nil {
+			return "", nil, err
+		}
+		return "connector:" + cn.ID.String(), map[string]any{"charger_id": chargerID, "connector_no": cn.ConnectorNo,
+			"type": cn.Type}, nil
+	})
+	if err != nil {
+		return Connector{}, err
+	}
+	return cn, nil
 }
 
 // stripPrefix turns "connector.type ..." into "type ..." for the single
@@ -77,10 +89,23 @@ func (s *Service) UpdateConnector(ctx context.Context, sc Scope, id uuid.UUID, p
 		}
 	}
 	args := []any{id, p.Type, p.MaxPowerKW, p.Enabled}
-	return scanConnector(s.pool.QueryRow(ctx, `
+	var cn Connector
+	err := s.audited(ctx, "connector.update", func(tx pgx.Tx) (string, any, error) {
+		var err error
+		cn, err = scanConnector(tx.QueryRow(ctx, `
 		UPDATE connectors AS cn SET type = COALESCE($2, cn.type), max_power_kw = COALESCE($3::numeric, cn.max_power_kw),
 			enabled = COALESCE($4, cn.enabled)
 		FROM chargers ch JOIN stations s ON s.id = ch.station_id
 		WHERE cn.id = $1 AND ch.id = cn.charger_id AND `+sc.filter("s.organization_id", &args)+`
 		RETURNING `+connectorColumns, args...))
+		if err != nil {
+			return "", nil, err
+		}
+		return "connector:" + id.String(), map[string]any{"fields": patched(map[string]bool{
+			"type": p.Type != nil, "max_power_kw": p.MaxPowerKW != nil, "enabled": p.Enabled != nil}), "enabled": cn.Enabled}, nil
+	})
+	if err != nil {
+		return Connector{}, err
+	}
+	return cn, nil
 }

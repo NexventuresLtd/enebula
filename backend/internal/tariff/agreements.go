@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 )
 
@@ -132,7 +133,19 @@ func CreateAgreement(ctx context.Context, q db.Querier, now time.Time, orgID uui
 
 // AddAgreement adds an agreement version to an organization.
 func (s *Service) AddAgreement(ctx context.Context, orgID uuid.UUID, in AgreementInput) (Agreement, error) {
-	return CreateAgreement(ctx, s.pool, s.clock.Now(), orgID, in)
+	var a Agreement
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if a, err = CreateAgreement(ctx, tx, s.clock.Now(), orgID, in); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "agreement.create", "organization:"+orgID.String(), map[string]any{
+			"agreement_id": a.ID, "station_id": in.StationID, "revenue_share_bps": in.RevenueShareBps})
+	})
+	if err != nil {
+		return Agreement{}, err
+	}
+	return a, nil
 }
 
 // ListAgreements returns an organization's agreements, newest valid_from
