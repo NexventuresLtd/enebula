@@ -3,7 +3,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderApp, signInAs } from '../../test/render'
-import { apiError, apiOk, server } from '../../test/server'
+import { apiError, apiOk, server, serveConfig } from '../../test/server'
 import { makePayment, makeWallet, serveWallet } from '../../test/customer'
 import { FakeWebSocket } from '../../test/fakeSocket'
 import { setLanguage } from '../../i18n'
@@ -83,11 +83,36 @@ describe('TopUp: the form', () => {
     expect(posts[0]!.body.amount).toBe(5000)
   })
 
-  it('minimumEnforced: the minimum is a setting (VITE_MIN_TOPUP_RWF), not a constant in the logic', async () => {
-    vi.stubEnv('VITE_MIN_TOPUP_RWF', '10000')
+  it('minimumEnforced: the minimum comes from GET /config, not from a constant in the logic', async () => {
+    serveConfig({ min_topup_rwf: 10_000 })
     await openForm()
+    expect(await screen.findByText('Minimum 10,000 RWF')).toBeInTheDocument()
     const posts = serveTopup(() => apiOk(makePayment(), undefined, 201))
     expect(screen.getByText('Minimum 10,000 RWF')).toBeInTheDocument()
+    await fill('9999')
+    await userEvent.click(payButton())
+    expect(await screen.findByText('The minimum top-up is 10,000 RWF.')).toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+  })
+
+  it('configMinimumWins: when /config answers, VITE_MIN_TOPUP_RWF is ignored', async () => {
+    vi.stubEnv('VITE_MIN_TOPUP_RWF', '2000')
+    serveConfig({ min_topup_rwf: 7500 })
+    await openForm()
+    expect(await screen.findByText('Minimum 7,500 RWF')).toBeInTheDocument()
+    const posts = serveTopup(() => apiOk(makePayment(), undefined, 201))
+    await fill('7000')
+    await userEvent.click(payButton())
+    expect(await screen.findByText('The minimum top-up is 7,500 RWF.')).toBeInTheDocument()
+    expect(posts).toHaveLength(0)
+  })
+
+  it('minimumFallback: VITE_MIN_TOPUP_RWF applies only when /config cannot be read', async () => {
+    vi.stubEnv('VITE_MIN_TOPUP_RWF', '10000')
+    server.use(http.get('*/api/v1/config', () => HttpResponse.error()))
+    await openForm()
+    expect(await screen.findByText('Minimum 10,000 RWF')).toBeInTheDocument()
+    const posts = serveTopup(() => apiOk(makePayment(), undefined, 201))
     await fill('9999')
     await userEvent.click(payButton())
     expect(await screen.findByText('The minimum top-up is 10,000 RWF.')).toBeInTheDocument()
@@ -264,7 +289,7 @@ describe('TopUp: after the request', () => {
     expect(reads).toBe(settled) // polling stops once the server has decided
   })
 
-  it('after 3 minutes pending it says it is still waiting, slows the reads, and "Check again" reads now; the server still decides', async () => {
+  it('after 3 minutes pending (counted from when this screen first saw it) it says it is still waiting, slows the reads, and "Check again" reads now; the server still decides', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let status = 'pending'
     let reads = 0
@@ -276,7 +301,7 @@ describe('TopUp: after the request', () => {
     )
     await startPayment()
     expect(screen.queryByText(/Still waiting/)).toBeNull()
-    await act(async () => void (await vi.advanceTimersByTimeAsync(181_000)))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(186_000)))
     expect(await screen.findByText(/Still waiting\./)).toBeInTheDocument()
     expect(screen.queryByText('Top-up successful')).toBeNull()
     expect(screen.getAllByRole('link', { name: 'Back to the wallet' }).pop()!.getAttribute('href')).toBe('/wallet')

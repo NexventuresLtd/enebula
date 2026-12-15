@@ -10,6 +10,7 @@ import { LoadingBlock, Skeleton } from '../../components/Skeleton'
 import { errorMessage } from '../../lib/errors'
 import { formatDateTime, formatRwf, formatRwfParts, formatSignedRwf } from '../../lib/format'
 import type { LedgerEntryDto } from './chargingTypes'
+import { SetPasswordBanner, VerifyBanner } from './AccountBanners'
 import { useLedger, useWallet } from './useWallet'
 
 const KNOWN_TYPES = new Set(['deposit', 'charge', 'refund', 'reversal', 'adjustment'])
@@ -43,6 +44,8 @@ export default function Wallet() {
   return (
     <>
       <PageHeader title={t('wallet.title')} />
+      <VerifyBanner />
+      <SetPasswordBanner />
 
       {wallet.isPending ? (
         <LoadingBlock lines={4} />

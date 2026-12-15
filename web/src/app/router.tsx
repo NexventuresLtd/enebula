@@ -12,6 +12,7 @@ import { AppRoot } from './AppRoot'
 import { PublicOnly, RequireArea, RequirePermission } from './guards'
 import { NotFound } from './NotFound'
 
+const ChangePasswordRequired = lazy(() => import('../features/auth/ChangePasswordRequired'))
 const Terms = lazy(() => import('../legal/Terms'))
 const Privacy = lazy(() => import('../legal/Privacy'))
 // The map pulls in Leaflet: loaded only when the customer opens it.
@@ -76,6 +77,9 @@ export const routes: RouteObject[] = [
           { path: 'staff/signin', element: <StaffSignIn /> },
         ],
       },
+
+      // The forced "choose a new password" step (any signed-in account with a temporary password).
+      { path: 'password/change', element: page(<ChangePasswordRequired />) },
 
       // Customer app.
       {

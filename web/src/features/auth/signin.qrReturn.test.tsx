@@ -3,7 +3,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { renderApp, signedOut } from '../../test/render'
-import { server, apiOk } from '../../test/server'
+import { server, apiOk, serveConfig } from '../../test/server'
 import { session } from '../../test/fixtures'
 import { makeConnector, makeStation } from '../../test/stations'
 import { makeWallet } from '../../test/customer'
@@ -12,6 +12,7 @@ import { setLanguage } from '../../i18n'
 const NEXT = encodeURIComponent('/charge/conn-1?qr=tok-1')
 
 function serveSignIn() {
+  serveConfig({ auth: { otp: true } })
   const connector = makeConnector({ id: 'conn-1' })
   const station = makeStation({ connectors: [connector] })
   server.use(
@@ -30,6 +31,7 @@ describe('SignIn.otpFlow from a QR sticker', () => {
     const user = userEvent.setup()
     const { router } = renderApp(`/signin?next=${NEXT}`)
     expect(await screen.findByText('Sign in to start charging.')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Sign in with an SMS code instead' }))
     await user.clear(await screen.findByLabelText('Mobile number'))
     await user.type(screen.getByLabelText('Mobile number'), '0788123456')
     await user.click(screen.getByRole('button', { name: 'Send code' }))

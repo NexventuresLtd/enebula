@@ -62,7 +62,7 @@ describe('Wallet', () => {
     serveLedger([])
     signInAs('customer')
     renderApp('/wallet')
-    const note = await screen.findByText('Your wallet is locked after 3 wrong PINs. Top up to unlock it.')
+    const note = await screen.findByText('Your wallet is locked after 3 wrong PINs. Try again later, or contact support at info@enebularw.com.')
     expect(note.closest('[role="status"]')).not.toBeNull()
   })
 

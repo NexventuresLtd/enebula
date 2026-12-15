@@ -15,8 +15,8 @@ const withLegal = <T extends { legal: object }, L extends { legal: object }>(mai
 const CATALOGUES = { en: withLegal(en, legalEn), rw: withLegal(rw, legalRw), fr: withLegal(fr, legalFr) } as const
 
 describe('legal pages are public and translated', () => {
-  it('LEGAL_LAST_UPDATED is 2026-12-14', () => {
-    expect(LEGAL_LAST_UPDATED).toBe('2026-12-14')
+  it('LEGAL_LAST_UPDATED is 2026-12-15', () => {
+    expect(LEGAL_LAST_UPDATED).toBe('2026-12-15')
   })
 
   it.each([

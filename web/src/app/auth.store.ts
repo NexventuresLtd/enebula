@@ -10,6 +10,12 @@ export interface User {
   email: string | null
   full_name: string
   permissions: string[]
+  /** The customer proved control of the number (a top-up from it); until then no charging session can start. */
+  phone_verified: boolean
+  /** A password is set (changing it then needs the current one). */
+  has_password: boolean
+  /** A temporary password is in use: every area sends the person to choose a new one first. */
+  must_change_password: boolean
 }
 
 /** A session reply: POST /auth/otp/verify, /auth/staff/login, /auth/refresh. */
@@ -38,6 +44,10 @@ interface AuthState {
    */
   generation: number
   setSession: (s: SessionReply) => void
+  /** Replaces the signed-in user (after GET /auth/me) without touching the token. */
+  setUser: (user: User) => void
+  /** An API call answered 403 password_change_required: act as if /auth/me had said so. */
+  requirePasswordChange: () => void
   clear: () => void
   /** API error code behind status "unavailable". */
   unavailableCode: string | null
@@ -56,6 +66,8 @@ export const useAuth = create<AuthState>()((set) => ({
   generation: 0,
   unavailableCode: null,
   setSession: (s) => set({ accessToken: s.access_token, user: s.user, status: 'authenticated' }),
+  setUser: (user) => set((st) => (st.status === 'authenticated' ? { user } : {})),
+  requirePasswordChange: () => set((st) => (st.user && !st.user.must_change_password ? { user: { ...st.user, must_change_password: true } } : {})),
   clear: () => set((st) => ({ accessToken: null, user: null, status: 'anonymous', generation: st.generation + 1 })),
   setStatus: (status, code) => set({ status, unavailableCode: code ?? null }),
 }))

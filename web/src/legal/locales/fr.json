@@ -15,6 +15,7 @@
           "title": "2. Votre compte",
           "body": [
             "Vous vous connectez avec votre numéro de téléphone et un code à usage unique envoyé par SMS. Protégez votre téléphone et le code PIN de votre portefeuille : vous êtes responsable de l'utilisation de votre compte.",
+            "Enregistrez votre propre numéro de téléphone et gardez secrets votre mot de passe et le code PIN de votre portefeuille : ne les communiquez jamais. Vous pouvez vous connecter avec votre mot de passe ou avec un code à usage unique envoyé par SMS. Tout ce qui est fait avec ces éléments est considéré comme fait par vous.",
             "Prévenez-nous immédiatement si vous pensez que quelqu'un d'autre a utilisé votre compte. Nous pouvons suspendre un compte qui enfreint ces conditions."
           ]
         },
@@ -103,6 +104,12 @@
             "Les données des prestataires de paiement : les réponses brutes des prestataires et les notifications (webhooks) qu'ils nous envoient au sujet de vos paiements, conservées avec le paiement pour le rapprochement et l'audit.",
             "Votre historique de recharge : station et connecteur, heures de début et de fin, énergie fournie, coût et reçus.",
             "Les notifications que nous vous envoyons dans l'application, par exemple au sujet d'une session de recharge ou d'un paiement.",
+            "Votre mot de passe, conservé uniquement sous forme d'empreinte à sens unique (jamais le mot de passe lui-même), afin que vous puissiez vous connecter avec. Seul le système le vérifie : personne, y compris le personnel d'Enebula, ne peut voir votre mot de passe ni son empreinte.",
+            "Le fait que votre numéro de téléphone ait été vérifié, et la date : payer une recharge depuis le numéro propre au compte est ce qui le vérifie. Cela nous indique que le numéro vous appartient réellement. Vous et le personnel d'Enebula autorisé pouvez le voir.",
+            "Un indicateur signalant que vous devez changer votre mot de passe (par exemple après une réinitialisation par le support), et la date du dernier changement de mot de passe. Cela évite qu'un mot de passe temporaire reste longtemps en usage. Vous et le personnel d'Enebula autorisé pouvez les voir.",
+            "Un compteur de connexions échouées et, après trop d'échecs, un verrouillage temporaire de la connexion. Cela protège votre compte contre les essais au hasard. Vous et le personnel d'Enebula autorisé pouvez les voir.",
+            "Un numéro de version de connexion interne, qui sert à mettre fin immédiatement à vos anciennes sessions quand votre mot de passe change ou est réinitialisé. Il n'est montré à personne, mais le personnel autorisé peut le voir dans nos outils.",
+            "Il n'existe aucune récupération par SMS ou par e-mail. Si vous oubliez votre mot de passe, le support le réinitialise après avoir vérifié votre identité et vous donne un mot de passe temporaire que vous devez changer à votre prochaine connexion.",
             "L'état du compte : la date de votre dernière connexion et le fait que le compte soit suspendu ou non.",
             "L'adresse IP de votre appareil : elle sert à limiter les tentatives répétées (par exemple les demandes de code) et n'est conservée que dans des compteurs de limitation de courte durée ; elle n'est pas inscrite dans nos journaux d'audit. Les journaux d'audit enregistrent les actions privilégiées du personnel : qui a agi, ce qui a changé et quand.",
             "Les codes de connexion, conservés uniquement sous forme d'empreintes avec le numéro de téléphone auquel ils ont été envoyés (même si la connexion n'est jamais terminée), et les jetons de session (rafraîchissement), conservés uniquement sous forme d'empreintes. Les codes expirent après quelques minutes et les jetons de session après quelques jours ; les enregistrements expirés, y compris le numéro auquel un code a été envoyé, sont supprimés automatiquement peu après (en général sous un jour pour les codes et environ un mois pour les jetons)."

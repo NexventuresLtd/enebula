@@ -16,15 +16,17 @@ import { LoadingBlock } from '../../components/Skeleton'
 import { Spinner } from '../../components/Spinner'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/cn'
+import { reloadUser } from '../../lib/auth'
+import { useConfig } from '../../lib/config'
 import { errorMessage } from '../../lib/errors'
-import { formatRwf } from '../../lib/format'
+import { formatRwf, maskPhone } from '../../lib/format'
 import { DEFAULT_DIAL_CODE, toInternational } from '../../lib/phone'
 import { ArrowLeftIcon } from './icons'
 import { PAYMENT_CHANNELS, type PaymentChannel, type PaymentDto } from './chargingTypes'
 import { IntentKey, isDefinitiveRefusal } from './idempotency'
 import { digitsOnly } from './inputs'
 import { topupPaymentPath } from './paths'
-import { minimumFromError, minTopupRwf } from './topupConfig'
+import { minimumFromError } from './topupConfig'
 import { isStillPending, paymentKey, usePayment } from './usePayment'
 import { useNow } from './useNow'
 import { useWallet, walletKey } from './useWallet'
@@ -57,7 +59,9 @@ function TopUpForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const accountPhone = useAuth((s) => s.user?.phone)
-  const min = minTopupRwf()
+  const unverified = useAuth((s) => s.user?.role === 'customer' && s.user.phone_verified === false)
+  // The API's minimum (GET /config); the build-time VITE_MIN_TOPUP_RWF only stands in while it cannot be read.
+  const min = useConfig().config.min_topup_rwf
   const [amount, setAmount] = useState('')
   const [channel, setChannel] = useState<PaymentChannel>('mtn_momo')
   const [phone, setPhone] = useState(accountPhone ?? DEFAULT_DIAL_CODE)
@@ -100,6 +104,12 @@ function TopUpForm() {
     <>
       <BackToWallet />
       <PageHeader title={t('topup.title')} subtitle={t('topup.subtitle')} />
+      {unverified && accountPhone && (
+        <div role="note" className="mb-4 rounded-lg border border-warning-600 bg-warning-50 px-3 py-3 text-sm text-warning-800">
+          <p className="font-semibold">{t('verify.banner')}</p>
+          <p className="mt-1">{t('topup.verifyExplain', { phone: maskPhone(accountPhone) })}</p>
+        </div>
+      )}
       <Card>
         <form onSubmit={submit} noValidate>
           <Field label={t('topup.amount')} hint={t('topup.minimum', { amount: formatRwf(min, lng) })} error={errors.amount}>
@@ -165,17 +175,24 @@ function PaymentStatus({ id }: { id: string }) {
   const lng = i18n.resolvedLanguage ?? i18n.language
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const { query, notFound } = usePayment(id)
+  const { query, notFound, pendingSince } = usePayment(id)
   const wallet = useWallet(query.data?.status === 'successful')
   const payment = query.data
   const now = useNow(payment?.status === 'pending', 5000)
-  const stillWaiting = isStillPending(payment, now)
+  const stillWaiting = isStillPending(payment, now, pendingSince)
   const status = payment?.status
+
+  // A top-up paid from the account's own number verifies it (the API does that when it credits the
+  // wallet): read the user again so the "verify your number" banners go away.
+  const [unverifiedAtStart] = useState(() => useAuth.getState().user?.phone_verified === false)
+  const verifiedNow = useAuth((s) => s.user?.phone_verified === true)
 
   // The balance and the ledger changed only when the server says the payment succeeded.
   useEffect(() => {
-    if (status === 'successful') void qc.invalidateQueries({ queryKey: walletKey })
-  }, [status, qc])
+    if (status !== 'successful') return
+    void qc.invalidateQueries({ queryKey: walletKey })
+    if (unverifiedAtStart) void reloadUser().catch(() => {})
+  }, [status, qc, unverifiedAtStart])
 
   let body
   if (query.isPending) body = <LoadingBlock lines={5} />
@@ -210,6 +227,11 @@ function PaymentStatus({ id }: { id: string }) {
             </p>
           )}
         </div>
+        {payment.status === 'successful' && unverifiedAtStart && verifiedNow && (
+          <p role="status" className="mb-4 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-900">
+            {t('topup.verifiedNow')}
+          </p>
+        )}
         <Card>
           <dl className="divide-y divide-slate-100">
             {rows.map(([k, v]) => (
