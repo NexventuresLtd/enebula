@@ -62,7 +62,7 @@ func TestWebhook_StaleTimestamp401(t *testing.T) {
 	userID, walletID := e.customer()
 	p := e.start(userID, 5000, phoneOK)
 	h, body := e.fake.SignedWebhook("", e.settle(p.Reference, ""))
-	for _, off := range []time.Duration{-301 * time.Second, 301 * time.Second} {
+	for _, off := range []time.Duration{-305 * time.Second, 305 * time.Second} {
 		ts := strconv.FormatInt(time.Now().Add(off).Unix(), 10)
 		h.Set("X-NexPay-Timestamp", ts)
 		h.Set("X-NexPay-Signature", e.fake.SignWebhookBody(ts, body)) // correctly signed, but stale

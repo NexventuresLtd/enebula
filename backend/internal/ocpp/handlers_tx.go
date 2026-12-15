@@ -66,16 +66,10 @@ func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) 
 		if err != nil {
 			return err
 		}
-		if !ok {
-			// A duplicate whose original committed (and whose tag the sink
-			// then marked used) after step 1 read: a new statement sees it.
-			replay, err := v.g.startReplay(ctx, tx, c, req.ConnectorId, tag, startedAt, meterStart, validTag)
-			if err != nil || replay != 0 {
-				txID, status = replay, types.AuthorizationStatusAccepted
-				return err
-			}
-		}
 		if ok {
+			if hook := testHookBeforeStartBusy.Load(); hook != nil {
+				(*hook)()
+			}
 			var busy bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ocpp_transactions
 				WHERE charger_id = $1 AND id_tag = $2 AND stopped_at IS NULL)`, c.chargerID, tag).Scan(&busy); err != nil {
@@ -86,6 +80,22 @@ func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) 
 			}
 		} else {
 			status = types.AuthorizationStatusInvalid
+		}
+		if !ok {
+			// Before ANY refusal, look for the original once more: a
+			// duplicate whose original committed after step 1 (and whose
+			// tag the sink may or may not have marked used yet) must still
+			// be answered Accepted with the original's id, whichever
+			// statement order the race produced. Each lookup is a new
+			// READ COMMITTED statement.
+			replay, err := v.g.startReplay(ctx, tx, c, req.ConnectorId, tag, startedAt, meterStart, validTag)
+			if err != nil {
+				return err
+			}
+			if replay != 0 {
+				txID, status = replay, types.AuthorizationStatusAccepted
+				return nil
+			}
 		}
 		if !ok {
 			return tx.QueryRow(ctx, `SELECT nextval('ocpp_transaction_seq')`).Scan(&txID)
@@ -309,6 +319,10 @@ func (g *Gateway) storeMeterValues(ctx context.Context, tx pgx.Tx, c *conn, conn
 // testHookBeforeStartAuth, when set, runs between a StartTransaction's
 // duplicate lookup and its authorization. Tests only.
 var testHookBeforeStartAuth atomic.Pointer[func()]
+
+// testHookBeforeStartBusy, when set, runs after the tag check passed and
+// before the busy-connector query. Tests only.
+var testHookBeforeStartBusy atomic.Pointer[func()]
 
 // startReplay returns the transaction id of an earlier StartTransaction with
 // the same charger, connector, idTag, timestamp and meterStart (0: none).

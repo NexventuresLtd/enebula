@@ -159,3 +159,47 @@ func TestStartTransaction_DuplicateOverlappingTheOriginal(t *testing.T) {
 	assert.Equal(t, 1, h.count(`SELECT count(*) FROM ocpp_transactions`))
 	assert.Len(t, h.sink.of("started"), 1)
 }
+
+// TestStartTransaction_DuplicateOverlappingAfterTagCheck (Task 12b): a
+// duplicate whose tag check passed (tag not yet marked used) and whose
+// original then commits before the busy-connector query must still be
+// answered Accepted with the original's id, not ConcurrentTx.
+func TestStartTransaction_DuplicateOverlappingAfterTagCheck(t *testing.T) {
+	h := newHarness(t).start()
+	f := h.charger(chargerOpt{simulated: true})
+	c := h.connect(f)
+	h.boot(c)
+	h.authorize(f, 1, tagA, t0.Add(2*time.Minute))
+	key := h.g.reg.current(f.id).key
+	v := h.g.v.(*v16)
+	req := func() *core.StartTransactionRequest { return core.NewStartTransactionRequest(1, tagA, 100, dt(t0)) }
+
+	var paused atomic.Bool
+	var original *core.StartTransactionConfirmation
+	testHookBeforeStartBusy.Store(ptr(func() {
+		if paused.CompareAndSwap(false, true) { // the tag is not marked used: the sink never does here
+			var err error
+			original, err = v.OnStartTransaction(key, req())
+			assert.NoError(t, err)
+		}
+	}))
+	t.Cleanup(func() { testHookBeforeStartBusy.Store(nil) })
+
+	type answer struct {
+		conf *core.StartTransactionConfirmation
+		err  error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		conf, err := v.OnStartTransaction(key, req())
+		got <- answer{conf, err}
+	}()
+	a := waitFor(t, got, "the duplicate StartTransaction")
+	require.NoError(t, a.err)
+	require.NotNil(t, original)
+	assert.Equal(t, types.AuthorizationStatusAccepted, original.IdTagInfo.Status)
+	assert.Equal(t, types.AuthorizationStatusAccepted, a.conf.IdTagInfo.Status, "a duplicate is not a busy connector")
+	assert.Equal(t, original.TransactionId, a.conf.TransactionId)
+	assert.Equal(t, 1, h.count(`SELECT count(*) FROM ocpp_transactions`))
+	assert.Len(t, h.sink.of("started"), 1)
+}
