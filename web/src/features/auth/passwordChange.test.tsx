@@ -153,6 +153,6 @@ describe('forced password change (must_change_password)', () => {
     signedOut()
     const { router } = renderApp('/password/change')
     await waitFor(() => expect(router.state.location.pathname).toBe('/signin'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument()
+    expect(await screen.findByLabelText('Mobile number')).toBeInTheDocument()
   })
 })
