@@ -33,6 +33,9 @@ type Config struct {
 	CORSOrigins []string
 
 	MinTopupRWF, LowBalanceStopRWF int64
+	// VATRegistered: the issuer is VAT-registered, so receipts show VAT
+	// (VAT_REGISTERED, default false). When false receipts print no VAT line.
+	VATRegistered bool
 
 	OfflineAfter, HeartbeatInterval, InterruptedGrace time.Duration
 
@@ -141,6 +144,7 @@ func (c Config) IsProduction() bool {
 //	CORSOrigins                 CORS_ORIGINS  (comma separated list of exact origins)
 //	MinTopupRWF                 MIN_TOPUP_RWF
 //	LowBalanceStopRWF           LOW_BALANCE_STOP_RWF
+//	VATRegistered               VAT_REGISTERED  (bool, default false: receipts show no VAT)
 //	OfflineAfter                OFFLINE_AFTER  (Go duration, e.g. 90s)
 //	HeartbeatInterval           HEARTBEAT_INTERVAL
 //	InterruptedGrace            INTERRUPTED_GRACE
@@ -194,6 +198,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 	c.MinTopupRWF = r.nonNegInt("MIN_TOPUP_RWF", 5000)
 	c.LowBalanceStopRWF = r.nonNegInt("LOW_BALANCE_STOP_RWF", 100)
+	c.VATRegistered = r.boolean("VAT_REGISTERED")
 	c.OfflineAfter = r.duration("OFFLINE_AFTER", 90*time.Second)
 	c.HeartbeatInterval = r.duration("HEARTBEAT_INTERVAL", 30*time.Second)
 	c.InterruptedGrace = r.duration("INTERRUPTED_GRACE", 10*time.Minute)

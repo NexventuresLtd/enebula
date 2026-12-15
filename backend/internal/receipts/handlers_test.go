@@ -5,8 +5,11 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/enebula/charge/internal/identity"
 )
 
 func TestReceiptsAPI_OwnerOnly(t *testing.T) {
@@ -100,4 +103,21 @@ func TestReceiptsAPI_ListNewestFirstAndPaged(t *testing.T) {
 	none := e.request(http.MethodGet, "/api/v1/receipts", other.token, nil, nil)
 	assert.Empty(t, none.list(), "someone else's receipts are not listed")
 	assert.EqualValues(t, 0, none.meta()["total"])
+}
+
+func TestReceiptsAPI_StaffAndPaging(t *testing.T) {
+	e := newEnv(t)
+	for _, role := range []identity.Role{identity.RoleEnebulaAdmin, identity.RoleSupportAgent, identity.RolePartnerAdmin} {
+		tok := e.staffToken(role)
+		for _, p := range []string{"/api/v1/receipts", "/api/v1/receipts/" + uuid.NewString(), "/api/v1/receipts/" + uuid.NewString() + "/pdf"} {
+			assert.Equal(t, http.StatusForbidden, e.request(http.MethodGet, p, tok, nil, nil).status, "%s %s", role, p)
+		}
+	}
+	c := e.customer(0)
+	bad := e.request(http.MethodGet, "/api/v1/receipts?offset=-1", c.token, nil, nil)
+	assert.Equal(t, http.StatusBadRequest, bad.status)
+	assert.Equal(t, "invalid_pagination", bad.code())
+	big := e.request(http.MethodGet, "/api/v1/receipts?limit=101", c.token, nil, nil)
+	require.Equal(t, http.StatusOK, big.status)
+	assert.EqualValues(t, 100, big.meta()["limit"], "clamped to the maximum")
 }

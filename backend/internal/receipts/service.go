@@ -8,15 +8,26 @@
 // (fiscal_status is always "not_ebm").
 //
 // Money rules. Totals are whole RWF taken from the wallet ledger: the amount
-// actually charged to the wallet for the session (the billed ticks plus the
-// settlement), never recomputed from energy and price. When a hold could not
-// cover the whole cost (unbilled shortfall) the receipt shows what was
-// charged. Prices are VAT-inclusive, so with the tariff snapshot's rate bps
+// actually charged to the wallet for the session, never recomputed from energy
+// and price. That is the sum of the session's 'charge' entries (billed ticks
+// and settlement) plus the 'reversal' entries that reverse one of them, so a
+// reversed charge nets out; refunds, adjustments and deposits tagged with the
+// session are not charges and are ignored. The total is clamped at 0. When a
+// hold could not cover the whole cost (unbilled shortfall) the receipt shows
+// what was charged and the PDF shows the shortfall.
+//
+// VAT is shown only when the issuer is VAT-registered (Options.VATRegistered,
+// VAT_REGISTERED, default false) and the tariff snapshot says its prices are
+// tax-inclusive. Then, with the snapshot's rate bps,
 //
 //	subtotal = round-half-up(total * 10000 / (10000 + bps))
 //	vat      = total - subtotal
 //
-// in integer arithmetic; a snapshot without VAT gives bps 0 and vat 0.
+// in integer arithmetic. Otherwise vat_bps = 0, vat = 0 and subtotal = total.
+//
+// Issue never fails the settlement over odd data (a ledger total that is out of
+// range, missing start or stop times): it raises a staff alert
+// (receipt_total_anomaly) and issues the receipt with a sane value.
 package receipts
 
 import (
@@ -31,6 +42,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/enebula/charge/internal/alerts"
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/phone"
 	"github.com/enebula/charge/internal/stations"
@@ -49,6 +61,9 @@ const (
 var ErrNotFound = errors.New("receipts: receipt not found")
 
 // maxTotalRWF bounds a total so the VAT arithmetic cannot overflow int64.
+// alertAnomaly is the staff alert kind for a receipt built from odd data.
+const alertAnomaly = "receipt_total_anomaly"
+
 const maxTotalRWF = math.MaxInt64 / 20000
 
 // kigali is where receipt years and printed times are read (no daylight
@@ -81,6 +96,7 @@ type Receipt struct {
 	EnergyWh         int64     `json:"energy_wh"`
 	UnitPriceRWFKWh  int64     `json:"unit_price_rwf_kwh"`
 	SubtotalRWF      int64     `json:"subtotal_rwf"`
+	UnbilledRWF      int64     `json:"-"` // PDF only, not in the R85 contract
 	VATRWF           int64     `json:"vat_rwf"`
 	VATBps           int       `json:"vat_bps"`
 	TotalRWF         int64     `json:"total_rwf"`
@@ -94,12 +110,15 @@ type Receipt struct {
 type Options struct {
 	Pool  *pgxpool.Pool
 	Clock clock.Clock // defaults to clock.Real
+	// VATRegistered: show VAT on receipts (VAT_REGISTERED). Default false.
+	VATRegistered bool
 }
 
 // Service issues and reads receipts. It implements sessions.ReceiptIssuer.
 type Service struct {
 	pool  *pgxpool.Pool
 	clock clock.Clock
+	vat   bool
 }
 
 // NewService builds a Service.
@@ -110,7 +129,7 @@ func NewService(o Options) (*Service, error) {
 	if o.Clock == nil {
 		o.Clock = clock.Real
 	}
-	return &Service{pool: o.Pool, clock: o.Clock}, nil
+	return &Service{pool: o.Pool, clock: o.Clock, vat: o.VATRegistered}, nil
 }
 
 // SplitVAT splits a VAT-inclusive total into its subtotal and VAT, in integer
@@ -135,7 +154,8 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 	var (
 		userID, connectorID, stationID uuid.UUID
 		state                          string
-		energyWh                       int64
+		energyWh, cost, unbilled       int64
+		createdAt                      time.Time
 		snapRaw                        []byte
 		simulated                      bool
 		startedAt, stoppedAt           *time.Time
@@ -147,8 +167,8 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 	// The session row lock serialises concurrent issuers of one session (the
 	// settlement already holds it), so no receipt number is spent for nothing.
 	err := tx.QueryRow(ctx, `
-		SELECT cs.user_id, cs.connector_id, cs.state, cs.energy_wh, cs.tariff_snapshot, cs.simulated,
-		       cs.started_at, cs.stopped_at, cs.settlement_entry_id,
+		SELECT cs.user_id, cs.connector_id, cs.state, cs.energy_wh, cs.cost_rwf, cs.unbilled_rwf, cs.created_at,
+		       cs.tariff_snapshot, cs.simulated, cs.started_at, cs.stopped_at, cs.settlement_entry_id,
 		       cn.connector_no, st.id, st.name, st.address, u.phone
 		FROM charging_sessions cs
 		JOIN connectors cn ON cn.id = cs.connector_id
@@ -156,7 +176,7 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 		JOIN stations st ON st.id = ch.station_id
 		JOIN users u ON u.id = cs.user_id
 		WHERE cs.id = $1
-		FOR UPDATE OF cs`, sessionID).Scan(&userID, &connectorID, &state, &energyWh, &snapRaw, &simulated,
+		FOR UPDATE OF cs`, sessionID).Scan(&userID, &connectorID, &state, &energyWh, &cost, &unbilled, &createdAt, &snapRaw, &simulated,
 		&startedAt, &stoppedAt, &settlementEntry, &connNo, &stationID, &stationName, &stationAddr, &userPhone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("receipts: session %s not found", sessionID)
@@ -174,23 +194,63 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 	if state != "completed" {
 		return fmt.Errorf("receipts: session %s is %s, not completed", sessionID, state)
 	}
+	subject := "session:" + sessionID.String()
+	issued := s.clock.Now().UTC()
 	if startedAt == nil || stoppedAt == nil {
-		return fmt.Errorf("receipts: completed session %s has no start or stop time", sessionID)
+		st, en := createdAt, issued
+		if startedAt != nil {
+			st = *startedAt
+		}
+		if stoppedAt != nil {
+			en = *stoppedAt
+		}
+		if en.Before(st) {
+			en = st
+		}
+		startedAt, stoppedAt = &st, &en
+		if err := alerts.Raise(ctx, tx, alertAnomaly, subject, fmt.Sprintf(
+			"Session %s is completed without a start or stop time; its receipt uses the creation and settle times.", sessionID)); err != nil {
+			return err
+		}
 	}
 	var snap tariff.Snapshot
 	if err := json.Unmarshal(snapRaw, &snap); err != nil {
 		return fmt.Errorf("receipts: reading the tariff snapshot of %s: %w", sessionID, err)
 	}
-	// What the wallet was actually charged: the net of the session's ledger
-	// entries (ticks, settlement, any reversal).
-	var total int64
-	if err := tx.QueryRow(ctx, `SELECT coalesce(-sum(amount), 0)::bigint FROM wallet_ledger_entries WHERE session_id = $1`,
-		sessionID).Scan(&total); err != nil {
+	// What the wallet was actually charged: the session's charge entries plus
+	// the reversals of those charges. Other types tagged with the session
+	// (refunds, adjustments, deposits) are not charges.
+	var net int64
+	if err := tx.QueryRow(ctx, `
+		SELECT coalesce(-sum(e.amount), 0)::bigint FROM wallet_ledger_entries e
+		WHERE (e.type = 'charge' AND e.session_id = $1)
+		   OR (e.type = 'reversal' AND e.reverses_entry_id IN
+		         (SELECT c.id FROM wallet_ledger_entries c WHERE c.type = 'charge' AND c.session_id = $1))`,
+		sessionID).Scan(&net); err != nil {
 		return fmt.Errorf("receipts: summing the ledger of %s: %w", sessionID, err)
 	}
-	subtotal, vat, err := SplitVAT(total, int(snap.VATBps))
-	if err != nil {
-		return fmt.Errorf("receipts: session %s: %w", sessionID, err)
+	total := max(net, 0)
+	if net < 0 || net > cost || total > maxTotalRWF {
+		total = min(total, maxTotalRWF)
+		if err := alerts.Raise(ctx, tx, alertAnomaly, subject, fmt.Sprintf(
+			"Session %s: the wallet ledger charged %d RWF but the session cost is %d RWF; the receipt shows %d RWF.",
+			sessionID, net, cost, total)); err != nil {
+			return err
+		}
+	}
+	// VAT only for a VAT-registered issuer whose prices are tax-inclusive.
+	bps := 0
+	if s.vat && snap.TaxInclusive {
+		bps = int(snap.VATBps)
+	}
+	subtotal, vat, err := SplitVAT(total, bps)
+	if err != nil { // a rate outside 0..10000: issue without VAT rather than block
+		if err := alerts.Raise(ctx, tx, alertAnomaly, subject, fmt.Sprintf(
+			"Session %s: the tariff snapshot VAT rate %d bps is invalid; the receipt shows no VAT.", sessionID, snap.VATBps)); err != nil {
+			return err
+		}
+		bps = 0
+		subtotal, vat, _ = SplitVAT(total, 0)
 	}
 	ref := "WLT-NONE" // nothing was charged: no ledger entry to point at
 	if settlementEntry != nil {
@@ -200,7 +260,6 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 	if userPhone != nil {
 		masked = phone.Mask(*userPhone)
 	}
-	issued := s.clock.Now().UTC()
 	var counter int64
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO receipt_counters (year, last_value) VALUES ($1, 1)
@@ -215,12 +274,12 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 		INSERT INTO receipts (number, session_id, user_id, station_id, connector_id, station_name, station_address,
 			connector_label, connector_no, started_at, stopped_at, energy_wh, duration_seconds, unit_price_per_kwh,
 			vat_bps, vat_rwf, subtotal_rwf, total_rwf, payment_reference, settlement_entry_id,
-			customer_phone_masked, simulated, issued_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+			customer_phone_masked, simulated, issued_at, unbilled_rwf)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 		ON CONFLICT (session_id) DO NOTHING`,
 		number, sessionID, userID, stationID, connectorID, stationName, stationAddr,
 		fmt.Sprintf("#%d", connNo), connNo, startedAt.UTC(), stoppedAt.UTC(), energyWh, duration, snap.SellPerKWh,
-		int(snap.VATBps), vat, subtotal, total, ref, settlementEntry, masked, simulated, issued); err != nil {
+		bps, vat, subtotal, total, ref, settlementEntry, masked, simulated, issued, unbilled); err != nil {
 		return fmt.Errorf("receipts: issuing the receipt of %s: %w", sessionID, err)
 	}
 	return nil
@@ -228,13 +287,13 @@ func (s *Service) Issue(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) err
 
 const receiptColumns = `r.id, r.number, r.session_id, r.customer_phone_masked, r.station_name, r.station_address,
 	r.connector_no, r.started_at, r.stopped_at, r.duration_seconds, r.energy_wh, r.unit_price_per_kwh,
-	r.subtotal_rwf, r.vat_rwf, r.vat_bps, r.total_rwf, r.payment_reference, r.payment_method, r.simulated`
+	r.subtotal_rwf, r.vat_rwf, r.vat_bps, r.total_rwf, r.payment_reference, r.payment_method, r.simulated, r.unbilled_rwf`
 
 func scanReceipt(row pgx.Row) (Receipt, error) {
 	var r Receipt
 	err := row.Scan(&r.ID, &r.Number, &r.SessionID, &r.Customer.PhoneMasked, &r.Station.Name, &r.Station.Address,
 		&r.Connector.Number, &r.StartedAt, &r.EndedAt, &r.DurationS, &r.EnergyWh, &r.UnitPriceRWFKWh,
-		&r.SubtotalRWF, &r.VATRWF, &r.VATBps, &r.TotalRWF, &r.PaymentReference, &r.PaymentMethod, &r.Simulated)
+		&r.SubtotalRWF, &r.VATRWF, &r.VATBps, &r.TotalRWF, &r.PaymentReference, &r.PaymentMethod, &r.Simulated, &r.UnbilledRWF)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Receipt{}, ErrNotFound
 	}

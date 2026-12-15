@@ -84,11 +84,20 @@ type env struct {
 	seq  int
 }
 
-type envOpt func(e *env, o *sessions.Options)
+// envOpt tweaks the receipts options (rcpt) and/or the sessions options (sess).
+type envOpt struct {
+	rcpt func(o *receipts.Options)
+	sess func(e *env, o *sessions.Options)
+}
 
 // failReceipts makes the session service's issuer fail after writing.
 func failReceipts() envOpt {
-	return func(e *env, o *sessions.Options) { o.Receipts = failingIssuer{e.rcpt} }
+	return envOpt{sess: func(e *env, o *sessions.Options) { o.Receipts = failingIssuer{e.rcpt} }}
+}
+
+// vatRegistered turns VAT_REGISTERED on.
+func vatRegistered() envOpt {
+	return envOpt{rcpt: func(o *receipts.Options) { o.VATRegistered = true }}
 }
 
 func newEnv(t *testing.T, opts ...envOpt) *env {
@@ -112,13 +121,21 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	require.NoError(t, err)
 	qrs, err := qr.NewService(qr.Options{Pool: pool})
 	require.NoError(t, err)
-	rs, err := receipts.NewService(receipts.Options{Pool: pool, Clock: clk})
+	ro := receipts.Options{Pool: pool, Clock: clk}
+	for _, f := range opts {
+		if f.rcpt != nil {
+			f.rcpt(&ro)
+		}
+	}
+	rs, err := receipts.NewService(ro)
 	require.NoError(t, err)
 	e := &env{t: t, ctx: context.Background(), pool: pool, clk: clk, ids: ids, ws: ws, qrs: qrs, rcpt: rs, sms: box}
 	o := sessions.Options{Pool: pool, Wallet: ws, QR: qrs, Commander: noopCmd{}, Receipts: rs, Clock: clk,
 		Cfg: cfg, Logger: &logger}
 	for _, f := range opts {
-		f(e, &o)
+		if f.sess != nil {
+			f.sess(e, &o)
+		}
 	}
 	e.sess, err = sessions.NewService(o)
 	require.NoError(t, err)
@@ -198,6 +215,19 @@ func (e *env) site(stationName string, vatBps int) site {
 	e.exec(`INSERT INTO tariff_versions (tariff_id, sell_per_kwh, vat_bps, max_session_minutes, max_session_wh, valid_from)
 		VALUES ($1, 350, $2, 240, 60000, $3)`, tariffID, vatBps, e.clk.Now().Add(-time.Hour))
 	return s
+}
+
+// staffToken signs in a staff member of role.
+func (e *env) staffToken(role identity.Role) string {
+	e.t.Helper()
+	e.seq++
+	email := fmt.Sprintf("%s-tok-%d@example.test", role, e.seq)
+	hash, err := bcrypt.GenerateFromPassword([]byte("correct horse battery"), bcrypt.MinCost)
+	require.NoError(e.t, err)
+	e.exec(`INSERT INTO users (email, role, password_hash) VALUES ($1, $2, $3)`, email, role, string(hash))
+	pair, err := e.ids.StaffLogin(e.ctx, email, "correct horse battery")
+	require.NoError(e.t, err)
+	return pair.AccessToken
 }
 
 func (e *env) exec(sql string, args ...any) {

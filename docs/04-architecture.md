@@ -158,11 +158,14 @@ the hold is released and the receipt is issued in the same transaction.
 **Receipts** (`backend/internal/receipts`, Task 17). The receipt is written by `receipts.Service.Issue` inside the
 settlement transaction (a failure rolls the settlement back and the watchdog retries; a second call for the same session
 changes nothing: `session_id` is unique). Numbers are `ENB-<Kigali year>-<6 digits>` from `receipt_counters` (row lock,
-so a rolled-back settlement spends no number). The total is what the wallet ledger actually charged the session (billed
-ticks plus settlement, whole RWF, never recomputed from floats); prices are VAT-inclusive, so with the tariff snapshot's
-`vat_bps`: `subtotal = round-half-up(total * 10000 / (10000 + bps))`, `vat = total - subtotal` (bps 0 gives vat 0).
-Station name and address, connector number, unit price, VAT rate and the masked phone are frozen on the row, and the row
-cannot be updated (trigger, migration `0015`). `payment_reference` is `WLT-<settlement ledger entry id>` (`WLT-NONE`
+so a rolled-back settlement spends no number). The total is what the wallet ledger actually charged the session: its `charge` entries (ticks and settlement) plus the
+`reversal` entries that reverse one of them, clamped at 0 (refunds, adjustments and deposits tagged with the session are
+ignored); odd data (a total above the session cost, missing start/stop times, an invalid VAT rate) raises a
+`receipt_total_anomaly` alert and never blocks the settlement. VAT is shown only when `VAT_REGISTERED=true` (default
+false, R112) and the tariff snapshot is tax-inclusive: then `subtotal = round-half-up(total * 10000 / (10000 + bps))`,
+`vat = total - subtotal`; otherwise `vat_bps = 0`, `vat = 0` and the PDF has no VAT or subtotal rows. An unbilled
+shortfall is stored (`unbilled_rwf`) and printed on the PDF only. Station name and address, connector number, unit price, VAT rate and the masked phone are frozen on the row, and the row
+cannot be updated, deleted or truncated (triggers, migration `0015`). `payment_reference` is `WLT-<settlement ledger entry id>` (`WLT-NONE`
 when nothing was charged). A receipt is a **payment receipt, not an EBM/RRA fiscal invoice**: `fiscal_status` is always
 `not_ebm` and the PDF says so (the RRA/VSDC integration is an open item, `docs/03`). Receipts of simulated chargers carry
 a SIMULATED marker. Customer endpoints: `GET /receipts` (newest first, `limit`/`offset`, `meta.total`),

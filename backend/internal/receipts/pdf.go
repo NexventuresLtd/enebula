@@ -61,10 +61,20 @@ func RenderPDF(r Receipt) []byte {
 		[2]string{"Ended", formatEnd(r)},
 		[2]string{"Duration", formatDuration(r.DurationS)},
 		[2]string{"Energy", formatKWh(r.EnergyWh)},
-		[2]string{"Unit price (VAT included)", formatRWF(r.UnitPriceRWFKWh) + " / kWh"},
-		[2]string{"Subtotal (before VAT)", formatRWF(r.SubtotalRWF)},
-		[2]string{"VAT (" + formatBps(r.VATBps) + ", included)", formatRWF(r.VATRWF)},
 	)
+	// VAT lines only when the receipt carries VAT (VAT-registered issuer).
+	if r.VATBps > 0 {
+		kv = append(kv,
+			[2]string{"Unit price (VAT included)", formatRWF(r.UnitPriceRWFKWh) + " / kWh"},
+			[2]string{"Subtotal (before VAT)", formatRWF(r.SubtotalRWF)},
+			[2]string{"VAT (" + formatBps(r.VATBps) + ", included)", formatRWF(r.VATRWF)},
+		)
+	} else {
+		kv = append(kv, [2]string{"Unit price", formatRWF(r.UnitPriceRWFKWh) + " / kWh"})
+	}
+	if r.UnbilledRWF > 0 {
+		kv = append(kv, [2]string{"Unbilled shortfall (not charged)", formatRWF(r.UnbilledRWF)})
+	}
 	for _, row := range kv {
 		row = truncRow(row)
 		rule(&cs, top+8)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/enebula/charge/internal/receipts"
 	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
+	"github.com/enebula/charge/internal/wallet"
 )
 
 var numberFormat = regexp.MustCompile(`^ENB-\d{4}-\d{6}$`)
@@ -71,7 +73,7 @@ func (e *env) receiptOf(sessionID uuid.UUID) (receipts.Receipt, bool) {
 // ticks and 1 RWF at settlement; the receipt shows the 432 RWF the wallet was
 // charged, split 366 + 66 at 1800 bps, and is linked from the session.
 func TestReceipt_TotalsEqualTheLedger(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, vatRegistered())
 	s := e.site("Dove Hotel Kigali", 1800)
 	c := e.customer(5000)
 	id, err := e.charge(s, c, 101)
@@ -110,7 +112,7 @@ func TestReceipt_TotalsEqualTheLedger(t *testing.T) {
 }
 
 func TestReceipt_NoVATInSnapshot(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, vatRegistered())
 	s := e.site("Plain", 0)
 	c := e.customer(5000)
 	id, err := e.charge(s, c, 102)
@@ -124,7 +126,7 @@ func TestReceipt_NoVATInSnapshot(t *testing.T) {
 }
 
 func TestReceipt_NonZeroVATRounding(t *testing.T) {
-	e := newEnv(t)
+	e := newEnv(t, vatRegistered())
 	s := e.site("Five percent", 500)
 	c := e.customer(5000)
 	id, err := e.charge(s, c, 103)
@@ -208,21 +210,252 @@ func TestReceipt_ImmutableOnceIssued(t *testing.T) {
 	e := newEnv(t)
 	s := e.site("Frozen", 1800)
 	c := e.customer(5000)
-	_, err := e.charge(s, c, 107)
+	id, err := e.charge(s, c, 107)
 	require.NoError(t, err)
+	before, _ := e.receiptOf(id)
+	sqlstate := func(err error) string {
+		var pe *pgconn.PgError
+		require.ErrorAs(t, err, &pe)
+		return pe.Code
+	}
 	_, err = e.pool.Exec(e.ctx, `UPDATE receipts SET total_rwf = 1, subtotal_rwf = 1, vat_rwf = 0`)
-	require.Error(t, err)
+	assert.Equal(t, "23000", sqlstate(err), "UPDATE refused")
+	_, err = e.pool.Exec(e.ctx, `DELETE FROM receipts`)
+	assert.Equal(t, "23000", sqlstate(err), "DELETE refused")
+	_, err = e.pool.Exec(e.ctx, `TRUNCATE receipts`)
+	assert.Equal(t, "23000", sqlstate(err), "TRUNCATE refused")
+	after, ok := e.receiptOf(id)
+	require.True(t, ok, "the row is still there")
+	assert.Equal(t, before, after, "and unchanged")
+
+	// INSERT ... ON CONFLICT DO NOTHING (what Issue does) still works.
+	tag, err := e.pool.Exec(e.ctx, `INSERT INTO receipts (number, session_id, user_id, station_id, connector_id,
+		station_name, connector_label, connector_no, started_at, stopped_at, energy_wh, duration_seconds,
+		unit_price_per_kwh, vat_bps, vat_rwf, subtotal_rwf, total_rwf, payment_reference)
+		SELECT 'ENB-2026-999999', session_id, user_id, station_id, connector_id, station_name, connector_label, 1,
+		started_at, stopped_at, 0, 0, 0, 0, 0, 0, 0, 'x' FROM receipts
+		ON CONFLICT (session_id) DO NOTHING`)
+	require.NoError(t, err)
+	assert.Zero(t, tag.RowsAffected())
 }
 
-// seedCompleted inserts a completed session with no ledger entries.
-func (e *env) seedCompleted(s site, c customer) uuid.UUID {
+// seedOpts shapes a seeded completed session.
+type seedOpts struct {
+	snapshot     string // tariff snapshot JSON; default 350/kWh, 1800 bps, tax-inclusive
+	noTimes      bool   // started_at and stopped_at NULL
+	cost, unbill int64
+}
+
+const defaultSnapshot = `{"sell_per_kwh":350,"vat_bps":1800,"tax_inclusive":true}`
+
+// seed inserts a completed session (no ledger entries yet).
+func (e *env) seed(s site, c customer, o seedOpts) uuid.UUID {
 	e.t.Helper()
+	if o.snapshot == "" {
+		o.snapshot = defaultSnapshot
+	}
+	started, stopped := "now() - interval '1 minute'", "now()"
+	if o.noTimes {
+		started, stopped = "NULL", "NULL"
+	}
 	var id uuid.UUID
 	require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO charging_sessions
-		(user_id, connector_id, state, energy_wh, tariff_snapshot, simulated, started_at, stopped_at)
-		VALUES ($1, $2, 'completed', 0, '{"sell_per_kwh":350,"vat_bps":1800,"tax_inclusive":true}', true, now() - interval '1 minute', now())
-		RETURNING id`, c.id, s.conn).Scan(&id))
+		(user_id, connector_id, state, energy_wh, cost_rwf, unbilled_rwf, tariff_snapshot, simulated, started_at, stopped_at)
+		VALUES ($1, $2, 'completed', 0, $3, $4, $5::jsonb, true, `+started+`, `+stopped+`) RETURNING id`,
+		c.id, s.conn, o.cost, o.unbill, o.snapshot).Scan(&id))
 	return id
+}
+
+func (e *env) seedCompleted(s site, c customer) uuid.UUID { return e.seed(s, c, seedOpts{}) }
+
+// post runs fn in a transaction against the wallet service.
+func (e *env) post(fn func(tx pgx.Tx) error) {
+	e.t.Helper()
+	require.NoError(e.t, db.WithTx(e.ctx, e.pool, fn))
+}
+
+func (e *env) charged(c customer, sid uuid.UUID, amount int64, key string) int64 {
+	e.t.Helper()
+	var id int64
+	e.post(func(tx pgx.Tx) error {
+		en, err := e.ws.Deduct(e.ctx, tx, c.walletID, amount, key+":"+sid.String(), wallet.Ref{SessionID: &sid})
+		id = en.ID
+		return err
+	})
+	return id
+}
+
+func (e *env) issue(sid uuid.UUID) {
+	e.t.Helper()
+	e.post(func(tx pgx.Tx) error { return e.rcpt.Issue(e.ctx, tx, sid) })
+}
+
+func (e *env) anomalies(sid uuid.UUID) int {
+	return e.count(`SELECT count(*) FROM notifications WHERE kind = 'alert' AND code = 'receipt_total_anomaly'
+		AND data->>'subject_id' = $1`, "session:"+sid.String())
+}
+
+// TestReceipt_TotalCountsOnlyChargesAndTheirReversals: refunds, positive
+// adjustments and deposits tagged with the session never push the total
+// below zero or block the settlement; a reversed charge nets out.
+func TestReceipt_TotalCountsOnlyChargesAndTheirReversals(t *testing.T) {
+	e := newEnv(t, vatRegistered())
+	s := e.site("Ledger", 1800)
+	c := e.customer(10000)
+	t.Run("charges only", func(t *testing.T) {
+		sid := e.seed(s, c, seedOpts{cost: 432})
+		e.charged(c, sid, 431, "tick")
+		e.charged(c, sid, 1, "settle")
+		e.issue(sid)
+		r, _ := e.receiptOf(sid)
+		assert.Equal(t, int64(432), r.TotalRWF)
+		assert.Zero(t, e.anomalies(sid))
+	})
+	t.Run("reversal before settlement", func(t *testing.T) {
+		sid := e.seed(s, c, seedOpts{cost: 132})
+		first := e.charged(c, sid, 300, "tick")
+		e.post(func(tx pgx.Tx) error { _, err := e.ws.Reverse(e.ctx, tx, first, "rev:"+sid.String()); return err })
+		e.charged(c, sid, 132, "settle")
+		e.issue(sid)
+		r, _ := e.receiptOf(sid)
+		assert.Equal(t, int64(132), r.TotalRWF, "the reversed charge nets out")
+		assert.Zero(t, e.anomalies(sid))
+	})
+	t.Run("refund tagged to the session", func(t *testing.T) {
+		sid := e.seed(s, c, seedOpts{cost: 432})
+		e.charged(c, sid, 432, "settle")
+		e.post(func(tx pgx.Tx) error {
+			_, err := e.ws.Refund(e.ctx, tx, c.walletID, 50, "refund:"+sid.String(), wallet.Ref{SessionID: &sid})
+			return err
+		})
+		e.issue(sid)
+		r, _ := e.receiptOf(sid)
+		assert.Equal(t, int64(432), r.TotalRWF, "a refund is not a charge")
+	})
+	t.Run("positive adjustment and nothing charged", func(t *testing.T) {
+		sid := e.seed(s, c, seedOpts{})
+		e.post(func(tx pgx.Tx) error {
+			_, err := e.ws.Adjust(e.ctx, tx, c.walletID, 100, "adj:"+sid.String(), wallet.Ref{SessionID: &sid})
+			return err
+		})
+		e.issue(sid) // must not error: the settlement would never complete
+		r, ok := e.receiptOf(sid)
+		require.True(t, ok)
+		assert.Equal(t, int64(0), r.TotalRWF)
+		assert.Equal(t, "WLT-NONE", r.PaymentReference)
+	})
+	t.Run("charged more than the session cost raises an alert", func(t *testing.T) {
+		sid := e.seed(s, c, seedOpts{cost: 100})
+		e.charged(c, sid, 432, "settle")
+		e.issue(sid)
+		r, ok := e.receiptOf(sid)
+		require.True(t, ok, "the receipt is still issued")
+		assert.Equal(t, int64(432), r.TotalRWF)
+		assert.Equal(t, 1, e.anomalies(sid))
+	})
+}
+
+// TestReceipt_MissingTimesDoNotBlockSettlement: started_at/stopped_at NULL
+// fall back to created_at / the settle time and raise an alert.
+func TestReceipt_MissingTimesDoNotBlockSettlement(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Times", 1800)
+	c := e.customer(0)
+	sid := e.seed(s, c, seedOpts{noTimes: true})
+	e.issue(sid)
+	r, ok := e.receiptOf(sid)
+	require.True(t, ok)
+	assert.False(t, r.EndedAt.Before(r.StartedAt))
+	assert.WithinDuration(t, e.clk.Now(), r.EndedAt, time.Second, "the settle time")
+	assert.Equal(t, 1, e.anomalies(sid))
+}
+
+// TestReceipt_UnbilledShortfallKept: the unbilled amount is stored and
+// printed in the PDF, not in the JSON contract.
+func TestReceipt_UnbilledShortfallKept(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Short", 1800)
+	c := e.customer(10000)
+	sid := e.seed(s, c, seedOpts{cost: 482, unbill: 50})
+	e.charged(c, sid, 432, "settle")
+	e.issue(sid)
+	var stored int64
+	require.NoError(t, e.pool.QueryRow(e.ctx, `SELECT unbilled_rwf FROM receipts WHERE session_id = $1`, sid).Scan(&stored))
+	assert.Equal(t, int64(50), stored)
+	r, _ := e.receiptOf(sid)
+	assert.Equal(t, int64(50), r.UnbilledRWF)
+	assert.Equal(t, int64(432), r.TotalRWF)
+	assert.Contains(t, string(receipts.RenderPDF(r)), "(Unbilled shortfall \\(not charged\\))")
+	assert.Contains(t, string(receipts.RenderPDF(r)), "(50 RWF)")
+	clean := sample()
+	assert.NotContains(t, string(receipts.RenderPDF(clean)), "Unbilled")
+}
+
+// TestReceipt_VATRegisteredMode: by default no VAT is recorded or printed;
+// when VAT_REGISTERED is on, the snapshot's rate is split out.
+func TestReceipt_VATRegisteredMode(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		opts     []envOpt
+		snapshot string
+		wantSub  int64
+		wantVAT  int64
+		wantBps  int
+		wantRows bool
+	}{
+		{"default is unregistered", nil, defaultSnapshot, 432, 0, 0, false},
+		{"registered", []envOpt{vatRegistered()}, defaultSnapshot, 366, 66, 1800, true},
+		{"registered but prices not tax-inclusive", []envOpt{vatRegistered()},
+			`{"sell_per_kwh":350,"vat_bps":1800,"tax_inclusive":false}`, 432, 0, 0, false},
+		{"registered, no VAT in the snapshot", []envOpt{vatRegistered()},
+			`{"sell_per_kwh":350,"vat_bps":0,"tax_inclusive":true}`, 432, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, tc.opts...)
+			s := e.site("Vat", 1800)
+			c := e.customer(10000)
+			sid := e.seed(s, c, seedOpts{cost: 432, snapshot: tc.snapshot})
+			e.charged(c, sid, 432, "settle")
+			e.issue(sid)
+			r, _ := e.receiptOf(sid)
+			assert.Equal(t, int64(432), r.TotalRWF)
+			assert.Equal(t, tc.wantSub, r.SubtotalRWF)
+			assert.Equal(t, tc.wantVAT, r.VATRWF)
+			assert.Equal(t, tc.wantBps, r.VATBps)
+			pdf := string(receipts.RenderPDF(r))
+			assert.Contains(t, pdf, "(432 RWF)")
+			assert.Contains(t, pdf, "NOT an EBM")
+			if tc.wantRows {
+				assert.Contains(t, pdf, "(Subtotal \\(before VAT\\))")
+				assert.Contains(t, pdf, "(VAT \\(18%, included\\))")
+			} else {
+				assert.NotContains(t, pdf, "VAT")
+				assert.NotContains(t, pdf, "Subtotal")
+			}
+		})
+	}
+}
+
+// TestReceipt_SameSessionRaceIssuesOnce: two settlements of one session
+// racing produce one receipt and spend one number.
+func TestReceipt_SameSessionRaceIssuesOnce(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Race", 1800)
+	c := e.customer(0)
+	sid := e.seedCompleted(s, c)
+	var wg sync.WaitGroup
+	errs := make([]error, 4)
+	for i := range errs {
+		wg.Go(func() {
+			errs[i] = db.WithTx(e.ctx, e.pool, func(tx pgx.Tx) error { return e.rcpt.Issue(e.ctx, tx, sid) })
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM receipts WHERE session_id = $1`, sid))
+	assert.Equal(t, 1, e.count(`SELECT sum(last_value) FROM receipt_counters`), "one number consumed")
 }
 
 // TestReceiptNumber_SequentialNoGapsUnderConcurrency: parallel settlements get

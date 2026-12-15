@@ -154,7 +154,7 @@ func run() error {
 		// sends its commands through the gateway (GatewayCommander); the
 		// reference is filled before anything can send. The receipt issuer
 		// runs inside the settlement transaction.
-		receiptSvc, err := receipts.NewService(receipts.Options{Pool: pool, Clock: clock.Real})
+		receiptSvc, err := receipts.NewService(receipts.Options{Pool: pool, Clock: clock.Real, VATRegistered: cfg.VATRegistered})
 		if err != nil {
 			return err
 		}
