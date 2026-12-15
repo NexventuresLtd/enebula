@@ -36,6 +36,28 @@ type Dashboard struct {
 	FailedPaymentsToday int64           `json:"failed_payments_today"`
 	Simulated           SimulatedToday  `json:"simulated"`
 	Alerts              DashboardAlerts `json:"alerts"`
+	// Daily is the last DailyDays Kigali days, oldest first, today last.
+	Daily []DayTotals `json:"daily"`
+}
+
+// DailyDays is how many days the dashboard's trend covers.
+const DailyDays = 14
+
+// DayTotals is what sessions settled on one Kigali day add up to, simulated
+// ones apart. Revenue is null without finance:read.
+type DayTotals struct {
+	Date       string  `json:"date"` // YYYY-MM-DD
+	Sessions   int64   `json:"sessions"`
+	EnergyWh   int64   `json:"energy_wh"`
+	RevenueRWF *int64  `json:"revenue_rwf"`
+	Simulated  DayPart `json:"simulated"`
+}
+
+// DayPart is the simulated part of a day.
+type DayPart struct {
+	Sessions   int64  `json:"sessions"`
+	EnergyWh   int64  `json:"energy_wh"`
+	RevenueRWF *int64 `json:"revenue_rwf"`
 }
 
 // SimulatedToday is what simulated chargers and the payment simulator did,
@@ -123,12 +145,65 @@ func (s *Service) Dashboard(ctx context.Context, withRevenue bool) (Dashboard, e
 		}
 	}
 
+	if d.Daily, err = s.daily(ctx, day, withRevenue); err != nil {
+		return Dashboard{}, err
+	}
+
 	latest, open, err := listAlerts(ctx, s.pool, stations.ScopeAll(), false, 5, 0)
 	if err != nil {
 		return Dashboard{}, fmt.Errorf("admin: dashboard alerts: %w", err)
 	}
 	d.Alerts = DashboardAlerts{Open: open, Latest: latest}
 	return d, nil
+}
+
+// daily adds up the sessions settled on each of the DailyDays Kigali days that
+// end with the day starting at today; a day without sessions is all zero.
+// Kigali has no daylight saving, so every day is 24 hours.
+func (s *Service) daily(ctx context.Context, today time.Time, withRevenue bool) ([]DayTotals, error) {
+	first := today.AddDate(0, 0, 1-DailyDays)
+	out := make([]DayTotals, DailyDays)
+	for i := range out {
+		out[i].Date = first.AddDate(0, 0, i).In(kigali).Format(time.DateOnly)
+		if withRevenue {
+			out[i].RevenueRWF, out[i].Simulated.RevenueRWF = new(int64), new(int64)
+		}
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT floor(extract(epoch FROM state_changed_at - $1::timestamptz) / 86400)::int AS day, simulated,
+		       count(*), coalesce(sum(energy_wh), 0)::bigint, coalesce(sum(cost_rwf - unbilled_rwf), 0)::bigint
+		FROM charging_sessions WHERE state = 'completed' AND state_changed_at >= $1 AND state_changed_at < $2
+		GROUP BY 1, 2`, first, today.AddDate(0, 0, 1))
+	if err != nil {
+		return nil, fmt.Errorf("admin: daily totals: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			i                int
+			simulated        bool
+			n, energy, money int64
+		)
+		if err := rows.Scan(&i, &simulated, &n, &energy, &money); err != nil {
+			return nil, fmt.Errorf("admin: daily totals: %w", err)
+		}
+		if i < 0 || i >= DailyDays {
+			continue
+		}
+		d := &out[i]
+		if simulated {
+			d.Simulated.Sessions, d.Simulated.EnergyWh = n, energy
+			if withRevenue {
+				*d.Simulated.RevenueRWF = money
+			}
+			continue
+		}
+		d.Sessions, d.EnergyWh = n, energy
+		if withRevenue {
+			*d.RevenueRWF = money
+		}
+	}
+	return out, rows.Err()
 }
 
 func (s *Service) handleDashboard(c fiber.Ctx) error {

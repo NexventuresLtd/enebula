@@ -177,7 +177,7 @@ func TestEveryStateChangingRouteNeedsReason(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 16, n, "every state-changing admin route is covered")
-	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs`))
+	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs WHERE action NOT LIKE 'auth.%'`))
 }
 
 // adminPackageRoute reports whether a route is served by package admin (the
@@ -219,7 +219,7 @@ func TestAdminMutations_RollBackWithTheirAudit(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, r.status)
 	assert.Equal(t, 1, e.count(`SELECT count(*) FROM notifications WHERE resolved_at IS NULL AND dedupe_key IS NOT NULL`))
 
-	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs`))
+	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs WHERE action NOT LIKE 'auth.%'`))
 }
 
 // Staff resolve a reconciliation_pending session through the sessions

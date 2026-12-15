@@ -82,6 +82,21 @@ func TestDashboard_Counts(t *testing.T) {
 	assert.Equal(t, "Africa/Kigali", d["timezone"])
 	assert.Equal(t, kigaliMidnight.Format(time.RFC3339), d["day_start"])
 
+	// The 14-day trend: Kigali days, today last, empty days zero.
+	daily := d["daily"].([]any)
+	require.Len(t, daily, 14)
+	day := func(i int) map[string]any { return daily[i].(map[string]any) }
+	assert.Equal(t, "2026-12-01", day(0)["date"])
+	assert.EqualValues(t, 50, day(0)["revenue_rwf"], "00:30 in Kigali on 1 December is that day's")
+	assert.Equal(t, "2026-12-13", day(12)["date"])
+	assert.EqualValues(t, 9999, day(12)["energy_wh"], "one second before midnight is yesterday")
+	assert.Equal(t, "2026-12-14", day(13)["date"])
+	assert.EqualValues(t, 1234, day(13)["energy_wh"])
+	assert.EqualValues(t, 432, day(13)["revenue_rwf"])
+	assert.EqualValues(t, 1, day(13)["sessions"])
+	assert.EqualValues(t, 0, day(5)["sessions"])
+	assert.EqualValues(t, 0, day(13)["simulated"].(map[string]any)["sessions"])
+
 	// Partner and station roles hold chargers:read but the dashboard is staff only.
 	for _, role := range []identity.Role{identity.RolePartnerAdmin, identity.RolePartnerStaff, identity.RoleStationManager} {
 		r := e.do(http.MethodGet, "/api/v1/admin/dashboard", e.token(role, &a.org.ID), nil)

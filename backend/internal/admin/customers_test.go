@@ -133,7 +133,7 @@ func TestAdminWrites_AuditInSameTransaction(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, st.HasPIN)
 
-	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs`), "no audit row survives a rolled-back change")
+	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs WHERE action NOT LIKE 'auth.%'`), "no audit row survives a rolled-back change")
 }
 
 func TestSuspendedCustomerCannotAuthorize(t *testing.T) {

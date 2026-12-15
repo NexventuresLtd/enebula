@@ -117,7 +117,7 @@ func TestAuditLogs_FiltersAndPagination(t *testing.T) {
 	ops := e.token(identity.RoleOperationsManager, nil)
 	r = e.do(http.MethodGet, "/api/v1/admin/audit-logs", ops, nil)
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
-	assert.EqualValues(t, 5, r.meta()["total"])
+	assert.EqualValues(t, 6, r.meta()["total"], "the five below and the customer's own auth.phone_verified")
 	assert.Equal(t, "customer.unsuspend", r.list()[0].(map[string]any)["action"], "newest first")
 
 	r = e.do(http.MethodGet, "/api/v1/admin/audit-logs?action=wallet.adjust&limit=2&offset=1", ops, nil)
@@ -131,7 +131,7 @@ func TestAuditLogs_FiltersAndPagination(t *testing.T) {
 	// audit_logs.created_at is the database's time, so the range is checked with far dates.
 	r = e.do(http.MethodGet, "/api/v1/admin/audit-logs?from=2000-01-01&to=2099-12-31", ops, nil)
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
-	assert.EqualValues(t, 5, r.meta()["total"])
+	assert.EqualValues(t, 6, r.meta()["total"], "the five below and the customer's own auth.phone_verified")
 	r = e.do(http.MethodGet, "/api/v1/admin/audit-logs?from=2099-01-01", ops, nil)
 	assert.Empty(t, r.list())
 	r = e.do(http.MethodGet, "/api/v1/admin/audit-logs?to=2000-01-01T00:00:00Z", ops, nil)

@@ -52,7 +52,7 @@ Enebula staff only (`403` for those three roles).
 `chargers:read`, network. Today and this month are Africa/Kigali periods. Revenue is what completed sessions charged,
 never top-up volume; revenue and energy count on the day the session was settled.
 
-**The four revenue fields are `null` for a caller without `finance:read`** (support_agent): hide the card, do not show 0.
+**The revenue fields are `null` for a caller without `finance:read`** (support_agent): hide the card, do not show 0.
 Sessions on simulated chargers and payments through the simulator are left out of every figure here and shown only in
 `simulated`.
 
@@ -68,9 +68,14 @@ Sessions on simulated chargers and payments through the simulator are left out o
   "customers": 2, "failed_payments_today": 1,
   "simulated": {"active_sessions": 0, "energy_today_wh": 0, "revenue_today_rwf": 0, "revenue_month_rwf": 0,
     "failed_payments_today": 0},
-  "alerts": {"open": 1, "latest": [{"...": "an Alert, see Alerts; at most 5"}]}
+  "alerts": {"open": 1, "latest": [{"...": "an Alert, see Alerts; at most 5"}]},
+  "daily": [{"date": "2026-12-14", "sessions": 1, "energy_wh": 1234, "revenue_rwf": 432,
+    "simulated": {"sessions": 0, "energy_wh": 0, "revenue_rwf": 0}}]
 }}
 ```
+
+`daily` is the last 14 Kigali days, oldest first, today last; a day without sessions is all zero. Its `revenue_rwf`
+fields are `null` without `finance:read` too.
 
 ## Fleet (chargers with health)
 
