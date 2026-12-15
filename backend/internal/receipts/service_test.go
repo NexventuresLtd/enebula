@@ -111,6 +111,28 @@ func TestReceipt_TotalsEqualTheLedger(t *testing.T) {
 	assert.Equal(t, r.ID.String(), g.data()["receipt_id"], "the session links to its receipt")
 }
 
+// The partner agreement's VAT is the hotel's, never the customer's.
+func TestReceipt_VATIgnoresPartnerAgreement(t *testing.T) {
+	for _, agreementVAT := range []int{0, 500} {
+		e := newEnv(t, vatRegistered())
+		s := e.site("Dove", 1800)
+		e.exec(`INSERT INTO partner_agreements (organization_id, buy_per_kwh, host_fee_per_session, revenue_share_bps, vat_bps, valid_from)
+			VALUES ($1, 150, 0, 3000, $2, $3)`, s.orgID, agreementVAT, e.clk.Now().Add(-time.Hour))
+		id, err := e.charge(s, e.customer(5000), 104)
+		require.NoError(t, err)
+		var got int
+		require.NoError(t, e.pool.QueryRow(e.ctx,
+			`SELECT (tariff_snapshot->>'utility_vat_bps')::int FROM charging_sessions WHERE id = $1`, id).Scan(&got))
+		require.Equal(t, agreementVAT, got)
+		r, ok := e.receiptOf(id)
+		require.True(t, ok)
+		assert.Equal(t, 1800, r.VATBps)
+		assert.Equal(t, int64(66), r.VATRWF)
+		assert.Equal(t, int64(366), r.SubtotalRWF)
+		assert.Equal(t, int64(432), r.TotalRWF)
+	}
+}
+
 func TestReceipt_NoVATInSnapshot(t *testing.T) {
 	e := newEnv(t, vatRegistered())
 	s := e.site("Plain", 0)

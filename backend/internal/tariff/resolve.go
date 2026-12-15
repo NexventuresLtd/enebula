@@ -30,8 +30,12 @@ var (
 // RWF, energy Wh, rates basis points.
 //
 // SellPerKWh, VATBps, TaxInclusive and the session limits come from the
-// tariff version; BuyPerKWh, HostFeePerSession and RevenueShareBps from the
-// partner agreement active for the station (zero when there is none).
+// tariff version; BuyPerKWh, HostFeePerSession, RevenueShareBps and
+// UtilityVATBps from the partner agreement active for the station (zero, and
+// nil for UtilityVATBps, when there is none).
+//
+// VATBps is the VAT inside the customer's price (receipts). UtilityVATBps is
+// the VAT on the energy reimbursed to the host; read it with UtilityVAT.
 type Snapshot struct {
 	VersionID         uuid.UUID `json:"version_id"`
 	SellPerKWh        int64     `json:"sell_per_kwh"`
@@ -42,6 +46,17 @@ type Snapshot struct {
 	TaxInclusive      bool      `json:"tax_inclusive"`
 	MaxSessionMinutes int32     `json:"max_session_minutes"`
 	MaxSessionWh      int64     `json:"max_session_wh"`
+	// nil: no agreement, or a session authorized before the field existed. 0 is a real rate.
+	UtilityVATBps *int32 `json:"utility_vat_bps,omitempty"`
+}
+
+// UtilityVAT is the VAT rate, in basis points, on the energy reimbursed to the
+// host. Snapshots without the agreement's own rate fall back to VATBps.
+func (s Snapshot) UtilityVAT() int32 {
+	if s.UtilityVATBps != nil {
+		return *s.UtilityVATBps
+	}
+	return s.VATBps
 }
 
 // Resolve returns the price of charging on connectorID at time at. It only
@@ -94,14 +109,14 @@ func Resolve(ctx context.Context, q db.Querier, connectorID uuid.UUID, at time.T
 	}
 
 	err = q.QueryRow(ctx, `
-		SELECT buy_per_kwh, host_fee_per_session, revenue_share_bps
+		SELECT buy_per_kwh, host_fee_per_session, revenue_share_bps, vat_bps
 		FROM partner_agreements
 		WHERE organization_id = $1
 		  AND (station_id IS NULL OR station_id = $2)
 		  AND valid_from <= $3
 		  AND (valid_to IS NULL OR valid_to > $3)
 		ORDER BY (station_id IS NOT NULL) DESC, valid_from DESC, id DESC
-		LIMIT 1`, orgID, stationID, at).Scan(&s.BuyPerKWh, &s.HostFeePerSession, &s.RevenueShareBps)
+		LIMIT 1`, orgID, stationID, at).Scan(&s.BuyPerKWh, &s.HostFeePerSession, &s.RevenueShareBps, &s.UtilityVATBps)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		// No agreement: zeros (documented above), not an error.

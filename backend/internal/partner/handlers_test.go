@@ -340,6 +340,56 @@ func TestRevenueShareSnapshotUsed(t *testing.T) {
 	assert.Equal(t, [4]int{3540, 1000, 1400, 5940}, amounts(e.summary(h.token)["today"].(map[string]any)))
 }
 
+// The utility amount uses the agreement's VAT as it was at authorization, not
+// the customer tariff's (1800 here) and not a later agreement's.
+func TestUtilityVAT_FromAgreementSnapshot(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		vat      int
+		old      bool // authorized before the snapshot had the field
+		utility  int
+		hasField bool
+	}{
+		{"differs from the tariff", 500, false, 1575, true},
+		{"zero is a rate", 0, false, 1500, true},
+		{"old snapshot uses vat_bps", 500, true, 1770, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			h := e.hotel("Alpha")
+			agree := func(vat int, from time.Time) {
+				e.exec(`INSERT INTO partner_agreements (organization_id, buy_per_kwh, host_fee_per_session,
+					revenue_share_bps, vat_bps, valid_from) VALUES ($1, 150, 500, 3000, $2, $3)`, h.org, vat, from)
+			}
+			e.exec(`WITH t AS (INSERT INTO tariffs (name, scope, organization_id) VALUES ('T', 'organization', $1) RETURNING id)
+				INSERT INTO tariff_versions (tariff_id, sell_per_kwh, vat_bps, max_session_minutes, max_session_wh, valid_from)
+				SELECT id, 350, 1800, 240, 60000, $2 FROM t`, h.org, now.Add(-48*time.Hour))
+			agree(c.vat, now.Add(-24*time.Hour))
+			authorizedAt := now.Add(-2 * time.Hour)
+			snap, err := tariff.Resolve(e.ctx, e.pool, h.charger.Connectors[0].ID, authorizedAt)
+			require.NoError(t, err)
+			if c.old {
+				snap.UtilityVATBps = nil
+			}
+			id := e.session(h, row{user: e.customer("+250788000123"), stopped: now.Add(-time.Hour), terms: snap})
+			var has bool
+			require.NoError(t, e.pool.QueryRow(e.ctx,
+				`SELECT tariff_snapshot ? 'utility_vat_bps' FROM charging_sessions WHERE id = $1`, id).Scan(&has))
+			assert.Equal(t, c.hasField, has)
+
+			// The agreement changes after authorization.
+			agree(10000, authorizedAt.Add(time.Minute))
+			current, err := tariff.Resolve(e.ctx, e.pool, h.charger.Connectors[0].ID, now)
+			require.NoError(t, err)
+			require.EqualValues(t, 10000, current.UtilityVAT())
+
+			want := [4]int{c.utility, 500, 1050, c.utility + 1550}
+			assert.Equal(t, want, amounts(e.list("/sessions", h.token)[0]["billing"].(map[string]any)))
+			assert.Equal(t, want, amounts(e.summary(h.token)["today"].(map[string]any)))
+		})
+	}
+}
+
 // The share is of what the customer paid, not of a cost that was never collected.
 func TestRevenueShare_ExcludesUnbilled(t *testing.T) {
 	e := newEnv(t)

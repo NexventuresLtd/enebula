@@ -82,7 +82,7 @@ func amountsOf(energyWh, costRWF, unbilledRWF int64, t tariff.Snapshot) Amounts 
 	var a Amounts
 	a.UtilityRWF, a.HostFeeRWF, a.RevenueShareRWF, a.TotalRWF = Billing(SessionBilling{
 		EnergyWh: energyWh, CostRWF: max(costRWF-unbilledRWF, 0), BuyPerKWh: t.BuyPerKWh,
-		HostFeePerSession: t.HostFeePerSession, VATBps: t.VATBps, RevenueShareBps: t.RevenueShareBps,
+		HostFeePerSession: t.HostFeePerSession, VATBps: t.UtilityVAT(), RevenueShareBps: t.RevenueShareBps,
 	})
 	return a
 }

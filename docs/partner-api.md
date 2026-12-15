@@ -22,6 +22,9 @@ revenue_share_rwf = round(what the customer paid x share %)
 total_rwf         = utility_rwf + host_fee_rwf + revenue_share_rwf
 ```
 
+VAT here is the rate in the hotel's own partner agreement (it can be 0), not the VAT in the customer's price. Sessions
+authorized before the agreement's rate was copied onto sessions use the customer tariff's rate.
+
 Each amount is rounded half up per session, and totals are sums of the rounded rows, so the rows add up to the total.
 "What the customer paid" excludes any part of the cost that could not be collected.
 

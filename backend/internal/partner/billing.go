@@ -20,7 +20,8 @@ const (
 )
 
 // SessionBilling is what Billing needs of a completed session: its energy,
-// what the customer paid, and the terms snapshotted on it.
+// what the customer paid, and the terms snapshotted on it. VATBps is the VAT on
+// the hotel's electricity (Snapshot.UtilityVAT), not the customer's.
 type SessionBilling struct {
 	EnergyWh, CostRWF, BuyPerKWh, HostFeePerSession int64
 	VATBps, RevenueShareBps                         int32

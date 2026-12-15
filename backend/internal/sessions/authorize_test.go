@@ -287,8 +287,8 @@ func TestAuthorize_StrictBody(t *testing.T) {
 func TestTariffSnapshotFrozenAtAuthorization(t *testing.T) {
 	e := newEnv(t)
 	s := e.site()
-	e.exec(`INSERT INTO partner_agreements (organization_id, buy_per_kwh, host_fee_per_session, revenue_share_bps, valid_from)
-		VALUES ($1, 150, 0, 3000, $2)`, s.orgID, e.clk.Now().Add(-time.Hour))
+	e.exec(`INSERT INTO partner_agreements (organization_id, buy_per_kwh, host_fee_per_session, revenue_share_bps, vat_bps, valid_from)
+		VALUES ($1, 150, 0, 3000, 500, $2)`, s.orgID, e.clk.Now().Add(-time.Hour))
 	c := e.customer(5000)
 	r := e.start(c, s.conn[1], e.connectorToken(s.conn[1]), "1234")
 	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
@@ -302,6 +302,8 @@ func TestTariffSnapshotFrozenAtAuthorization(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(e.ctx, `SELECT id FROM tariffs WHERE organization_id = $1`, s.orgID).Scan(&tariffID))
 	e.exec(`INSERT INTO tariff_versions (tariff_id, sell_per_kwh, vat_bps, max_session_minutes, max_session_wh, valid_from)
 		VALUES ($1, 900, 1800, 240, 60000, $2)`, tariffID, e.clk.Now().Add(time.Second))
+	e.exec(`INSERT INTO partner_agreements (organization_id, buy_per_kwh, host_fee_per_session, revenue_share_bps, vat_bps, valid_from)
+		VALUES ($1, 150, 0, 3000, 900, $2)`, s.orgID, e.clk.Now().Add(time.Second))
 	e.clk.Advance(time.Minute)
 
 	got, err := e.svc.Get(e.ctx, c.id, id)
@@ -317,11 +319,14 @@ func TestTariffSnapshotFrozenAtAuthorization(t *testing.T) {
 		var snap tariff.Snapshot
 		require.NoError(t, json.Unmarshal(raw, &snap))
 		assert.Equal(t, int64(350), snap.SellPerKWh, table)
+		require.NotNil(t, snap.UtilityVATBps, table)
+		assert.Equal(t, int32(500), *snap.UtilityVATBps, table)
 	}
 	assert.EqualValues(t, 350, e.get(c.token, id).data()["price_per_kwh_rwf"])
 	now, err := tariff.Resolve(e.ctx, e.pool, s.conn[1], e.clk.Now())
 	require.NoError(t, err)
 	assert.Equal(t, int64(900), now.SellPerKWh, "the current price did change")
+	assert.Equal(t, int32(900), now.UtilityVAT(), "the current agreement did change")
 }
 
 // TestAuthorize_WritesAuthorization: the one-use id_tag (16 hex, expiring
