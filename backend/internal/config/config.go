@@ -20,6 +20,10 @@ const DevJWTSecret = "dev-only-change-me"
 // MinJWTSecretLen is the shortest JWT_SECRET a production process accepts.
 const MinJWTSecretLen = 32
 
+// RefreshTokenLifetime is how long a refresh token lives (identity.RefreshTTL).
+// TOKEN_RETENTION must not be shorter, or live sign-ins would be purged.
+const RefreshTokenLifetime = 30 * 24 * time.Hour
+
 // CommandGrace is added to OCPPCommandTimeout for the context a session
 // command (RemoteStart, RemoteStop) runs under, so the gateway's own timer
 // normally fires first. START_TIMEOUT must exceed the sum.
@@ -54,6 +58,11 @@ type Config struct {
 	// X-Forwarded-Proto and X-Forwarded-For the OCPP gateway believes. Not
 	// secret: printed as is.
 	OCPPTrustedProxies []netip.Prefix
+
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For the HTTP
+	// API believes when it works out a client address (rate limits, logs).
+	// Empty (the default) trusts no header: every client is its TCP peer.
+	TrustedProxies []netip.Prefix
 
 	// OCPPCommandTimeout bounds a CSMS-to-charger command (RemoteStart, ...).
 	OCPPCommandTimeout time.Duration
@@ -173,6 +182,8 @@ func (c Config) IsProduction() bool {
 //	OCPPAllowInsecure           OCPP_ALLOW_INSECURE       (bool)
 //	OCPPTrustedProxies          OCPP_TRUSTED_PROXIES  (comma separated CIDRs or addresses,
 //	                            default 127.0.0.1/32,::1/128)
+//	TrustedProxies              TRUSTED_PROXIES  (comma separated CIDRs or addresses; default none.
+//	                            Set to the reverse proxy's address, e.g. the nginx container network)
 //	OCPPCommandTimeout          OCPP_COMMAND_TIMEOUT  (Go duration, default 30s)
 //	OCPPMaxConnections          OCPP_MAX_CONNECTIONS  (whole number, 1 or more, default 1000)
 //	QRResolvePerMinute          QR_RESOLVE_PER_MINUTE  (whole number, 1 or more, default 60; per client IP)
@@ -219,6 +230,9 @@ func Load(getenv func(string) string) (Config, error) {
 	c.CORSOrigins = r.origins("CORS_ORIGINS", []string{"http://localhost:5173"})
 
 	c.MinTopupRWF = r.nonNegInt("MIN_TOPUP_RWF", 5000)
+	if c.MinTopupRWF < 1 {
+		r.fail("MIN_TOPUP_RWF", "must be at least 1 RWF")
+	}
 	c.LowBalanceStopRWF = r.nonNegInt("LOW_BALANCE_STOP_RWF", 100)
 	c.VATRegistered = r.boolean("VAT_REGISTERED")
 	c.OfflineAfter = r.duration("OFFLINE_AFTER", 90*time.Second)
@@ -228,6 +242,9 @@ func Load(getenv func(string) string) (Config, error) {
 	c.RetentionInterval = r.duration("RETENTION_INTERVAL", time.Hour)
 	c.OTPRetention = r.duration("OTP_RETENTION", 24*time.Hour)
 	c.TokenRetention = r.duration("TOKEN_RETENTION", 720*time.Hour)
+	if c.TokenRetention < RefreshTokenLifetime {
+		r.fail("TOKEN_RETENTION", "must be at least the refresh token lifetime (720h), or live sign-ins would be deleted")
+	}
 
 	c.OpsAdminEmail = r.str("OPS_ADMIN_EMAIL", "admin@enebula.local")
 	c.OpsAdminPassword = r.str("OPS_ADMIN_PASSWORD", "")
@@ -236,6 +253,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.OCPPAllowInsecure = r.boolean("OCPP_ALLOW_INSECURE")
 	c.OCPPTrustedProxies = r.prefixes("OCPP_TRUSTED_PROXIES", []netip.Prefix{
 		netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128")})
+	c.TrustedProxies = r.prefixes("TRUSTED_PROXIES", nil)
 	c.OCPPCommandTimeout = r.duration("OCPP_COMMAND_TIMEOUT", 30*time.Second)
 	c.OCPPMaxConnections = r.positiveInt("OCPP_MAX_CONNECTIONS", 1000)
 	c.QRResolvePerMinute = r.positiveInt("QR_RESOLVE_PER_MINUTE", 60)

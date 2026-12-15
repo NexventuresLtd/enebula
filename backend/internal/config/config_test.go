@@ -109,6 +109,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		"SIMULATOR_PAYMENT_DELAY":     "2s",
 		"INTOUCHPAY_ALLOW_RESUBMIT":   "true",
 		"OCPP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.7,,fd00::/8",
+		"TRUSTED_PROXIES":             "172.18.0.0/16",
 		"OCPP_COMMAND_TIMEOUT":        "45s",
 		"OCPP_MAX_CONNECTIONS":        "250",
 		"QR_RESOLVE_PER_MINUTE":       "12",
@@ -121,7 +122,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		"WS_MAX_LIFETIME":             "30m",
 		"RETENTION_INTERVAL":          "30m",
 		"OTP_RETENTION":               "12h",
-		"TOKEN_RETENTION":             "240h",
+		"TOKEN_RETENTION":             "800h",
 	}))
 	require.NoError(t, err)
 
@@ -140,7 +141,7 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, 15*time.Minute, cfg.InterruptedGrace)
 	assert.Equal(t, 30*time.Minute, cfg.RetentionInterval)
 	assert.Equal(t, 12*time.Hour, cfg.OTPRetention)
-	assert.Equal(t, 240*time.Hour, cfg.TokenRetention)
+	assert.Equal(t, 800*time.Hour, cfg.TokenRetention)
 	assert.Equal(t, "ops@example.rw", cfg.OpsAdminEmail)
 	assert.Equal(t, "pw", cfg.OpsAdminPassword)
 	assert.True(t, cfg.AllowSimulatedChargers)
@@ -162,6 +163,7 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.True(t, cfg.IntouchPay.AllowResubmit)
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.168.1.7/32"),
 		netip.MustParsePrefix("fd00::/8")}, cfg.OCPPTrustedProxies, "a bare address is a single-host prefix")
+	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("172.18.0.0/16")}, cfg.TrustedProxies)
 	assert.Equal(t, 45*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 250, cfg.OCPPMaxConnections)
 	assert.Equal(t, 12, cfg.QRResolvePerMinute)
@@ -233,35 +235,38 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 	cases := map[string]struct {
 		key, val string
 	}{
-		"bad integer":            {"MIN_TOPUP_RWF", "five thousand"},
-		"negative minimum":       {"MIN_TOPUP_RWF", "-1"},
-		"negative low stop":      {"LOW_BALANCE_STOP_RWF", "-5"},
-		"bad duration":           {"OFFLINE_AFTER", "soon"},
-		"zero duration":          {"HEARTBEAT_INTERVAL", "0s"},
-		"bad simulator delay":    {"SIMULATOR_PAYMENT_DELAY", "later"},
-		"bad allow resubmit":     {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
-		"bad bool":               {"OTP_DEV_ECHO", "maybe"},
-		"unknown payment":        {"PAYMENT_DEFAULT", "nexpya"},
-		"wildcard cors":          {"CORS_ORIGINS", "*"},
-		"wildcard subdomain":     {"CORS_ORIGINS", "https://*.example.rw"},
-		"bad trusted proxy":      {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
-		"bad proxy mask":         {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
-		"bad command timeout":    {"OCPP_COMMAND_TIMEOUT", "-5s"},
-		"zero max connections":   {"OCPP_MAX_CONNECTIONS", "0"},
-		"bad max connections":    {"OCPP_MAX_CONNECTIONS", "many"},
-		"zero qr resolve limit":  {"QR_RESOLVE_PER_MINUTE", "0"},
-		"bad auth lifetime":      {"AUTH_LIFETIME", "0s"},
-		"bad start timeout":      {"START_TIMEOUT", "never"},
-		"bad retention interval": {"RETENTION_INTERVAL", "0s"},
-		"bad otp retention":      {"OTP_RETENTION", "-1h"},
-		"bad token retention":    {"TOKEN_RETENTION", "a month"},
-		"negative max hold":      {"MAX_HOLD_RWF", "-1"},
-		"start timeout too long": {"START_TIMEOUT", "5m"},
-		"bad ticket ttl":         {"WS_TICKET_TTL", "0s"},
-		"ticket ttl too long":    {"WS_TICKET_TTL", "10m"},
-		"zero ws per user":       {"WS_MAX_CONNS_PER_USER", "0"},
-		"bad ws max conns":       {"WS_MAX_CONNS", "lots"},
-		"ws lifetime too short":  {"WS_MAX_LIFETIME", "30s"},
+		"bad integer":             {"MIN_TOPUP_RWF", "five thousand"},
+		"negative minimum":        {"MIN_TOPUP_RWF", "-1"},
+		"zero minimum":            {"MIN_TOPUP_RWF", "0"},
+		"retention under refresh": {"TOKEN_RETENTION", "719h"},
+		"bad http proxy":          {"TRUSTED_PROXIES", "not-an-ip"},
+		"negative low stop":       {"LOW_BALANCE_STOP_RWF", "-5"},
+		"bad duration":            {"OFFLINE_AFTER", "soon"},
+		"zero duration":           {"HEARTBEAT_INTERVAL", "0s"},
+		"bad simulator delay":     {"SIMULATOR_PAYMENT_DELAY", "later"},
+		"bad allow resubmit":      {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
+		"bad bool":                {"OTP_DEV_ECHO", "maybe"},
+		"unknown payment":         {"PAYMENT_DEFAULT", "nexpya"},
+		"wildcard cors":           {"CORS_ORIGINS", "*"},
+		"wildcard subdomain":      {"CORS_ORIGINS", "https://*.example.rw"},
+		"bad trusted proxy":       {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
+		"bad proxy mask":          {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
+		"bad command timeout":     {"OCPP_COMMAND_TIMEOUT", "-5s"},
+		"zero max connections":    {"OCPP_MAX_CONNECTIONS", "0"},
+		"bad max connections":     {"OCPP_MAX_CONNECTIONS", "many"},
+		"zero qr resolve limit":   {"QR_RESOLVE_PER_MINUTE", "0"},
+		"bad auth lifetime":       {"AUTH_LIFETIME", "0s"},
+		"bad start timeout":       {"START_TIMEOUT", "never"},
+		"bad retention interval":  {"RETENTION_INTERVAL", "0s"},
+		"bad otp retention":       {"OTP_RETENTION", "-1h"},
+		"bad token retention":     {"TOKEN_RETENTION", "a month"},
+		"negative max hold":       {"MAX_HOLD_RWF", "-1"},
+		"start timeout too long":  {"START_TIMEOUT", "5m"},
+		"bad ticket ttl":          {"WS_TICKET_TTL", "0s"},
+		"ticket ttl too long":     {"WS_TICKET_TTL", "10m"},
+		"zero ws per user":        {"WS_MAX_CONNS_PER_USER", "0"},
+		"bad ws max conns":        {"WS_MAX_CONNS", "lots"},
+		"ws lifetime too short":   {"WS_MAX_LIFETIME", "30s"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

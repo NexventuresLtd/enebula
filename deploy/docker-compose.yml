@@ -1,0 +1,110 @@
+# Enebula Charge production stack. Run from this directory:
+#   cp env.example .env   # then fill in the secrets (never commit .env)
+#   docker compose up -d --build
+#
+# EXACTLY ONE api container per database: the API runs the billing, payment
+# and session workers in-process. Do not scale it (see README, runbook).
+# Not tested on the build machine (no Docker there); CI builds the images.
+name: enebula-charge
+
+services:
+  db:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: enebula
+      POSTGRES_USER: enebula
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    # PostgreSQL 18 images keep data under /var/lib/postgresql/<version>.
+    volumes:
+      - dbdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U enebula -d enebula"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [internal]
+
+  migrate:
+    build: { context: ../backend, dockerfile: Dockerfile }
+    entrypoint: ["/app/migrate", "up"]
+    environment:
+      DATABASE_URL: postgres://enebula:${POSTGRES_PASSWORD}@db:5432/enebula?sslmode=disable
+      ENEBULA_ENV: production
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+
+  api:
+    build: { context: ../backend, dockerfile: Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENEBULA_ENV: production
+      DATABASE_URL: postgres://enebula:${POSTGRES_PASSWORD}@db:5432/enebula?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      HTTP_ADDR: ":8000"
+      OCPP_ADDR: ":9000"
+      # Only the nginx container may set the client address. Use the compose
+      # network's subnet (docker network inspect enebula-charge_internal).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:?set TRUSTED_PROXIES to the internal network subnet}
+      OCPP_TRUSTED_PROXIES: ${TRUSTED_PROXIES}
+    volumes:
+      - ./secrets:/secrets:ro        # nexpay.pem (git-ignored)
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    networks: [internal]
+
+  web:
+    build: { context: .., dockerfile: web/Dockerfile }
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./certs:/etc/nginx/certs:ro   # fullchain.pem and privkey.pem
+      - nginxlogs:/var/log/nginx
+    depends_on: [api]
+    networks: [internal]
+
+  # Daily pg_dump, kept BACKUP_KEEP_DAYS (default 14). Copy /backups off the
+  # machine too (see docs/backup-recovery.md).
+  backup:
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "while true; do /backup.sh || echo backup failed; sleep 86400; done"]
+    environment:
+      PGHOST: db
+      PGUSER: enebula
+      PGDATABASE: enebula
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+
+networks:
+  internal: {}
+
+volumes:
+  dbdata:
+  redisdata:
+  backups:
+  nginxlogs:

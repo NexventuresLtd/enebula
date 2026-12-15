@@ -4,11 +4,12 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// API_PORT (default 8000) is where /api is proxied; scripts/dev.sh sets it.
 // Dev server port: WEB_PORT, default 5273 (5173 is used by another program on
 // the owner's machine). The API runs on :8000; /api is proxied to it, with
 // WebSocket upgrades for /api/v1/ws.
 const port = Number(process.env.WEB_PORT ?? 5273)
-const apiTarget = 'http://127.0.0.1:8000'
+const apiTarget = `http://127.0.0.1:${process.env.API_PORT ?? 8000}`
 
 export default defineConfig({
   plugins: [

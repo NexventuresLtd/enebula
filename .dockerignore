@@ -1,0 +1,15 @@
+# Root-context builds (web/Dockerfile) must not send the database, secrets or history.
+.git
+.claude
+.dev
+.pgdata
+**/.env*
+**/*.pem
+legacy
+backend
+firmware
+docs
+**/node_modules
+web/dist
+web/playwright-report
+web/test-results

@@ -5,6 +5,7 @@ package server
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -52,13 +53,13 @@ func New(d Deps, mounts ...Mount) *fiber.App {
 		l = *d.Logger
 	}
 
-	app := fiber.New(fiber.Config{
+	app := fiber.New(trustConfig(d.Cfg.TrustedProxies, fiber.Config{
 		ErrorHandler: httpx.ErrorHandler(l),
 		BodyLimit:    1 << 20,
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
-	})
+	}))
 
 	app.Use(httpx.RequestID())
 	app.Use(requestLogger(l))
@@ -106,4 +107,23 @@ func redisPing(d Deps) func(context.Context) error {
 		return func(ctx context.Context) error { return d.Redis.Ping(ctx).Err() }
 	}
 	return func(context.Context) error { return errNotConfigured }
+}
+
+// trustConfig makes c.IP() believe X-Forwarded-For only from the listed
+// proxies; with none listed the header is ignored, so a client cannot choose
+// its own rate-limit bucket. With a chain, validation walks it right to left
+// past the trusted proxies and returns the first address that is not one.
+func trustConfig(proxies []netip.Prefix, c fiber.Config) fiber.Config {
+	if len(proxies) == 0 {
+		return c
+	}
+	list := make([]string, 0, len(proxies))
+	for _, p := range proxies {
+		list = append(list, p.String())
+	}
+	c.TrustProxy = true
+	c.ProxyHeader = fiber.HeaderXForwardedFor
+	c.TrustProxyConfig = fiber.TrustProxyConfig{Proxies: list}
+	c.EnableIPValidation = true
+	return c
 }

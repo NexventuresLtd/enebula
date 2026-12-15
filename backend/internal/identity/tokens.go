@@ -11,12 +11,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/enebula/charge/internal/clock"
+	"github.com/enebula/charge/internal/config"
 )
 
 // Token lifetimes.
 const (
 	AccessTTL  = 15 * time.Minute
-	RefreshTTL = 30 * 24 * time.Hour
+	RefreshTTL = config.RefreshTokenLifetime
 )
 
 // TokenPair is what a successful sign-in or refresh yields. On the web the
