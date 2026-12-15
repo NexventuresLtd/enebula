@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -347,4 +349,51 @@ func TestMounts_ReceiveTheAPIV1GroupAndDeps(t *testing.T) {
 
 	resp, _ = send(t, app, httptest.NewRequest(http.MethodGet, "/ping", nil))
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode, "mounted routes live under /api/v1 only")
+}
+
+// clientIPApp answers with the address c.IP() reports.
+func clientIPApp(proxies ...string) *fiber.App {
+	cfg := devConfig()
+	for _, p := range proxies {
+		cfg.TrustedProxies = append(cfg.TrustedProxies, netip.MustParsePrefix(p))
+	}
+	quiet := zerolog.Nop()
+	return server.New(server.Deps{Cfg: cfg, Logger: &quiet}, func(r fiber.Router, _ server.Deps) {
+		r.Get("/ip", func(c fiber.Ctx) error { return c.SendString(c.IP()) })
+	})
+}
+
+// ipFrom serves app on a real loopback socket (app.Test fakes the peer), so the
+// TCP peer is always 127.0.0.1, and returns what c.IP() reports for xff.
+func ipFrom(t *testing.T, app *fiber.App, xff string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = app.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true}) }()
+	t.Cleanup(func() { _ = app.Shutdown() })
+	req, err := http.NewRequest(http.MethodGet, "http://"+ln.Addr().String()+"/api/v1/ip", nil)
+	require.NoError(t, err)
+	if xff != "" {
+		req.Header.Set("X-Forwarded-For", xff)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	return string(body)
+}
+
+func TestClientIP_TrustedProxyHeaderIsUsed(t *testing.T) {
+	// The test client is the proxy (127.0.0.1).
+	assert.Equal(t, "203.0.113.9", ipFrom(t, clientIPApp("127.0.0.1/32"), "203.0.113.9"))
+	assert.Equal(t, "203.0.113.9", ipFrom(t, clientIPApp("127.0.0.1/32"), "198.51.100.7, 203.0.113.9"),
+		"the entry the proxy appended wins over what the client sent")
+}
+
+func TestClientIP_SpoofedHeaderFromUntrustedPeerIsIgnored(t *testing.T) {
+	// Peer 127.0.0.1 is not in the trusted list: its header is not believed.
+	assert.Equal(t, "127.0.0.1", ipFrom(t, clientIPApp("10.0.0.0/8"), "1.2.3.4"))
+	// No proxies configured: the header is never believed.
+	assert.Equal(t, "127.0.0.1", ipFrom(t, clientIPApp(), "1.2.3.4"))
 }
