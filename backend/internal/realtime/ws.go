@@ -126,21 +126,21 @@ func Mount(o MountOptions) server.Mount {
 			}
 			ctx, cancel := context.WithTimeout(c.Context(), accessTimeout)
 			defer cancel()
-			userID, role, err := o.Tickets.Consume(ctx, c.Query("ticket"))
+			issued, err := o.Tickets.Consume(ctx, c.Query("ticket"))
 			if errors.Is(err, ErrInvalidTicket) {
 				return errBadTicket
 			}
 			if err != nil {
 				return err
 			}
-			p, err := o.Hub.o.Access.Principal(ctx, userID)
+			p, err := o.Hub.o.Access.Principal(ctx, issued.UserID)
 			if err != nil {
 				return err // 401 unauthorized / 403 account_suspended
 			}
-			if p.Role != role {
+			if p.Role != issued.Role || p.TokenVersion != issued.TokenVersion {
 				return errBadTicket
 			}
-			s, err := o.Hub.reserve(userID)
+			s, err := o.Hub.reserve(issued.UserID)
 			switch {
 			case errors.Is(err, errTooManyForUser):
 				return errTooManyConns

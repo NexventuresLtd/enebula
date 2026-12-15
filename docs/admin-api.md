@@ -38,7 +38,7 @@ Enebula staff only (`403` for those three roles).
 |---|---|---|
 | 400 | `bad_request`, `validation_error`, `invalid_pagination` | malformed JSON, unknown field, bad value or query parameter |
 | 401 | `unauthorized` | missing, expired or outdated token: refresh or sign in |
-| 403 | `forbidden`, `account_suspended` | missing permission; the signed-in account is suspended |
+| 403 | `forbidden`, `account_suspended`, `password_change_required` | missing permission; the signed-in account is suspended; it still has a temporary password (`POST /auth/password` first) |
 | 404 | `not_found` | unknown, malformed or out-of-scope id |
 | 422 | `reason_required`, `validation_error` | missing reason; a value that is not acceptable |
 | 500 | `internal_error` | our fault; show the `request_id` |
@@ -320,6 +320,17 @@ PIN and its lock; the customer sets a new one in the app.
 {"data": {"id": "uuid", "pin": {"has_pin": false, "locked": false}}}
 ```
 
+### `POST /admin/customers/:id/password/reset`
+
+`customers:read` and `wallet:adjust`, network. Request `{"reason": "Forgot password, identity checked"}`. Sets a random
+temporary password, lifts a sign-in lock and signs the customer out on every device. The password is in this one reply
+(`Cache-Control: no-store`) and nowhere else: show it once, to be read to the customer. They must choose their own at the
+next sign-in (`403 password_change_required` until then). Check who the caller is first; the reason is audited.
+
+```json
+{"data": {"id": "uuid", "temporary_password": "string"}}
+```
+
 ## Finance
 
 ### `GET /admin/finance/summary`
@@ -459,6 +470,12 @@ suspend a super_admin), `409 last_super_admin`, `409 already_suspended`.
 
 `orgs:write`, network. Same rules. Request `{"reason": "Came back"}`. Reply
 `{"data": {"id": "uuid", "suspended": false}}`. Errors: `403 forbidden`, `409 not_suspended`.
+
+### `POST /admin/users/:id/password/reset`
+
+`orgs:write`, network. Staff accounts only (a customer is `404`). Request `{"reason": "Lost password"}`; same reply and
+effect as the customer reset. Errors: `403 cannot_reset_own_password`, `403 forbidden` (only a super_admin resets a
+super_admin), `409 password_managed` (the operations account: its password is `OPS_ADMIN_PASSWORD`).
 
 ## CSV
 

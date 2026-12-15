@@ -169,7 +169,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
-	assert.EqualValues(t, 15, version, "the template is migrated to the latest version")
+	assert.EqualValues(t, 16, version, "the template is migrated to the latest version")
 	assert.Equal(t, sortedCopy(append(slices.Clone(expectedTables), gooseTable)), publicTables(t, pool))
 
 	_, err = p.DownTo(ctx, 0)
@@ -871,4 +871,46 @@ func TestFinancialForeignKeysRestrict(t *testing.T) {
 		    'payment_attempts', 'payment_webhooks', 'charging_sessions', 'charging_authorizations', 'receipts')
 		ORDER BY 1`)
 	assert.Empty(t, cascading)
+}
+
+// TestCustomerPasswordsBackfill: 0016 marks every existing customer's phone as
+// verified (they all signed in with a one-time code) and leaves staff alone.
+func TestCustomerPasswordsBackfill(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	p, err := migrations.NewProvider(sqlDB)
+	require.NoError(t, err)
+
+	_, err = p.DownTo(ctx, 15)
+	require.NoError(t, err)
+	var customer, staff string
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (phone, role, created_at)
+		VALUES ($1, 'customer', '2026-01-02T03:04:05Z') RETURNING id::text`, randomPhone()).Scan(&customer))
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (phone, email, role, password_hash)
+		VALUES ($1, 'staff@example.test', 'operations_manager', 'x') RETURNING id::text`, randomPhone()).Scan(&staff))
+	_, err = p.Up(ctx)
+	require.NoError(t, err)
+
+	var verified *string
+	var mustChange bool
+	var failed int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT phone_verified_at::text, must_change_password, password_failed_attempts
+		FROM users WHERE id = $1`, customer).Scan(&verified, &mustChange, &failed))
+	require.NotNil(t, verified, "existing customers are verified")
+	assert.Contains(t, *verified, "2026-01-02", "as of their creation")
+	assert.False(t, mustChange)
+	assert.Zero(t, failed)
+
+	require.NoError(t, pool.QueryRow(ctx, `SELECT phone_verified_at::text FROM users WHERE id = $1`, staff).Scan(&verified))
+	assert.Nil(t, verified, "staff rows untouched")
+
+	_, err = pool.Exec(ctx, `UPDATE users SET password_failed_attempts = -1 WHERE id = $1`, customer)
+	requirePgError(t, err, "23514", "users_password_failed_attempts_nonnegative")
+	var tv int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT token_version FROM users WHERE id = $1`, customer).Scan(&tv))
+	assert.Zero(t, tv, "existing access tokens (no tv claim = 0) stay valid")
+	_, err = pool.Exec(ctx, `UPDATE users SET token_version = -1 WHERE id = $1`, customer)
+	requirePgError(t, err, "23514", "users_token_version_nonnegative")
 }

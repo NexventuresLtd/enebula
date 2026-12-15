@@ -1,5 +1,6 @@
 // Package identity signs people in and decides what they may do: customer
-// login by SMS one-time code, staff login by email and bcrypt password,
+// login by phone number and bcrypt password (password.go) or by SMS one-time
+// code when an SMS sender is configured, staff login by email and bcrypt password,
 // HS256 access tokens, rotating refresh tokens with reuse detection, and the
 // role-based access matrix (rbac.go) enforced by Require.
 package identity
@@ -15,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -73,10 +75,14 @@ func (e *RateLimitedError) Error() string { return "identity: rate limited" }
 
 // Options are NewService's collaborators.
 type Options struct {
-	Cfg    config.Config
-	Pool   *pgxpool.Pool
-	Redis  *redis.Client // required in production (OTP limits); optional in development
-	Clock  clock.Clock   // defaults to clock.Real
+	Cfg   config.Config
+	Pool  *pgxpool.Pool
+	Redis *redis.Client // required in production (OTP and sign-in limits); optional in development
+	Clock clock.Clock   // defaults to clock.Real
+	// Sender delivers one-time codes. nil means none is configured: one-time
+	// codes are unavailable (otp_unavailable) and customers sign in with a
+	// password. The development LogSender enables them only with
+	// OTP_DEV_ECHO (see OTPAvailable).
 	Sender Sender
 	Logger *zerolog.Logger // defaults to the global logger
 
@@ -101,15 +107,19 @@ type Service struct {
 
 	cost  int    // bcrypt cost for new hashes and the upgrade threshold
 	dummy []byte // hash at cost, compared against for unknown emails so they take as long as a wrong password
+
+	compareHook func(real bool, hash []byte) // tests: called before every customer password comparison
+	limiterWarn atomic.Int64                 // unix seconds of the last "limiter unavailable" warning
+
+	// Password sign-in limits (config AUTH_*; the defaults when zero).
+	loginPerIP, loginPerPhone, registerPerIP, registerPerPhone int
 }
 
 // NewService checks its options and builds the service. It refuses a
 // LogSender in production, and production without Redis.
 func NewService(o Options) (*Service, error) {
 	switch {
-	case o.Sender == nil:
-		return nil, errors.New("identity: a Sender is required")
-	case isLogSender(o.Sender) && o.Cfg.IsProduction():
+	case o.Sender != nil && isLogSender(o.Sender) && o.Cfg.IsProduction():
 		return nil, errors.New("identity: LogSender only logs codes and must not be used in production; configure an SMS sender")
 	case o.Pool == nil:
 		return nil, errors.New("identity: a database pool is required")
@@ -147,6 +157,11 @@ func NewService(o Options) (*Service, error) {
 		limitKey: derive(secret, "enebula ratelimit phone v1"),
 		cost:     cost,
 		dummy:    dummyHash,
+
+		loginPerIP:       positiveOr(o.Cfg.AuthLoginPerIP, defaultLoginPerIP),
+		loginPerPhone:    positiveOr(o.Cfg.AuthLoginPerPhone, defaultLoginPerPhone),
+		registerPerIP:    positiveOr(o.Cfg.AuthRegisterPerIP, defaultRegisterPerIP),
+		registerPerPhone: positiveOr(o.Cfg.AuthRegisterPerPhone, defaultRegisterPerPhone),
 	}, nil
 }
 
@@ -169,6 +184,9 @@ func (s *Service) RequestOTP(ctx context.Context, rawPhone, ip string) error {
 
 // requestOTP is RequestOTP returning the code, for the development echo.
 func (s *Service) requestOTP(ctx context.Context, rawPhone, ip string) (string, error) {
+	if !s.OTPAvailable() {
+		return "", errOTPOff
+	}
 	e164, err := phone.Normalize(rawPhone)
 	if err != nil {
 		return "", errInvalidPhone
@@ -215,7 +233,13 @@ func (s *Service) requestOTP(ctx context.Context, rawPhone, ip string) (string, 
 // code for a number owned by a staff account is consumed and answered with
 // use_staff_login, with no tokens (SMS possession alone, e.g. after a SIM
 // swap, must never yield staff access).
+//
+// The code proves control of the number, so the phone is marked verified
+// (markVerifiedByOTP).
 func (s *Service) VerifyOTP(ctx context.Context, rawPhone, code string) (TokenPair, error) {
+	if !s.OTPAvailable() {
+		return TokenPair{}, errOTPOff
+	}
 	e164, err := phone.Normalize(rawPhone)
 	if err != nil {
 		return TokenPair{}, errInvalidPhone
@@ -282,6 +306,11 @@ func (s *Service) VerifyOTP(ctx context.Context, rawPhone, code string) (TokenPa
 		if suspended {
 			result = errSuspended
 			return nil
+		}
+		// Before the users row is locked by the update below: lock order
+		// profile, then user (as the top-up credit's UnlockPIN, MarkVerified).
+		if err := markVerifiedByOTP(ctx, tx, userID, now); err != nil {
+			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE users SET last_login_at = $2 WHERE id = $1`, userID, now); err != nil {
 			return err
@@ -545,67 +574,85 @@ func revokeFamily(ctx context.Context, q db.Querier, family uuid.UUID, now time.
 }
 
 // principalFor builds the principal for userID, with the user's organization
-// (the earliest membership) when there is one.
+// (the earliest membership) when there is one and the current token version.
+// Inside a transaction that bumped the version it reads the new one.
 func principalFor(ctx context.Context, q db.Querier, userID uuid.UUID, role Role) (Principal, error) {
 	p := Principal{UserID: userID, Role: role}
-	var org uuid.UUID
 	err := q.QueryRow(ctx, `
-		SELECT organization_id FROM organization_members
-		WHERE user_id = $1 ORDER BY created_at, organization_id LIMIT 1`, userID).Scan(&org)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-	case err != nil:
+		SELECT u.token_version,
+		       (SELECT m.organization_id FROM organization_members m
+		        WHERE m.user_id = u.id ORDER BY m.created_at, m.organization_id LIMIT 1)
+		FROM users u WHERE u.id = $1`, userID).Scan(&p.TokenVersion, &p.OrgID)
+	if err != nil {
 		return Principal{}, err
-	default:
-		p.OrgID = &org
 	}
 	return p, nil
 }
 
 // verifyAccess checks an access token and the user's current state: the user
 // must still exist, not be suspended and still hold the token's role. The
-// organization is read fresh from the database.
-func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, error) {
+// organization is read fresh from the database, and so is
+// must_change_password (returned for Require's gate). The token's version must
+// equal users.token_version: a bump (password change, OTP claim, admin
+// recovery) rejects every older access token with 401 (R116).
+func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, bool, error) {
 	p, err := s.tokens.parse(tok)
 	if err != nil {
-		return Principal{}, errUnauthorized
+		return Principal{}, false, errUnauthorized
 	}
-	cur, err := s.PrincipalOf(ctx, p.UserID)
+	cur, mustChange, err := s.currentPrincipal(ctx, p.UserID)
+	if err != nil {
+		return Principal{}, false, err
+	}
+	if cur.Role != p.Role || cur.TokenVersion != p.TokenVersion {
+		return Principal{}, false, errUnauthorized
+	}
+	return cur, mustChange, nil
+}
+
+// PrincipalOf reads userID's current principal (role, organization and token
+// version) for a caller that authenticated the user some other way, such as
+// the realtime socket's single-use ticket, and re-checks it while the socket
+// is open. It answers like Require: 401 unauthorized for a user that no longer
+// exists, 403 account_suspended for a suspended one, 403
+// password_change_required for a user who must change their password. The
+// caller compares TokenVersion with the one it was given: a difference means
+// the sign-in was revoked (R116).
+func (s *Service) PrincipalOf(ctx context.Context, userID uuid.UUID) (Principal, error) {
+	p, mustChange, err := s.currentPrincipal(ctx, userID)
 	if err != nil {
 		return Principal{}, err
 	}
-	if cur.Role != p.Role {
-		return Principal{}, errUnauthorized
+	if mustChange {
+		return Principal{}, errPasswordChangeRequired
 	}
-	return cur, nil
+	return p, nil
 }
 
-// PrincipalOf reads userID's current principal (role and organization) for
-// a caller that authenticated the user some other way, such as the realtime
-// socket's single-use ticket, and re-checks it while the socket is open. It
-// answers like Require: 401 unauthorized for a user that no longer exists,
-// 403 account_suspended for a suspended one.
-func (s *Service) PrincipalOf(ctx context.Context, userID uuid.UUID) (Principal, error) {
+// currentPrincipal reads userID's principal and must_change_password.
+func (s *Service) currentPrincipal(ctx context.Context, userID uuid.UUID) (Principal, bool, error) {
 	var (
-		role      string
-		suspended bool
-		org       *uuid.UUID
+		role       string
+		suspended  bool
+		mustChange bool
+		version    int
+		org        *uuid.UUID
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.role, u.suspended,
+		SELECT u.role, u.suspended, u.must_change_password, u.token_version,
 		       (SELECT m.organization_id FROM organization_members m
 		        WHERE m.user_id = u.id ORDER BY m.created_at, m.organization_id LIMIT 1)
-		FROM users u WHERE u.id = $1`, userID).Scan(&role, &suspended, &org)
+		FROM users u WHERE u.id = $1`, userID).Scan(&role, &suspended, &mustChange, &version, &org)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Principal{}, errUnauthorized
+		return Principal{}, false, errUnauthorized
 	}
 	if err != nil {
-		return Principal{}, fmt.Errorf("identity: loading principal: %w", err)
+		return Principal{}, false, fmt.Errorf("identity: loading principal: %w", err)
 	}
 	if suspended {
-		return Principal{}, errSuspended
+		return Principal{}, false, errSuspended
 	}
-	return Principal{UserID: userID, Role: Role(role), OrgID: org}, nil
+	return Principal{UserID: userID, Role: Role(role), OrgID: org, TokenVersion: version}, mustChange, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -736,24 +783,34 @@ func (s *Service) EnsureOpsAdmin(ctx context.Context, email, password string) er
 // Profile
 // ---------------------------------------------------------------------------
 
-// Profile is what /auth/me returns about the caller.
+// Profile is what /auth/me and every sign-in reply return about the caller.
+// PhoneVerified: the customer proved control of Phone (a one-time code or a
+// top-up paid from it); until then no charging session can start.
+// MustChangePassword: every customer endpoint but the password change answers
+// password_change_required. HasPassword: a password is set (POST
+// /auth/password then needs current_password).
 type Profile struct {
-	ID          uuid.UUID    `json:"id"`
-	Role        Role         `json:"role"`
-	OrgID       *uuid.UUID   `json:"org_id"`
-	Phone       *string      `json:"phone"`
-	Email       *string      `json:"email"`
-	FullName    string       `json:"full_name"`
-	Permissions []Permission `json:"permissions"`
+	ID                 uuid.UUID    `json:"id"`
+	Role               Role         `json:"role"`
+	OrgID              *uuid.UUID   `json:"org_id"`
+	Phone              *string      `json:"phone"`
+	Email              *string      `json:"email"`
+	FullName           string       `json:"full_name"`
+	Permissions        []Permission `json:"permissions"`
+	PhoneVerified      bool         `json:"phone_verified"`
+	MustChangePassword bool         `json:"must_change_password"`
+	HasPassword        bool         `json:"has_password"`
 }
 
 // Me returns p's profile.
 func (s *Service) Me(ctx context.Context, p Principal) (Profile, error) {
 	out := Profile{ID: p.UserID, Role: p.Role, OrgID: p.OrgID, Permissions: permissionsOf(p.Role)}
 	err := s.pool.QueryRow(ctx, `
-		SELECT u.phone, u.email::text, coalesce(cp.full_name, '')
+		SELECT u.phone, u.email::text, coalesce(cp.full_name, ''), u.phone_verified_at IS NOT NULL,
+		       u.must_change_password, u.password_hash IS NOT NULL
 		FROM users u LEFT JOIN customer_profiles cp ON cp.user_id = u.id
-		WHERE u.id = $1`, p.UserID).Scan(&out.Phone, &out.Email, &out.FullName)
+		WHERE u.id = $1`, p.UserID).Scan(&out.Phone, &out.Email, &out.FullName, &out.PhoneVerified,
+		&out.MustChangePassword, &out.HasPassword)
 	if err != nil {
 		return Profile{}, fmt.Errorf("identity: profile: %w", err)
 	}

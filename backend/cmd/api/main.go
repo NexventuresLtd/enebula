@@ -116,13 +116,13 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, identity.Mount(svc)) // first: Require depends on it
+		mods := modules{identity: svc}
 
 		walletSvc, err := wallet.NewService(wallet.Options{Pool: pool, Clock: clock.Real})
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, wallet.Mount(walletSvc, rdb))
+		mods.wallet = walletSvc
 
 		// The retention purge (one-time codes, sign-in tokens) stops, and is
 		// waited for, before the pool closes.
@@ -146,8 +146,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
-			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
+		mods.stations, mods.tariff, mods.geo, mods.qr = stationSvc, tariffSvc, geo.Detect(ctx, pool), qrSvc
 
 		// Realtime (Task 16): the bridge is assigned below, before any
 		// worker, gateway or request can produce a change.
@@ -171,7 +170,7 @@ func run() error {
 			return err
 		}
 		defer sessionSvc.Close() // after its workers and the gateway stopped (defers run last-in first-out)
-		mounts = append(mounts, sessions.Mount(sessionSvc, rdb), receipts.Mount(receiptSvc))
+		mods.sessions, mods.receipts = sessionSvc, receiptSvc
 
 		// Admin command center (Task 18): remote start/stop go through the
 		// sessions service; reset and change-availability through the
@@ -182,14 +181,14 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, admin.Mount(adminSvc))
+		mods.admin = adminSvc
 
 		partnerSvc, err := partner.NewService(partner.Options{Pool: pool, Clock: clock.Real, Stations: stationSvc,
 			OfflineAfter: cfg.OfflineAfter})
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, partner.Mount(partnerSvc))
+		mods.partner = partnerSvc
 
 		hub, err := realtime.NewHub(realtime.Options{
 			Access: realtime.DBAccess{Identity: svc, Sessions: sessionSvc, Stations: stationSvc, OfflineAfter: cfg.OfflineAfter},
@@ -201,7 +200,7 @@ func run() error {
 		}
 		bridge = realtime.NewBridge(hub, relay, sessionSvc,
 			realtime.StationConnectors{Pool: pool, Stations: stationSvc, OfflineAfter: cfg.OfflineAfter})
-		mounts = append(mounts, realtimeMount(cfg, hub, rdb, logger))
+		mods.realtime = realtimeMount(cfg, hub, rdb, logger)
 		// The relay stops (and is waited for) before the pool closes; the
 		// sockets are closed right after the HTTP server stops (closeRealtime).
 		relayCtx, stopRelay := context.WithCancel(ctx)
@@ -221,10 +220,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		if paySvc == nil {
-			mounts = append(mounts, payments.MountUnavailable())
-		} else {
-			mounts = append(mounts, payments.Mount(paySvc))
+		mods.payments = paySvc
+		if paySvc != nil {
 			// The worker stops (and is waited for) before the pool closes.
 			workerCtx, stopWorker := context.WithCancel(ctx)
 			var wg sync.WaitGroup
@@ -232,6 +229,8 @@ func run() error {
 			defer stopWorker()
 			wg.Go(func() { payments.NewWorker(paySvc, cfg.ReconcileInterval, logger).Run(workerCtx) })
 		}
+
+		mounts = apiMounts(mods, rdb)
 
 		// The gateway's sink is the sessions service, wrapped so connector
 		// status changes are announced on station:<id> after the sessions
@@ -297,6 +296,38 @@ func startRetention(ctx context.Context, wg *sync.WaitGroup, pool *pgxpool.Pool,
 	}
 	wg.Go(func() { retention.NewWorker(svc, cfg.RetentionInterval, logger).Run(ctx) })
 	return nil
+}
+
+// modules are the services whose routes the API serves.
+type modules struct {
+	identity *identity.Service
+	wallet   *wallet.Service
+	payments *payments.Service // nil: the payment routes answer 503 payments_unavailable
+	stations *stations.Service
+	tariff   *tariff.Service
+	geo      geo.Repo
+	qr       *qr.Service
+	sessions *sessions.Service
+	receipts *receipts.Service
+	admin    *admin.Service
+	partner  *partner.Service
+	realtime server.Mount
+}
+
+// apiMounts lists every route module of the API, identity first (Require
+// depends on its middleware). TestEveryAuthenticatedRouteGoesThroughRequire
+// probes every route this returns.
+func apiMounts(m modules, rdb *redis.Client) []server.Mount {
+	out := []server.Mount{identity.Mount(m.identity), wallet.Mount(m.wallet, rdb)}
+	if m.payments == nil {
+		out = append(out, payments.MountUnavailable())
+	} else {
+		out = append(out, payments.Mount(m.payments))
+	}
+	return append(out, stations.Mount(m.stations), tariff.Mount(m.tariff),
+		stations.MountPublic(m.stations, m.geo, rdb), qr.Mount(m.qr, m.stations, rdb),
+		sessions.Mount(m.sessions, rdb), receipts.Mount(m.receipts),
+		admin.Mount(m.admin), partner.Mount(m.partner), m.realtime)
 }
 
 // gatewayRef lets the sessions service (built first: it is the gateway's
@@ -444,13 +475,18 @@ func redisClient(cfg config.Config, logger zerolog.Logger) (*redis.Client, error
 
 // bootstrapIdentity builds the identity service and ensures the ops admin.
 // An error (for example OPS_ADMIN_EMAIL owned by a non-admin account) stops
-// the boot. No SMS gateway is integrated yet: LogSender only logs codes and
-// NewService refuses it in production. The bcrypt cost is the production
-// default (12).
+// the boot. There is no SMS provider (R107(3)): customers sign in with phone
+// number and password, and one-time codes exist only in development with
+// OTP_DEV_ECHO (the LogSender logs them and the API echoes them; NewService
+// refuses it in production). Otherwise /auth/otp/request answers 503
+// otp_unavailable. The bcrypt cost is the production default (12).
 func bootstrapIdentity(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, logger zerolog.Logger) (*identity.Service, error) {
+	var sender identity.Sender
+	if cfg.OTPDevEcho && !cfg.IsProduction() {
+		sender = identity.LogSender{Logger: logger}
+	}
 	svc, err := identity.NewService(identity.Options{
-		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real,
-		Sender: identity.LogSender{Logger: logger}, Logger: &logger,
+		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Sender: sender, Logger: &logger,
 	})
 	if err != nil {
 		return nil, err

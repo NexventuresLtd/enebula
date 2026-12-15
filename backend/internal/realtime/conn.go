@@ -183,7 +183,8 @@ func (c *client) sendClose() {
 }
 
 // maintain closes a connection past its lifetime, and one whose user is
-// gone, suspended, or changed role or organization since it connected.
+// gone, suspended, signed out everywhere (token version, R116), or changed
+// role or organization since it connected.
 func (c *client) maintain() {
 	if c.h.o.Clock.Now().Sub(c.opened) >= c.h.o.MaxLifetime {
 		c.kill(websocket.CloseNormalClosure, reasonLifetime)
@@ -201,7 +202,7 @@ func (c *client) maintain() {
 		}
 		// A database hiccup: keep the connection, try again next time.
 		c.log.Warn().Err(err).Msg("realtime: could not re-check a connection's user")
-	case p.Role != c.p.Role || !sameOrg(p.OrgID, c.p.OrgID):
+	case p.Role != c.p.Role || p.TokenVersion != c.p.TokenVersion || !sameOrg(p.OrgID, c.p.OrgID):
 		c.kill(websocket.ClosePolicyViolation, reasonChanged)
 	}
 }

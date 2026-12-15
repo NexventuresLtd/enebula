@@ -418,11 +418,14 @@ func TestLogSenderRefusedInProduction(t *testing.T) {
 	_, err = identity.NewService(o)
 	assert.Error(t, err, "production needs Redis for the OTP limits")
 
+	// No sender at all is allowed, in production too: one-time codes are
+	// then unavailable and customers sign in with a password (R107(3)).
 	o = base
-	o.Cfg = devCfg()
+	o.Cfg = prodCfg()
 	o.Sender = nil
-	_, err = identity.NewService(o)
-	assert.Error(t, err, "a sender is required")
+	svc, err := identity.NewService(o)
+	require.NoError(t, err, "no SMS sender")
+	assert.False(t, svc.OTPAvailable())
 }
 
 func TestSuspendedUserIsRejected(t *testing.T) {

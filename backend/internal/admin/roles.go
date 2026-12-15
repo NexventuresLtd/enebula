@@ -21,7 +21,7 @@ var (
 	errSuspendSelf    = httpx.NewError(http.StatusForbidden, "cannot_suspend_self",
 		"You cannot suspend your own account; ask another administrator.")
 	errCustomerNotSettled = conflict("customer_not_settled",
-		"This customer has a wallet balance, a hold or a session in progress. Settle those before changing the role.")
+		"This customer has a wallet balance, a top-up under way, a hold or a session in progress. Settle those before changing the role.")
 	errBadRole = invalid("role must be one of the platform roles")
 )
 
@@ -55,7 +55,8 @@ func anotherSuperAdmin(ctx context.Context, tx pgx.Tx, target uuid.UUID) error {
 }
 
 // customerSettled refuses (errCustomerNotSettled) a customer who has money in
-// the wallet, an open hold or a session that has not ended. The wallet is
+// the wallet, a top-up still under way, an open hold or a session that has not
+// ended. The wallet is
 // locked first (after the user, as everywhere), so no money moves meanwhile.
 func customerSettled(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM wallets WHERE user_id = $1 FOR UPDATE`, id); err != nil {
@@ -63,6 +64,7 @@ func customerSettled(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	}
 	var open bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM wallets WHERE user_id = $1 AND balance <> 0)
+		OR EXISTS (SELECT 1 FROM payments WHERE user_id = $1 AND status = 'pending')
 		OR EXISTS (SELECT 1 FROM wallet_holds h JOIN wallets w ON w.id = h.wallet_id WHERE w.user_id = $1 AND h.released_at IS NULL)
 		OR EXISTS (SELECT 1 FROM charging_sessions WHERE user_id = $1 AND state NOT IN `+finalStates+`)`, id).Scan(&open); err != nil {
 		return err

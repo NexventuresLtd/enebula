@@ -34,7 +34,7 @@ func newTickets(t *testing.T) (*realtime.Tickets, *miniredis.Miniredis) {
 
 func TestTickets_SingleUseBoundToUser(t *testing.T) {
 	tk, mr := newTickets(t)
-	p := identity.Principal{UserID: uuid.New(), Role: identity.RolePartnerStaff}
+	p := identity.Principal{UserID: uuid.New(), Role: identity.RolePartnerStaff, TokenVersion: 3}
 	ticket, err := tk.Issue(t.Context(), p)
 	require.NoError(t, err)
 	assert.Len(t, ticket, 43)
@@ -48,11 +48,12 @@ func TestTickets_SingleUseBoundToUser(t *testing.T) {
 	assert.NotContains(t, v, ticket)
 	assert.Equal(t, realtime.DefaultTicketTTL, mr.TTL(keys[0]))
 
-	user, role, err := tk.Consume(t.Context(), ticket)
+	got, err := tk.Consume(t.Context(), ticket)
 	require.NoError(t, err)
-	assert.Equal(t, p.UserID, user)
-	assert.Equal(t, p.Role, role)
-	_, _, err = tk.Consume(t.Context(), ticket)
+	assert.Equal(t, p.UserID, got.UserID)
+	assert.Equal(t, p.Role, got.Role)
+	assert.Equal(t, p.TokenVersion, got.TokenVersion)
+	_, err = tk.Consume(t.Context(), ticket)
 	assert.ErrorIs(t, err, realtime.ErrInvalidTicket)
 
 	_, err = realtime.NewTickets(nil, 0)
@@ -64,11 +65,11 @@ func TestTickets_ExpiredAndMalformed(t *testing.T) {
 	ticket, err := tk.Issue(t.Context(), identity.Principal{UserID: uuid.New(), Role: identity.RoleCustomer})
 	require.NoError(t, err)
 	mr.FastForward(realtime.DefaultTicketTTL)
-	_, _, err = tk.Consume(t.Context(), ticket)
+	_, err = tk.Consume(t.Context(), ticket)
 	assert.ErrorIs(t, err, realtime.ErrInvalidTicket)
 
 	for _, bad := range []string{"", "short", strings.Repeat("a", 42) + "!", strings.Repeat("a", 44)} {
-		_, _, err := tk.Consume(t.Context(), bad)
+		_, err := tk.Consume(t.Context(), bad)
 		assert.ErrorIs(t, err, realtime.ErrInvalidTicket, bad)
 	}
 	assert.Empty(t, mr.Keys(), "nothing is left behind")
@@ -83,7 +84,7 @@ func TestTickets_ConcurrentConsumeOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {
-			if _, _, err := tk.Consume(context.Background(), ticket); err == nil {
+			if _, err := tk.Consume(context.Background(), ticket); err == nil {
 				wins.Add(1)
 			}
 		})

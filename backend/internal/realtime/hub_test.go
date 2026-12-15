@@ -399,6 +399,16 @@ func TestWS_SuspendedUserSocketClosed(t *testing.T) {
 	assert.Equal(t, websocket.ClosePolicyViolation, code)
 	assert.Equal(t, "account changed", reason, "a changed organization reconnects and is authorised afresh")
 	cr.subscribe(realtime.UserTopic(r.UserID))
+
+	// A revoked sign-in (password change, staff reset) bumps the token
+	// version: its open sockets close too.
+	h.access.set(func(a *fakeAccess) {
+		a.users[r.UserID] = identity.Principal{UserID: r.UserID, Role: r.Role, TokenVersion: r.TokenVersion + 1}
+	})
+	h.tk.tick(t, recheckEvery)
+	code, reason = cr.closed()
+	assert.Equal(t, websocket.ClosePolicyViolation, code)
+	assert.Equal(t, "account changed", reason)
 }
 
 func TestWS_PingsAndDropsADeadPeer(t *testing.T) {

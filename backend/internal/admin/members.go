@@ -60,9 +60,8 @@ func newPassword() (string, error) {
 // customer_profiles.full_name, where /auth/me reads it. The account, its
 // membership and the audit row commit together.
 //
-// Known gap: there is no must_change_password flag and no staff password
-// change endpoint yet (Task A1 adds the column), so nothing forces the
-// manager to replace the temporary password; the console must tell the
+// The account must replace the temporary password before anything else works
+// (must_change_password, POST /auth/password); the console still tells the
 // administrator to hand it over privately.
 func (s *Service) CreateMember(ctx context.Context, actor uuid.UUID, orgID uuid.UUID, email, fullName string,
 	role identity.Role, reason string) (Member, string, error) {
@@ -95,7 +94,7 @@ func (s *Service) CreateMember(ctx context.Context, actor uuid.UUID, orgID uuid.
 	}
 	m := Member{Email: &email, FullName: fullName, Role: role, OrganizationID: orgID}
 	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO users (email, role, password_hash) VALUES ($1, $2, $3)
+		err := tx.QueryRow(ctx, `INSERT INTO users (email, role, password_hash, must_change_password) VALUES ($1, $2, $3, true)
 			RETURNING id, created_at`, email, role, hash).Scan(&m.ID, &m.CreatedAt)
 		if _, dup := db.IsUniqueViolation(err); dup {
 			return conflict("email_taken", "An account with this email already exists.")

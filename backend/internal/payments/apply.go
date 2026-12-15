@@ -180,7 +180,7 @@ func creditKey(p Payment) string   { return "payment:" + p.ID.String() + ":credi
 func reversalKey(p Payment) string { return "payment:" + p.ID.String() + ":reversal" }
 
 // credit deposits min(reported, requested) (requested when nothing was
-// reported) and then unlocks the PIN, in tx. A reported amount that differs
+// reported), unlocks the PIN and verifies the phone if it paid, in tx. A reported amount that differs
 // from the request raises amount_mismatch.
 func (s *Service) credit(ctx context.Context, tx pgx.Tx, p Payment, reported int64) error {
 	amount := p.AmountRWF
@@ -208,6 +208,12 @@ func (s *Service) credit(ctx context.Context, tx pgx.Tx, p Payment, reported int
 	}
 	if _, err := tx.Exec(ctx, `UPDATE payments SET credited_amount = $2 WHERE id = $1`, p.ID, amount); err != nil {
 		return fmt.Errorf("payments: recording credited amount: %w", err)
+	}
+	// Last in the lock order (payment, wallet, profile, user): the payer
+	// approved this debit on p.Phone, so if that is the account's own number
+	// it is now proven (R107(3)).
+	if err := s.verifier.MarkVerified(ctx, tx, p.UserID, p.Phone); err != nil {
+		return fmt.Errorf("payments: verifying phone: %w", err)
 	}
 	return nil
 }

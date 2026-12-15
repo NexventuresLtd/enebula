@@ -52,6 +52,10 @@ func TestMemberCreation_PasswordShownOnceAndWorksForStaffLogin(t *testing.T) {
 	pair, err := e.ids.StaffLogin(context.Background(), "manager@dove.example", password)
 	require.NoError(t, err)
 	r = e.do(http.MethodGet, "/api/v1/admin/fleet", pair.AccessToken, nil)
+	require.Equal(t, http.StatusForbidden, r.status, "the temporary password opens nothing but a password change")
+	assert.Equal(t, "password_change_required", r.code())
+	pair = replacePassword(e, pair.AccessToken, password)
+	r = e.do(http.MethodGet, "/api/v1/admin/fleet", pair.AccessToken, nil)
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
 	assert.Len(t, r.list(), 1)
 
@@ -97,8 +101,10 @@ func TestMemberCreation_PasswordShownOnceAndWorksForStaffLogin(t *testing.T) {
 		"role": "station_manager", "reason": "night shift"})
 	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
 	other := e.site("Not Dove Hotel")
-	pair, err = e.ids.StaffLogin(context.Background(), "night@dove.example", r.data()["initial_password"].(string))
+	night := r.data()["initial_password"].(string)
+	pair, err = e.ids.StaffLogin(context.Background(), "night@dove.example", night)
 	require.NoError(t, err)
+	pair = replacePassword(e, pair.AccessToken, night)
 	r = e.do(http.MethodGet, "/api/v1/admin/fleet/"+other.charger.ID.String(), pair.AccessToken, nil)
 	assert.Equal(t, http.StatusNotFound, r.status)
 }

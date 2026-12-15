@@ -108,11 +108,15 @@ type Principal struct {
 	UserID uuid.UUID
 	Role   Role
 	OrgID  *uuid.UUID // the user's organization (organization_members); nil when none
+	// TokenVersion is users.token_version when the access token was issued
+	// ("tv" claim); a token whose version is behind the user's is refused.
+	TokenVersion int
 }
 
 const (
-	localsService   = "identity.service"
-	localsPrincipal = "identity.principal"
+	localsService    = "identity.service"
+	localsPrincipal  = "identity.principal"
+	localsMustChange = "identity.must_change_password"
 )
 
 // PrincipalFrom returns the caller authenticated by Require (or the
@@ -132,13 +136,19 @@ var (
 // Require authenticates the bearer access token and checks that its role
 // holds p: 401 unauthorized for a missing, invalid or expired token (or one
 // whose user no longer exists or changed role), 403 account_suspended for a
-// suspended user, 403 forbidden for a missing permission. It relies on the
-// middleware installed by Mount, which must be the first mount.
+// suspended user, 403 password_change_required for a user who must
+// change their password (must_change_password, read per request; only
+// /auth/password, /auth/me, /auth/refresh and /auth/logout stay open, and
+// they do not use Require), 403 forbidden for a missing permission. It relies
+// on the middleware installed by Mount, which must be the first mount.
 func Require(p Permission) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		pr, err := authenticate(c)
 		if err != nil {
 			return err
+		}
+		if passwordChangeDue(c) {
+			return errPasswordChangeRequired
 		}
 		if !Can(pr.Role, p) {
 			return errForbidden
@@ -149,15 +159,26 @@ func Require(p Permission) fiber.Handler {
 
 // RequireAuthenticated authenticates the bearer access token like Require
 // but asks for no permission: any role, suspended users excepted (403
-// account_suspended), passes. For endpoints every signed-in user may call,
+// account_suspended) and users who must change their password (403
+// password_change_required), passes. For endpoints every signed-in user may call,
 // such as the realtime socket ticket.
 func RequireAuthenticated() fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if _, err := authenticate(c); err != nil {
 			return err
 		}
+		if passwordChangeDue(c) {
+			return errPasswordChangeRequired
+		}
 		return c.Next()
 	}
+}
+
+// passwordChangeDue reports whether the authenticated user, customer or
+// staff, must replace a temporary password first. authenticate ran before.
+func passwordChangeDue(c fiber.Ctx) bool {
+	due, _ := c.Locals(localsMustChange).(bool)
+	return due
 }
 
 // RequireCustomer lets only the customer role through (403 forbidden
@@ -191,10 +212,11 @@ func authenticate(c fiber.Ctx) (Principal, error) {
 	if len(h) <= len(prefix) || !strings.EqualFold(h[:len(prefix)], prefix) {
 		return Principal{}, errUnauthorized
 	}
-	pr, err := s.verifyAccess(c.Context(), strings.TrimSpace(h[len(prefix):]))
+	pr, mustChange, err := s.verifyAccess(c.Context(), strings.TrimSpace(h[len(prefix):]))
 	if err != nil {
 		return Principal{}, err
 	}
 	c.Locals(localsPrincipal, pr)
+	c.Locals(localsMustChange, mustChange)
 	return pr, nil
 }

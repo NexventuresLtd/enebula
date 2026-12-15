@@ -178,6 +178,8 @@ func Mount(s *Service) server.Mount {
 		a.Post("/customers/:id/unsuspend", adjust, requireNetwork, s.handleSuspend(false))
 		a.Post("/customers/:id/pin/reset", custRead, requirePerm(identity.PermWalletAdjust), requireNetwork,
 			s.handlePINReset)
+		a.Post("/customers/:id/password/reset", custRead, requirePerm(identity.PermWalletAdjust), requireNetwork,
+			s.handleResetCustomerPassword)
 
 		a.Get("/finance/summary", finance, requireNetwork, s.handleFinanceSummary)
 		a.Get("/finance/reconciliation", finance, requireNetwork, s.handleReconciliation)
@@ -188,6 +190,7 @@ func Mount(s *Service) server.Mount {
 		a.Patch("/users/:id/role", orgsWrite, requireNetwork, s.handleChangeRole)
 		a.Post("/users/:id/suspend", orgsWrite, requireNetwork, s.handleSuspendStaff(true))
 		a.Post("/users/:id/unsuspend", orgsWrite, requireNetwork, s.handleSuspendStaff(false))
+		a.Post("/users/:id/password/reset", orgsWrite, requireNetwork, s.handleResetStaffPassword)
 	}
 }
 

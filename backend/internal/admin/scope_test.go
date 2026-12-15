@@ -176,7 +176,7 @@ func TestEveryStateChangingRouteNeedsReason(t *testing.T) {
 			assert.Equal(t, "reason_required", r.code(), k)
 		}
 	}
-	assert.Equal(t, 14, n, "every state-changing admin route is covered")
+	assert.Equal(t, 16, n, "every state-changing admin route is covered")
 	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs`))
 }
 
@@ -184,7 +184,7 @@ func TestEveryStateChangingRouteNeedsReason(t *testing.T) {
 // network CRUD of stations and tariffs is audited but takes no reason).
 func adminPackageRoute(k string) bool {
 	for _, suffix := range []string{"/remote-start", "/remote-stop", "/reset", "/change-availability", "/resolve",
-		"/acknowledge", "/wallet/adjust", "/suspend", "/unsuspend", "/pin/reset", "/members", "/role"} {
+		"/acknowledge", "/wallet/adjust", "/suspend", "/unsuspend", "/pin/reset", "/password/reset", "/members", "/role"} {
 		if strings.HasSuffix(k, suffix) {
 			return true
 		}

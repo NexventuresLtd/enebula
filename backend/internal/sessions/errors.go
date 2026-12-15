@@ -34,6 +34,7 @@ func newErr(status int, code, message string) *Error {
 // The refusals, in the order Authorize checks them, then the others.
 var (
 	ErrAccountSuspended  = newErr(http.StatusForbidden, "account_suspended", "Your account is suspended. Please contact support.")
+	ErrPhoneUnverified   = newErr(http.StatusForbidden, "phone_unverified", "Top up from your phone number to verify it, then start charging.")
 	ErrQRInvalid         = newErr(http.StatusNotFound, "qr_invalid", "This QR code is not valid. Please scan the code on the charger.")
 	ErrQRMismatch        = newErr(http.StatusConflict, "qr_mismatch", "This QR code belongs to another charger. Please scan the code on the charger you want to use.")
 	ErrConnectorUnavail  = newErr(http.StatusConflict, "connector_unavailable", "This connector is not available right now.")

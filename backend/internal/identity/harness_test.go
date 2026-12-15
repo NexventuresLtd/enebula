@@ -98,6 +98,9 @@ func testRoutes(r fiber.Router, _ server.Deps) {
 	r.Post("/test/chargers/control", identity.Require(identity.PermChargersControl), func(c fiber.Ctx) error {
 		return httpx.OK(c, fiber.Map{"ok": true})
 	})
+	r.Get("/test/mine", identity.Require(identity.PermSessionsReadOwn), identity.RequireCustomer(),
+		func(c fiber.Ctx) error { return httpx.OK(c, fiber.Map{"ok": true}) })
+	r.Get("/test/authmodes", func(c fiber.Ctx) error { return httpx.OK(c, identity.AuthModesFrom(c)) })
 	r.Get("/test/whoami", identity.Require(identity.PermChargersRead), func(c fiber.Ctx) error {
 		p, ok := identity.PrincipalFrom(c)
 		if !ok {
@@ -107,7 +110,9 @@ func testRoutes(r fiber.Router, _ server.Deps) {
 	})
 }
 
-func newHarness(t *testing.T, cfg config.Config) *harness {
+// newHarness builds the service and app. opts adjust the service options
+// (a nil Sender, a captured logger, the default bcrypt cost).
+func newHarness(t *testing.T, cfg config.Config, opts ...func(*identity.Options)) *harness {
 	t.Helper()
 	pool := dbtest.New(t)
 	mr := miniredis.RunT(t)
@@ -117,13 +122,17 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 	sender := &fakeSender{}
 	quiet := zerolog.Nop()
 
-	svc, err := identity.NewService(identity.Options{
+	o := identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Sender: sender, Logger: &quiet,
 		BcryptCost: bcrypt.MinCost, // fast tests; TestStaffLogin_BcryptCost12 checks the default
-	})
+	}
+	for _, f := range opts {
+		f(&o)
+	}
+	svc, err := identity.NewService(o)
 	require.NoError(t, err)
 
-	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Logger: &quiet},
+	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Logger: o.Logger},
 		identity.Mount(svc), testRoutes)
 	return &harness{t: t, cfg: cfg, pool: pool, mr: mr, rdb: rdb, clk: clk, sender: sender, svc: svc, app: app}
 }

@@ -125,7 +125,13 @@ type CustomerDetail struct {
 		CustomerSummary
 		SuspendedAt *time.Time `json:"suspended_at"`
 		LastLoginAt *time.Time `json:"last_login_at"`
-		PIN         struct {
+		// PhoneVerifiedAt is null until a code or a top-up from the number
+		// proved it; until then no charging session starts.
+		PhoneVerifiedAt    *time.Time `json:"phone_verified_at"`
+		HasPassword        bool       `json:"has_password"`
+		MustChangePassword bool       `json:"must_change_password"`
+		SignInLockedUntil  *time.Time `json:"sign_in_locked_until"`
+		PIN                struct {
 			HasPIN bool `json:"has_pin"`
 			Locked bool `json:"locked"`
 		} `json:"pin"`
@@ -187,10 +193,12 @@ func (s *Service) Customer(ctx context.Context, sc stations.Scope, id uuid.UUID)
 	err := s.pool.QueryRow(ctx, `
 		SELECT u.id, coalesce(u.phone, ''), u.email::text, coalesce(cp.full_name, ''), u.suspended,
 		       coalesce(w.balance, 0), u.created_at, u.suspended_at, u.last_login_at,
-		       coalesce(cp.pin_hash IS NOT NULL, false), coalesce(cp.pin_locked_at IS NOT NULL, false), w.id
+		       coalesce(cp.pin_hash IS NOT NULL, false), coalesce(cp.pin_locked_at IS NOT NULL, false), w.id,
+		       u.phone_verified_at, u.password_hash IS NOT NULL, u.must_change_password, u.password_locked_until
 		FROM users u LEFT JOIN customer_profiles cp ON cp.user_id = u.id LEFT JOIN wallets w ON w.user_id = u.id
 		WHERE u.id = $1 AND u.role = 'customer' AND `+visible, args...).Scan(&c.ID, &c.Phone, &c.Email, &c.FullName, &c.Suspended,
-		&c.BalanceRWF, &c.CreatedAt, &c.SuspendedAt, &c.LastLoginAt, &c.PIN.HasPIN, &c.PIN.Locked, &walletID)
+		&c.BalanceRWF, &c.CreatedAt, &c.SuspendedAt, &c.LastLoginAt, &c.PIN.HasPIN, &c.PIN.Locked, &walletID,
+		&c.PhoneVerifiedAt, &c.HasPassword, &c.MustChangePassword, &c.SignInLockedUntil)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CustomerDetail{}, errNotFound
 	}
@@ -199,6 +207,9 @@ func (s *Service) Customer(ctx context.Context, sc stations.Scope, id uuid.UUID)
 	}
 	c.Phone = maskPhone(c.Phone)
 	c.CreatedAt = c.CreatedAt.UTC()
+	if c.SignInLockedUntil != nil && !c.SignInLockedUntil.After(s.clock.Now()) {
+		c.SignInLockedUntil = nil // a lock that ended
+	}
 	d.Ledger = []LedgerEntry{}
 	d.Payments = []PaymentView{}
 	if d.Sessions, _, err = listSessions(ctx, s.pool, sc, "", id, detailRows, 0); err != nil {

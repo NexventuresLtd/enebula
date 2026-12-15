@@ -74,6 +74,12 @@ type Config struct {
 	// QRResolvePerMinute caps GET /qr/:token per client IP per minute.
 	QRResolvePerMinute int
 
+	// Customer password sign-in limits (R107(3)): POST /auth/login per client
+	// IP and per phone number in each 15 minutes, POST /auth/register per
+	// client IP and per phone number in each hour. Zero (a Config built by
+	// hand) means the identity package's default.
+	AuthLoginPerIP, AuthLoginPerPhone, AuthRegisterPerIP, AuthRegisterPerPhone int
+
 	// AuthLifetime is how long a charging authorization's id_tag is valid
 	// (the charger's StartTransaction must arrive within it).
 	AuthLifetime time.Duration
@@ -187,6 +193,10 @@ func (c Config) IsProduction() bool {
 //	OCPPCommandTimeout          OCPP_COMMAND_TIMEOUT  (Go duration, default 30s)
 //	OCPPMaxConnections          OCPP_MAX_CONNECTIONS  (whole number, 1 or more, default 1000)
 //	QRResolvePerMinute          QR_RESOLVE_PER_MINUTE  (whole number, 1 or more, default 60; per client IP)
+//	AuthLoginPerIP              AUTH_LOGIN_PER_IP  (whole number, 1 or more, default 20; per 15 min)
+//	AuthLoginPerPhone           AUTH_LOGIN_PER_PHONE  (whole number, 1 or more, default 10; per 15 min)
+//	AuthRegisterPerIP           AUTH_REGISTER_PER_IP  (whole number, 1 or more, default 5; per hour)
+//	AuthRegisterPerPhone        AUTH_REGISTER_PER_PHONE  (whole number, 1 or more, default 3; per hour)
 //	AuthLifetime                AUTH_LIFETIME  (Go duration, default 5m)
 //	StartTimeout                START_TIMEOUT  (Go duration, default 120s; must be < AUTH_LIFETIME
 //	                            and > OCPP_COMMAND_TIMEOUT + CommandGrace)
@@ -257,6 +267,10 @@ func Load(getenv func(string) string) (Config, error) {
 	c.OCPPCommandTimeout = r.duration("OCPP_COMMAND_TIMEOUT", 30*time.Second)
 	c.OCPPMaxConnections = r.positiveInt("OCPP_MAX_CONNECTIONS", 1000)
 	c.QRResolvePerMinute = r.positiveInt("QR_RESOLVE_PER_MINUTE", 60)
+	c.AuthLoginPerIP = r.positiveInt("AUTH_LOGIN_PER_IP", 20)
+	c.AuthLoginPerPhone = r.positiveInt("AUTH_LOGIN_PER_PHONE", 10)
+	c.AuthRegisterPerIP = r.positiveInt("AUTH_REGISTER_PER_IP", 5)
+	c.AuthRegisterPerPhone = r.positiveInt("AUTH_REGISTER_PER_PHONE", 3)
 	c.AuthLifetime = r.duration("AUTH_LIFETIME", 5*time.Minute)
 	c.StartTimeout = r.duration("START_TIMEOUT", 120*time.Second)
 	c.MaxHoldRWF = r.nonNegInt("MAX_HOLD_RWF", 0)

@@ -202,8 +202,73 @@ plugs into is not left held: the session fails with `start_timeout` after `START
 `Idempotency-Key` with a token added or dropped is `idempotency_conflict`. A session authorized before this row
 existed replays as `qr`. (`TestAppStart_*` in `backend/internal/sessions/app_start_test.go`)
 
+## 8b. Customer accounts without SMS (R107(3))
+
+There is no SMS provider, so customers sign up and sign in with their **phone number and a password**
+(`POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/password`; code in
+`backend/internal/identity/password.go`). One-time codes stay available only when an SMS sender is configured or, in
+development, with `OTP_DEV_ECHO`; otherwise `POST /auth/otp/request` and `/auth/otp/verify` answer
+`503 otp_unavailable` and `GET /api/v1/config` reports `auth: {password: true, otp: false}`.
+
+- **Password policy**: 8 characters at least, 72 bytes at most (bcrypt's limit: longer is refused with
+  `422 password_too_long`, never truncated), not the account's phone number in any written form, not on the embedded
+  list of common passwords (`common_passwords.txt`); no composition rules. Stored as a bcrypt hash at cost 12, the same
+  helper and cost as staff sign-in. The password is never logged, echoed in a reply or an error, or written to the
+  audit log.
+- **Sign-in abuse**: `POST /auth/login` is limited per client IP (`AUTH_LOGIN_PER_IP`, default 20) and per phone
+  number (`AUTH_LOGIN_PER_PHONE`, default 10) in each 15 minutes; `POST /auth/register` per IP (`AUTH_REGISTER_PER_IP`,
+  5) and per number (`AUTH_REGISTER_PER_PHONE`, 3) in each hour. These limiters fail open if Redis is unreachable,
+  with a warning logged at most once a minute (R117; the lock below still holds). Five wrong passwords in a row lock
+  the sign-in for 15 minutes, every further five double the lock (at most 24 hours); a successful sign-in resets the
+  count. Each attempt is counted, and the lock set, in one database statement BEFORE the password is compared, so a
+  burst of parallel guesses gets at most five real comparisons; every attempt, whatever its outcome, runs that one
+  statement and exactly one bcrypt comparison (the failure that sets a lock also writes its audit row). Wrong current passwords on `POST /auth/password`
+  count too. An unknown number, a wrong password, a locked or suspended account, a staff number and an account without
+  a password all get the same `401 invalid_credentials` after the same bcrypt work. Registering a number that already
+  has an account answers `409 phone_taken` and changes nothing (an accepted, small enumeration cost; never a takeover).
+- **Phone verification**: a password account starts with `phone_verified_at` empty and **cannot start a charging
+  session** (`403 phone_unverified`, "Top up from your phone number to verify it") until the number is proven. It may
+  sign in, set its PIN, see the map and its wallet, and top up. The number is proven by a successful mobile-money
+  top-up paid from that same number (the payer approved the debit on that handset), recorded in the transaction that
+  credits the wallet, or by a correct one-time code. A top-up from another number proves nothing. When a one-time code
+  proves the number of an account that was registered with a password but never verified, the code's holder gets the
+  account (R116): the unproven password, the wallet PIN and the name are dropped, and every signed-in session ends,
+  access tokens included, so the registrant cannot set a new password or PIN with a token still in hand. The balance
+  and the payment history (payer numbers shown masked) stay with the account. Customers who existed before this
+  change all signed in with a code and are verified.
+- **Signing out everywhere (R116)**: every access token carries the user's `token_version`, checked on every
+  authenticated request. A password change, a one-time code claiming an unverified account and the admin recovery
+  (`identity.RevokeAllSessions`) bump it and revoke every refresh family, so every access token issued before is
+  refused (401) on the next request, whatever second it was issued in; the reply to a password change carries a new
+  token. Every authenticated route goes through `identity.Require` except `/auth/me` and `/auth/password`, which
+  check the token themselves (`TestEveryAuthenticatedRouteGoesThroughRequire`).
+- **Residual risks (accepted)**: while one-time codes are off anyone can register a number they do not own
+  (squatting); the owner then gets `phone_taken` and needs the admin-assisted recovery. Unverified zero-balance
+  accounts could later be expired. Someone who registered the victim's number can start a top-up paid from it; if
+  the victim approves the mobile-money prompt (with their handset PIN) the squatter's account becomes verified on
+  that number. Low risk: it needs the victim's own approval.
+- **Recovery is admin-assisted.** There is no self-service reset (no SMS or email channel). Support checks the
+  customer's identity and sets a one-time temporary password (`POST /admin/customers/:id/password/reset`); that sets
+  `must_change_password`, under which every endpoint (staff accounts too) except `/auth/password`, `/auth/me`, `/auth/refresh` and
+  `/auth/logout` answers `403 password_change_required`. Changing the password clears the flag, revokes every
+  refresh-token family of the user (every other device is signed out) and starts a new session.
+- **Audit**: `auth.register`, `auth.login` (successes), `auth.login_locked` (one row per lock, not per wrong
+  password), `auth.password_change`, `auth.phone_verified` (method `otp` or `topup`); ids and counts only.
+- **Personal data** (for the Privacy Policy): the account holds the same phone number as before plus a bcrypt hash of
+  the password (not reversible), when the password was last changed, the count of recent wrong passwords and any lock
+  time, whether a password change is required (`must_change_password`), the sign-in generation (`token_version`) and
+  when the phone was verified. They are used only to sign the customer in, protect the account from guessing and
+  decide whether a session may start. Who sees them: the customer (their own verification and password status), and
+  Enebula support and admin staff (account status for support and recovery); no API returns the hash, and nobody can
+  read the password. They are kept for the life of the account. The customer's rights (access, correction, deletion,
+  objection) are exercised through support, as the Privacy Policy describes. Applicable law: Rwanda Law N° 058/2021 on
+  the protection of personal data and privacy, with the NCSA as supervisory authority.
+
 ## 9. Open items
 
+- Customers created before R107(3) have no password. With one-time codes off they can still set one from a live
+  session (`POST /auth/password` needs no current password when none is set); once their refresh token expires
+  (30 days) only the admin-assisted recovery (Task 18) lets them back in.
 - The session limits in the seed (720 min / 84,000 Wh) are placeholders for the owner to confirm (R50).
 - Staff resolution of `reconciliation_pending` sessions: done in Task 18 (section 5b).
 

@@ -95,6 +95,7 @@ var adminAccess = map[string]map[identity.Role]bool{
 	"POST /api/v1/admin/customers/:id/suspend":            walletAdjust,
 	"POST /api/v1/admin/customers/:id/unsuspend":          walletAdjust,
 	"POST /api/v1/admin/customers/:id/pin/reset":          pinReset,
+	"POST /api/v1/admin/customers/:id/password/reset":     pinReset,
 	"GET /api/v1/admin/finance/summary":                   financeRead,
 	"GET /api/v1/admin/finance/reconciliation":            financeRead,
 	"GET /api/v1/admin/audit-logs":                        auditRead,
@@ -103,6 +104,7 @@ var adminAccess = map[string]map[identity.Role]bool{
 	"PATCH /api/v1/admin/users/:id/role":                  orgsWrite,
 	"POST /api/v1/admin/users/:id/suspend":                orgsWrite,
 	"POST /api/v1/admin/users/:id/unsuspend":              orgsWrite,
+	"POST /api/v1/admin/users/:id/password/reset":         orgsWrite,
 }
 
 // TestCustomerRole403OnEveryAdminRoute walks every route registered under

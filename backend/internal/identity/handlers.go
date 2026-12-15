@@ -38,7 +38,10 @@ var (
 // must be the first mount passed to server.New, before any module whose
 // routes use Require.
 //
-//	POST /auth/otp/request   {phone}           -> {sent, expires_in[, dev_code]}
+//	POST /auth/register      {phone, password, full_name?}  -> session (409 phone_taken)
+//	POST /auth/login         {phone, password}              -> session (401 invalid_credentials)
+//	POST /auth/password      bearer; {current_password?, new_password} -> session (all other sessions revoked)
+//	POST /auth/otp/request   {phone}           -> {sent, expires_in[, dev_code]} (503 otp_unavailable without SMS)
 //	POST /auth/otp/verify    {phone, code}     -> session
 //	POST /auth/staff/login   {email, password} -> session
 //	POST /auth/refresh       cookie + X-EBC-CSRF: 1 -> session (rotated cookie)
@@ -54,6 +57,13 @@ func Mount(svc *Service) server.Mount {
 			return c.Next()
 		})
 		a := r.Group("/auth")
+		a.Post("/register",
+			ratelimit.Limit(svc.rdb, "register_ip", svc.registerPerIP, registerWindow, ratelimit.IP),
+			svc.handleRegister)
+		a.Post("/login",
+			ratelimit.Limit(svc.rdb, "login_ip", svc.loginPerIP, loginWindow, ratelimit.IP),
+			svc.handleLogin)
+		a.Post("/password", svc.handlePassword)
 		a.Post("/otp/request", svc.handleOTPRequest)
 		a.Post("/otp/verify",
 			ratelimit.Limit(svc.rdb, "otp_verify_ip", verifyPerIPPerHour, verifyIPLimitWindow, ratelimit.IP),
@@ -84,8 +94,23 @@ func bindJSON(c fiber.Ctx, v any) error {
 	return nil
 }
 
+// failPassword is fail for the password endpoints (other wording for a limit).
+func failPassword(c fiber.Ctx, err error) error {
+	var rl *RateLimitedError
+	if errors.As(err, &rl) {
+		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(ratelimit.RetryAfterSeconds(rl.RetryAfter)))
+		return httpx.Fail(c, http.StatusTooManyRequests, "rate_limited", "Too many attempts. Please wait a moment and try again.")
+	}
+	return fail(c, err)
+}
+
 // fail renders the service errors that are not plain APIErrors.
 func fail(c fiber.Ctx, err error) error {
+	if errors.Is(err, errOTPOff) {
+		// Rendered here: the error handler turns every 5xx error into internal_error.
+		return httpx.Fail(c, http.StatusServiceUnavailable, "otp_unavailable",
+			"Sign-in with an SMS code is not available. Sign in with your phone number and password.")
+	}
 	var rl *RateLimitedError
 	if errors.As(err, &rl) {
 		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(ratelimit.RetryAfterSeconds(rl.RetryAfter)))
@@ -128,6 +153,60 @@ func (s *Service) handleOTPVerify(c fiber.Ctx) error {
 	pair, err := s.VerifyOTP(c.Context(), body.Phone, body.Code)
 	if err != nil {
 		return fail(c, err)
+	}
+	return s.respondSession(c, pair)
+}
+
+// The password bodies are read into these structs only; they are never
+// logged, echoed or put in an error.
+func (s *Service) handleRegister(c fiber.Ctx) error {
+	var body struct {
+		Phone    string `json:"phone"`
+		Password string `json:"password"`
+		FullName string `json:"full_name"`
+	}
+	if err := bindJSON(c, &body); err != nil {
+		return err
+	}
+	pair, err := s.Register(c.Context(), body.Phone, body.Password, body.FullName)
+	if err != nil {
+		return failPassword(c, err)
+	}
+	return s.respondSession(c, pair)
+}
+
+func (s *Service) handleLogin(c fiber.Ctx) error {
+	var body struct {
+		Phone    string `json:"phone"`
+		Password string `json:"password"`
+	}
+	if err := bindJSON(c, &body); err != nil {
+		return err
+	}
+	pair, err := s.PasswordLogin(c.Context(), body.Phone, body.Password)
+	if err != nil {
+		return failPassword(c, err)
+	}
+	return s.respondSession(c, pair)
+}
+
+// handlePassword authenticates without Require, so a customer who must change
+// their password can.
+func (s *Service) handlePassword(c fiber.Ctx) error {
+	p, err := authenticate(c)
+	if err != nil {
+		return err
+	}
+	var body struct {
+		CurrentPassword *string `json:"current_password"`
+		NewPassword     string  `json:"new_password"`
+	}
+	if err := bindJSON(c, &body); err != nil {
+		return err
+	}
+	pair, err := s.ChangePassword(c.Context(), p, body.CurrentPassword, body.NewPassword)
+	if err != nil {
+		return failPassword(c, err)
 	}
 	return s.respondSession(c, pair)
 }

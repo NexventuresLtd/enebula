@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,7 +65,7 @@ func (t *Tickets) Issue(ctx context.Context, p identity.Principal) (string, erro
 		return "", fmt.Errorf("realtime: ticket entropy: %w", err)
 	}
 	ticket := base64.RawURLEncoding.EncodeToString(b)
-	ok, err := t.rdb.SetNX(ctx, ticketKey(ticket), p.UserID.String()+"|"+string(p.Role), t.ttl).Result()
+	ok, err := t.rdb.SetNX(ctx, ticketKey(ticket), fmt.Sprintf("%s|%s|%d", p.UserID, p.Role, p.TokenVersion), t.ttl).Result()
 	if err != nil {
 		return "", fmt.Errorf("realtime: storing ticket: %w", err)
 	}
@@ -75,22 +76,27 @@ func (t *Tickets) Issue(ctx context.Context, p identity.Principal) (string, erro
 }
 
 // Consume redeems a ticket (GETDEL: at most once, even under concurrency)
-// and returns the user id and role it was issued to.
-func (t *Tickets) Consume(ctx context.Context, ticket string) (uuid.UUID, identity.Role, error) {
+// and returns the user, role and token version it was issued to (no
+// organization: the caller reads the current principal).
+func (t *Tickets) Consume(ctx context.Context, ticket string) (identity.Principal, error) {
 	if len(ticket) != ticketLen || strings.Trim(ticket, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
-		return uuid.Nil, "", ErrInvalidTicket
+		return identity.Principal{}, ErrInvalidTicket
 	}
 	v, err := t.rdb.GetDel(ctx, ticketKey(ticket)).Result()
 	if errors.Is(err, redis.Nil) {
-		return uuid.Nil, "", ErrInvalidTicket
+		return identity.Principal{}, ErrInvalidTicket
 	}
 	if err != nil {
-		return uuid.Nil, "", fmt.Errorf("realtime: reading ticket: %w", err)
+		return identity.Principal{}, fmt.Errorf("realtime: reading ticket: %w", err)
 	}
-	user, role, ok := strings.Cut(v, "|")
-	id, perr := uuid.Parse(user)
-	if !ok || perr != nil {
-		return uuid.Nil, "", ErrInvalidTicket
+	parts := strings.Split(v, "|")
+	if len(parts) != 3 {
+		return identity.Principal{}, ErrInvalidTicket
 	}
-	return id, identity.Role(role), nil
+	id, perr := uuid.Parse(parts[0])
+	version, verr := strconv.Atoi(parts[2])
+	if perr != nil || verr != nil {
+		return identity.Principal{}, ErrInvalidTicket
+	}
+	return identity.Principal{UserID: id, Role: identity.Role(parts[1]), TokenVersion: version}, nil
 }
