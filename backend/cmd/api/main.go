@@ -30,6 +30,7 @@ import (
 	"github.com/enebula/charge/internal/payments/simulator"
 	"github.com/enebula/charge/internal/qr"
 	"github.com/enebula/charge/internal/receipts"
+	"github.com/enebula/charge/internal/retention"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
@@ -135,6 +136,16 @@ func run() error {
 			wg.Go(func() { payments.NewWorker(paySvc, cfg.ReconcileInterval, logger).Run(workerCtx) })
 		}
 
+		// The retention purge (one-time codes, sign-in tokens) stops, and is
+		// waited for, before the pool closes.
+		retCtx, stopRetention := context.WithCancel(ctx)
+		var retWG sync.WaitGroup
+		defer retWG.Wait()
+		defer stopRetention()
+		if err := startRetention(retCtx, &retWG, pool, cfg, logger); err != nil {
+			return err
+		}
+
 		stationSvc, err := stations.NewService(stations.Options{Pool: pool, Clock: clock.Real})
 		if err != nil {
 			return err
@@ -212,6 +223,18 @@ func run() error {
 		return ocppErr
 	}
 	logger.Info().Msg("api stopped")
+	return nil
+}
+
+// startRetention builds the retention purge service and runs its worker on wg
+// until ctx ends.
+func startRetention(ctx context.Context, wg *sync.WaitGroup, pool *pgxpool.Pool, cfg config.Config, logger zerolog.Logger) error {
+	svc, err := retention.NewService(retention.Options{Pool: pool, Clock: clock.Real,
+		OTPRetention: cfg.OTPRetention, TokenRetention: cfg.TokenRetention, Logger: logger})
+	if err != nil {
+		return err
+	}
+	wg.Go(func() { retention.NewWorker(svc, cfg.RetentionInterval, logger).Run(ctx) })
 	return nil
 }
 

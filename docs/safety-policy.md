@@ -173,3 +173,24 @@ existed replays as `qr`. (`TestAppStart_*` in `backend/internal/sessions/app_sta
 - The session limits in the seed (720 min / 84,000 Wh) are placeholders for the owner to confirm (R50).
 - Staff resolution of `reconciliation_pending` sessions (release or settle the kept hold) is part of the admin console
   (Task 18).
+
+## Data retention
+
+The public privacy text (`web/src/legal/locales/*.json`) promises that one-time codes are deleted about a day
+after use or expiry and that sign-in tokens are deleted about a month after they expire or are revoked. The
+retention worker (`backend/internal/retention`, started from `cmd/api`) makes that true. If you change a default
+below, change the privacy text in every language too.
+
+| What | Deleted when | Setting (default) |
+|---|---|---|
+| `otp_codes` | consumed or expired, and the later of the consumed and expiry times is older than the window | `OTP_RETENTION` (24h) |
+| `refresh_tokens` | the whole token family is dead (each row expired or revoked, whichever came first) for longer than the window | `TOKEN_RETENTION` (720h, 30 days) |
+
+- A pass runs at start and then every `RETENTION_INTERVAL` (default 1h). A Postgres advisory lock means two
+  processes never purge at once; a process that finds it held skips that pass.
+- Tokens go by whole family so reuse detection keeps working: a used or revoked token presented again, and a
+  family revoked by a concurrent reuse, stay detectable until the whole family has been dead for the window.
+  Nothing is deleted while any token of the family is still valid.
+- Each statement deletes at most 1000 rows, loops until a short batch, and a pass stops after 100 batches per
+  statement (the next pass continues). One log line per pass reports counts only, never codes, phones or tokens.
+- Not purged, and an open policy item: `audit_logs`, the wallet ledger, receipts, payments and charger events.
