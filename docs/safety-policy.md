@@ -101,6 +101,35 @@ left (`TestWalletLedgerSumEqualsBalanceAfterSession`).
 | Connector continuously `Available` since the interruption for 45 s (`lostContactDefer`) with no StopTransaction | the watchdog completes the session from the last sample, `stop_reason = lost_contact`, alert `lost_contact` (energy after the last sample is not billed); any other status restarts the 45 s; a StopTransaction arriving later with more energy raises `late_stop_transaction` and bills nothing | `TestLostContact_AfterDeferFromLastSample`, `TestLostContact_StatusChangeRestartsWindow`, `TestReconnect_AvailableNoTransaction_LostContact` |
 | Still silent after `INTERRUPTED_GRACE` (default 10 min) | `reconciliation_pending` on the first reconciler pass after the grace, so between the grace and grace + `RECONCILE_INTERVAL` (10 to 15 min by default); alert `reconciliation_pending`; the hold is kept until staff resolve it or a StopTransaction settles it (completed, hold released, receipt issued) | `TestDisconnect_PastGrace_ReconciliationPendingWithAlert`, `TestReconciliationPending_ReconnectStillCharging` |
 
+## 5b. Staff resolution of `reconciliation_pending` (Task 18)
+
+`POST /api/v1/admin/sessions/:id/resolve` `{reason, action, final_energy_wh?}` (permission `wallet:adjust`, within the
+caller's organization scope) ends a session left `reconciliation_pending` (`sessions.Service.Resolve`). The change and its
+`session.resolve` audit row (with the reason, the energy and the amounts before and after) commit in one transaction.
+
+| Action | Effect | Test |
+|---|---|---|
+| `settle` | the normal settlement of section 4 from the final energy staff read off the charger (`final_energy_wh`, 0 to 1,000,000 Wh, never below the energy already recorded): the cost is taken from the kept hold, at most the hold's rest and the balance (shortfall: `unbilled_rwf` + `unbilled_shortfall`), the hold is released, the receipt issued; `stop_reason = admin_settled` | `TestResolve_SettleFromFinalReading`, `TestResolve_SettleCappedByHold` |
+| `settle` without an open hold | **refused** (`409 no_hold`): the ticks were not billed against a hold and nothing can be taken safely; staff release the session and, if the customer owes money, make an audited wallet adjustment | `TestResolve_SettleWithoutHoldRefused` |
+| `release` | completed with nothing more charged: the ticks already billed stay (`cost_rwf` = what was billed, `unbilled_rwf` 0), the hold is released, the receipt issued; `stop_reason = admin_released` | `TestResolve_ReleaseChargesNothingMore` |
+
+When the gateway already stored the charger's StopTransaction (`ocpp_transactions.meter_stop_wh`), `settle` uses that
+reading: `final_energy_wh` may be left out, and a different typed value is refused (`409 final_energy_mismatch`)
+(`TestResolve_SettleUsesStoredChargerReading`, `TestResolve_StoredReadingBelowRecorded`).
+
+A StopTransaction that arrives after a staff resolution bills nothing; when it reports more energy than was billed it
+raises `late_stop_transaction`, as after a `lost_contact` completion (`TestResolve_SettleFromFinalReading`). After
+`admin_settled`, a **lower** reading raises it too, with both figures: staff may have mistyped the reading and charged
+too much (`TestResolve_LaterLowerReadingRaisesAlert`). A failing
+audit row rolls the resolution back (`TestResolve_AuditInSameTransaction`).
+
+Console remote start and stop also go through the sessions service (Task 18): a remote stop is `Stop` with the staff
+actor (`stop_reason = admin`, the staff reason in the `session.stop` audit row), so sections 3 and 4 apply unchanged;
+a remote start only sends the start of a customer's own **authorized** session (its hold, tariff snapshot and id_tag),
+never a start without one (`sessions.Service.StaffStart`). Reset and ChangeAvailability go straight to the gateway, from
+the request (never from a sink callback, R97), after their audit row committed; a timeout answers `202
+outcome_unknown` (R90).
+
 ## 6. Reconciliation (every `RECONCILE_INTERVAL`, default 5 min)
 
 - **Adoption**: a session still waiting to start whose charger transaction is running (its StartTransaction callback
@@ -130,9 +159,10 @@ left (`TestWalletLedgerSumEqualsBalanceAfterSession`).
 ## 7. Alerts
 
 Staff alerts are `notifications` rows (kind `alert`). The subject of a session alert is `session:<id>`.
-Deduplication is by `kind:subject` with a plain UNIQUE key, resolved or not: **a kind is raised at most once ever per
-subject**. A second episode on the same session (for example a second rejected stop after the charger was reached
-again) raises nothing new; staff must read the session, not only the alert list. Alert texts carry ids and amounts only: never an id_tag, a token or a phone number.
+Deduplication is by `kind:subject` with a plain UNIQUE key: **one open alert per kind and subject**. Until staff
+acknowledge it (`POST /api/v1/admin/alerts/:id/acknowledge`, Task 18, which clears the key), a second episode on the same
+session (for example a second rejected stop after the charger was reached again) raises nothing new; staff must read
+the session, not only the alert list. After the acknowledgement the same problem opens a new alert. Alert texts carry ids and amounts only: never an id_tag, a token or a phone number.
 
 | Kind | Raised when |
 |---|---|
@@ -143,7 +173,7 @@ again) raises nothing new; staff must read the session, not only the alert list.
 | `stop_transaction_missing` | an accepted stop produced no StopTransaction within the grace |
 | `reconciliation_pending` | an interrupted session stayed silent past the grace |
 | `lost_contact` | a session was completed from its last sample |
-| `late_stop_transaction` | a StopTransaction arrived after a `lost_contact` completion with more energy |
+| `late_stop_transaction` | a StopTransaction arrived after a `lost_contact` completion or a staff resolution with more energy, or with less than staff settled |
 | `unbilled_shortfall` | settlement could not take the whole cost |
 
 ## 8. Deployment constraint: one gateway instance per database
@@ -175,8 +205,7 @@ existed replays as `qr`. (`TestAppStart_*` in `backend/internal/sessions/app_sta
 ## 9. Open items
 
 - The session limits in the seed (720 min / 84,000 Wh) are placeholders for the owner to confirm (R50).
-- Staff resolution of `reconciliation_pending` sessions (release or settle the kept hold) is part of the admin console
-  (Task 18).
+- Staff resolution of `reconciliation_pending` sessions: done in Task 18 (section 5b).
 
 ## Data retention
 

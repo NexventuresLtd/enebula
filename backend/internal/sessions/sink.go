@@ -227,19 +227,10 @@ func (s *Service) stoppedTx(ctx context.Context, tx pgx.Tx, l live, meterStop in
 	default:
 		return nil
 	}
-	final := l.energy
-	if l.meterStart != nil {
-		switch e := meterStop - *l.meterStart; {
-		case e < 0:
-			if err := s.meterAnomaly(ctx, tx, l, "meter_stop_below_start", meterStop); err != nil {
-				return err
-			}
-		case e < l.energy:
-			if err := s.meterAnomaly(ctx, tx, l, "meter_stop_regression", meterStop); err != nil {
-				return err
-			}
-		default:
-			final = e
+	final, problem := finalEnergy(l, meterStop)
+	if problem != "" {
+		if err := s.meterAnomaly(ctx, tx, l, problem, meterStop); err != nil {
+			return err
 		}
 	}
 	var stop *int64
@@ -249,21 +240,53 @@ func (s *Service) stoppedTx(ctx context.Context, tx pgx.Tx, l live, meterStop in
 	return s.settle(ctx, tx, l, final, stop, reason, false, at)
 }
 
-// lateStop: a StopTransaction for a session already completed as
-// lost_contact (its charger reported the connector Available before the
-// queued stop). Nothing is billed any more (the hold is released and the
-// receipt issued); energy beyond what was billed raises an alert.
+// finalEnergy is the session energy a final register reading gives. A reading
+// below the meter start or below the energy already recorded is an anomaly
+// (problem names it): the recorded energy stands.
+func finalEnergy(l live, meterStop int64) (wh int64, problem string) {
+	if l.meterStart == nil {
+		return l.energy, ""
+	}
+	switch e := meterStop - *l.meterStart; {
+	case e < 0:
+		return l.energy, "meter_stop_below_start"
+	case e < l.energy:
+		return l.energy, "meter_stop_regression"
+	default:
+		return e, ""
+	}
+}
+
+// lateStop: a StopTransaction for a session already completed without one:
+// as lost_contact (its charger reported the connector Available before the
+// queued stop) or by a staff resolution (admin_settled, admin_released).
+// Nothing is billed any more (the hold is released and the
+// receipt issued); energy beyond what was billed raises an alert, and so does
+// a reading below what staff settled: they may have mistyped it and charged
+// the customer too much.
 func (s *Service) lateStop(ctx context.Context, tx pgx.Tx, l live, meterStop int64) error {
-	if l.stopReason == nil || *l.stopReason != stopReasonLostContact || l.meterStart == nil {
+	if l.stopReason == nil || l.meterStart == nil {
 		return nil
 	}
-	extra := meterStop - *l.meterStart - l.energy
+	switch *l.stopReason {
+	case stopReasonLostContact, stopReasonAdminSettled, stopReasonAdminReleased:
+	default:
+		return nil
+	}
+	reported := meterStop - *l.meterStart
+	extra := reported - l.energy
+	if extra < 0 && *l.stopReason == stopReasonAdminSettled {
+		return alerts.Raise(ctx, tx, alertLateStop, sessionSubject(l.id), fmt.Sprintf(
+			"Session %s was settled by staff at %d Wh; the charger's StopTransaction arrived later and reports only "+
+				"%d Wh. The customer may have been charged too much: check the reading and correct the wallet.",
+			l.id, l.energy, reported))
+	}
 	if extra <= 0 {
 		return nil
 	}
 	return alerts.Raise(ctx, tx, alertLateStop, sessionSubject(l.id), fmt.Sprintf(
-		"Session %s was completed as lost_contact; the charger's StopTransaction arrived later and reports %d Wh "+
-			"more than was billed. Reconcile with the customer.", l.id, extra))
+		"Session %s was completed as %s; the charger's StopTransaction arrived later and reports %d Wh "+
+			"more than was billed. Reconcile with the customer.", l.id, *l.stopReason, extra))
 }
 
 // settle completes the locked session l with final energy finalWh, in tx:
@@ -313,7 +336,10 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, l live, finalWh int64, 
 	if l.startedAt != nil && stoppedAt.Before(*l.startedAt) {
 		stoppedAt = *l.startedAt
 	}
-	moved, err := move(ctx, tx, l.id, l.state, StateCompleted, now, `, energy_wh = $5, cost_rwf = $6,
+	// The clock is read again: the session is settled no earlier than its last
+	// charge was written, so at any instant finance counts that charge either as
+	// billed on an unfinished session or as revenue, never as neither.
+	moved, err := move(ctx, tx, l.id, l.state, StateCompleted, s.clock.Now(), `, energy_wh = $5, cost_rwf = $6,
 		unbilled_rwf = $7, meter_stop_wh = $8, stopped_at = $9, stop_reason = $10, power_w = 0,
 		settlement_entry_id = $11`, finalWh, cost, unbilled, meterStop, stoppedAt, reason, entryID)
 	if err != nil {

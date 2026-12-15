@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/db"
 )
@@ -194,13 +195,25 @@ func (s *Service) CreateTariff(ctx context.Context, in TariffInput) (Tariff, err
 	default:
 		org = &in.TargetID
 	}
-	t, err := scanTariff(s.pool.QueryRow(ctx, `
+	var t Tariff
+	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		t, err = scanTariff(tx.QueryRow(ctx, `
 		INSERT INTO tariffs (name, scope, organization_id, station_id, connector_id)
 		VALUES ($1, $2, $3, $4, $5) RETURNING `+tariffColumns, name, in.Scope, org, station, connector))
-	if _, dup := db.IsUniqueViolation(err); dup {
-		return Tariff{}, ErrConflict
+		if _, dup := db.IsUniqueViolation(err); dup {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "tariff.create", "tariff:"+t.ID.String(),
+			map[string]any{"name": t.Name, "scope": in.Scope, "target_id": in.TargetID})
+	})
+	if err != nil {
+		return Tariff{}, err
 	}
-	return t, err
+	return t, nil
 }
 
 // UpdateTariff renames, enables or disables a tariff. A disabled tariff is
@@ -214,9 +227,22 @@ func (s *Service) UpdateTariff(ctx context.Context, id uuid.UUID, p TariffPatch)
 		}
 		name = &n
 	}
-	return scanTariff(s.pool.QueryRow(ctx, `
+	var t Tariff
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		t, err = scanTariff(tx.QueryRow(ctx, `
 		UPDATE tariffs SET name = COALESCE($2, name), enabled = COALESCE($3, enabled)
 		WHERE id = $1 RETURNING `+tariffColumns, id, name, p.Enabled))
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "tariff.update", "tariff:"+id.String(),
+			map[string]any{"name": t.Name, "enabled": t.Enabled})
+	})
+	if err != nil {
+		return Tariff{}, err
+	}
+	return t, nil
 }
 
 // GetTariff returns a tariff with its versions.
@@ -307,16 +333,29 @@ func (s *Service) AddVersion(ctx context.Context, tariffID uuid.UUID, in Version
 	case in.ValidTo != nil && !in.ValidTo.After(from):
 		return Version{}, invalid("valid_to", "must be after valid_from")
 	}
-	v, err := scanVersion(s.pool.QueryRow(ctx, `
+	var v Version
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		v, err = scanVersion(tx.QueryRow(ctx, `
 		INSERT INTO tariff_versions (tariff_id, sell_per_kwh, vat_bps, tax_inclusive, max_session_minutes,
 			max_session_wh, valid_from, valid_to, created_by)
 		VALUES ($1, $2, $3, COALESCE($4, true), $5, $6, $7, $8, $9)
 		RETURNING `+versionColumns,
-		tariffID, in.SellPerKWh, in.VATBps, in.TaxInclusive, in.MaxSessionMinutes, in.MaxSessionWh, from, in.ValidTo, in.CreatedBy))
-	if c, fk := db.IsForeignKeyViolation(err); fk && strings.Contains(c, "tariff_id") {
-		return Version{}, ErrNotFound
+			tariffID, in.SellPerKWh, in.VATBps, in.TaxInclusive, in.MaxSessionMinutes, in.MaxSessionWh, from, in.ValidTo, in.CreatedBy))
+		if c, fk := db.IsForeignKeyViolation(err); fk && strings.Contains(c, "tariff_id") {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "tariff.version_add", "tariff:"+tariffID.String(), map[string]any{
+			"version_id": v.ID, "sell_per_kwh": in.SellPerKWh, "vat_bps": in.VATBps, "valid_from": v.ValidFrom,
+			"valid_to": v.ValidTo})
+	})
+	if err != nil {
+		return Version{}, err
 	}
-	return v, err
+	return v, nil
 }
 
 // CloseVersion ends an open version at validTo: the one change a version
@@ -341,7 +380,11 @@ func (s *Service) CloseVersion(ctx context.Context, tariffID, versionID uuid.UUI
 		}
 		out, err = scanVersion(tx.QueryRow(ctx, `UPDATE tariff_versions SET valid_to = $2 WHERE id = $1
 			RETURNING `+versionColumns, versionID, validTo))
-		return err
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, "tariff.version_close", "tariff:"+tariffID.String(),
+			map[string]any{"version_id": versionID, "valid_to": validTo})
 	})
 	return out, err
 }

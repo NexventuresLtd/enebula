@@ -32,6 +32,10 @@ func SetLoopHooks(s *Service, ticks <-chan time.Time, after func(what string, n 
 	s.watchdogTicks, s.afterPass = ticks, after
 }
 
+// SetAfterStaffAudit runs fn after a staff action's audit row is written; an
+// error rolls the action back.
+func SetAfterStaffAudit(s *Service, fn func(action string) error) { s.afterStaffAudit = fn }
+
 // Re-exported limits, so tests follow the constants.
 const (
 	StopTries         = stopTries

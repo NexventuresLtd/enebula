@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 )
 
@@ -205,7 +206,8 @@ func (s *Service) CreateCharger(ctx context.Context, sc Scope, in ChargerInput) 
 			c.Connectors = append(c.Connectors, cn)
 		}
 		out = c
-		return nil
+		return audit.Record(ctx, tx, "charger.create", "charger:"+c.ID.String(), map[string]any{
+			"station_id": c.StationID, "identity": c.Identity, "protocol": c.Protocol, "connectors": len(c.Connectors)})
 	})
 	if err != nil {
 		return Charger{}, "", err
@@ -305,13 +307,21 @@ func (s *Service) UpdateCharger(ctx context.Context, sc Scope, id uuid.UUID, p C
 		}
 	}
 	args := []any{id, name, p.Protocol, p.IsSimulated, p.RatedKW, p.Enabled}
-	_, err := scanCharger(s.pool.QueryRow(ctx, `
+	err := s.audited(ctx, "charger.update", func(tx pgx.Tx) (string, any, error) {
+		c, err := scanCharger(tx.QueryRow(ctx, `
 		UPDATE chargers AS ch SET name = COALESCE($2, ch.name), protocol = COALESCE($3, ch.protocol),
 			is_simulated = COALESCE($4, ch.is_simulated), rated_kw = COALESCE($5::numeric, ch.rated_kw),
 			enabled = COALESCE($6, ch.enabled)
 		FROM stations s
 		WHERE ch.id = $1 AND s.id = ch.station_id AND `+sc.filter("s.organization_id", &args)+`
 		RETURNING `+chargerColumns, args...))
+		if err != nil {
+			return "", nil, err
+		}
+		return "charger:" + id.String(), map[string]any{"fields": patched(map[string]bool{
+			"name": p.Name != nil, "protocol": p.Protocol != nil, "is_simulated": p.IsSimulated != nil,
+			"rated_kw": p.RatedKW != nil, "enabled": p.Enabled != nil}), "protocol": c.Protocol, "enabled": c.Enabled}, nil
+	})
 	if err != nil {
 		return Charger{}, err
 	}
@@ -329,9 +339,15 @@ func (s *Service) RotateCredentials(ctx context.Context, sc Scope, id uuid.UUID)
 	if err != nil {
 		return "", err
 	}
-	if _, err := s.pool.Exec(ctx, `
+	err = s.audited(ctx, "charger.credentials_rotate", func(tx pgx.Tx) (string, any, error) {
+		if _, err := tx.Exec(ctx, `
 		INSERT INTO charger_credentials (charger_id, password_hash) VALUES ($1, $2)
 		ON CONFLICT (charger_id) DO UPDATE SET password_hash = EXCLUDED.password_hash`, id, string(hash)); err != nil {
+			return "", nil, err
+		}
+		return "charger:" + id.String(), nil, nil
+	})
+	if err != nil {
 		return "", err
 	}
 	if fn := s.onRotated.Load(); fn != nil {

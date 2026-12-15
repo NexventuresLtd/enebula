@@ -511,6 +511,33 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	return nil
 }
 
+// RevokeAllRefreshTokens revokes every refresh token family of userID, on the
+// caller's Querier (so it commits with the change that requires it: a role
+// change, a suspension). It returns how many tokens it revoked. Access tokens
+// already issued stop working on their own: Require re-reads the user's role
+// and suspension on every request.
+func RevokeAllRefreshTokens(ctx context.Context, q db.Querier, userID uuid.UUID, at time.Time) (int64, error) {
+	tag, err := q.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL`, userID, at)
+	if err != nil {
+		return 0, fmt.Errorf("identity: revoking refresh tokens: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
+// HashPassword returns the bcrypt hash of a staff password at the service's
+// cost, for accounts created by an administrator. An empty password is refused.
+func (s *Service) HashPassword(password string) (string, error) {
+	if password == "" {
+		return "", errors.New("identity: empty password")
+	}
+	h, err := bcrypt.GenerateFromPassword([]byte(password), s.cost)
+	if err != nil {
+		return "", fmt.Errorf("identity: hashing password: %w", err)
+	}
+	return string(h), nil
+}
+
 func revokeFamily(ctx context.Context, q db.Querier, family uuid.UUID, now time.Time) error {
 	_, err := q.Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, family, now)

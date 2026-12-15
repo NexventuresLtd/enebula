@@ -25,7 +25,9 @@ import (
 //     ErrForbidden);
 //   - System (Task 15's auto-stop).
 //
-// Staff and system stops are written to audit_logs in the same transaction.
+// Staff and system stops are written to audit_logs in the same transaction; a
+// staff stop of a session already stop_requested too (repeated), so every
+// reason given is kept.
 //
 // charging -> stop_requested (stop_reason = reason) and RemoteStop is sent
 // from the service's own goroutine: Accepted -> stopping; Rejected -> back
@@ -73,7 +75,14 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 		}
 		switch state {
 		case StateStopRequested:
-			return nil
+			if actor.system || actor.isCustomer() {
+				return nil
+			}
+			detail := map[string]any{"reason": string(reason), "via": "staff", "repeated": true}
+			if actor.note != "" {
+				detail["note"] = actor.note
+			}
+			return audit.Write(ctx, tx, actor.principal.UserID, "session.stop", sessionSubject(sessionID), detail)
 		case StateCharging:
 		default:
 			return ErrNotStoppable
@@ -101,6 +110,9 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 			return nil
 		}
 		detail := map[string]string{"reason": string(reason), "via": "staff"}
+		if actor.note != "" {
+			detail["note"] = actor.note
+		}
 		if actor.system {
 			// "at" (the injected clock) times the automatic-stop backoff.
 			detail["via"], detail["at"] = "system", s.clock.Now().Format(time.RFC3339Nano)

@@ -1,6 +1,7 @@
-// Package audit records privileged actions in audit_logs. Write runs on the
-// caller's Querier, so the record commits or rolls back with the action it
-// describes. The listing endpoint comes with the admin console (Task 18).
+// Package audit records privileged actions in audit_logs. Write runs in the
+// caller's transaction, so the record commits or rolls back with the action
+// it describes. The listing endpoint is the admin console's
+// GET /api/v1/admin/audit-logs (Task 18).
 package audit
 
 import (
@@ -10,8 +11,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-
-	"github.com/enebula/charge/internal/db"
+	"github.com/jackc/pgx/v5"
 )
 
 // Write appends one audit record: who (actor; uuid.Nil is the system and is
@@ -20,7 +20,7 @@ import (
 // role at this moment is recorded with it.
 //
 // detail must never carry secrets: tokens, passwords, PINs, OTPs or keys.
-func Write(ctx context.Context, q db.Querier, actor uuid.UUID, action, target string, detail any) error {
+func Write(ctx context.Context, tx pgx.Tx, actor uuid.UUID, action, target string, detail any) error {
 	if action == "" || target == "" {
 		return errors.New("audit: action and target are required")
 	}
@@ -36,7 +36,7 @@ func Write(ctx context.Context, q db.Querier, actor uuid.UUID, action, target st
 	if actor != uuid.Nil {
 		actorID = &actor
 	}
-	_, err := q.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 		INSERT INTO audit_logs (actor_id, actor_role, action, target, detail)
 		VALUES ($1, (SELECT role FROM users WHERE id = $1), $2, $3, $4::jsonb)`,
 		actorID, action, target, string(body))

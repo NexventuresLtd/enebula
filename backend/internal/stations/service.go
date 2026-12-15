@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/db"
 )
@@ -92,6 +93,31 @@ func NewService(o Options) (*Service, error) {
 		c = clock.Real
 	}
 	return &Service{pool: o.Pool, clock: c, cost: cost, dummy: dummy}, nil
+}
+
+// audited runs fn in a transaction and records action on the target fn
+// returns, for the actor carried by ctx (audit.Record), in the same
+// transaction: the change and its audit row commit or roll back together.
+func (s *Service) audited(ctx context.Context, action string, fn func(tx pgx.Tx) (target string, detail any, err error)) error {
+	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		target, detail, err := fn(tx)
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, action, target, detail)
+	})
+}
+
+// patched lists the names of the fields a patch sets.
+func patched(fields map[string]bool) []string {
+	out := []string{}
+	for _, name := range []string{"name", "address", "description", "lat", "lng", "opening_hours", "amenities",
+		"city", "protocol", "is_simulated", "rated_kw", "type", "max_power_kw", "enabled"} {
+		if fields[name] {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func cleanName(field, s string) (string, error) {
@@ -217,15 +243,26 @@ func (s *Service) CreateStation(ctx context.Context, sc Scope, in StationInput) 
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
-	st, err := scanStation(s.pool.QueryRow(ctx, `
+	var st Station
+	err = s.audited(ctx, "station.create", func(tx pgx.Tx) (string, any, error) {
+		var err error
+		st, err = scanStation(tx.QueryRow(ctx, `
 		INSERT INTO stations AS s (organization_id, name, address, description, lat, lng, opening_hours, amenities, enabled)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING `+stationColumns,
-		in.OrganizationID, name, address, desc, *in.Lat, *in.Lng, hoursText, amenities, enabled))
-	if _, dup := db.IsUniqueViolation(err); dup {
-		return Station{}, ErrConflict
+			in.OrganizationID, name, address, desc, *in.Lat, *in.Lng, hoursText, amenities, enabled))
+		if _, dup := db.IsUniqueViolation(err); dup {
+			return "", nil, ErrConflict
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		return "station:" + st.ID.String(), map[string]any{"organization_id": st.OrganizationID, "name": st.Name}, nil
+	})
+	if err != nil {
+		return Station{}, err
 	}
-	return st, err
+	return st, nil
 }
 
 // GetStation returns a station visible in sc.
@@ -316,13 +353,27 @@ func (s *Service) UpdateStation(ctx context.Context, sc Scope, id uuid.UUID, p S
 		return Station{}, err
 	}
 	args := []any{id, cur.Name, cur.Address, cur.Description, cur.Lat, cur.Lng, hoursText, cur.Amenities, cur.Enabled}
-	st, err := scanStation(s.pool.QueryRow(ctx, `
+	var st Station
+	err = s.audited(ctx, "station.update", func(tx pgx.Tx) (string, any, error) {
+		var err error
+		st, err = scanStation(tx.QueryRow(ctx, `
 		UPDATE stations AS s SET name = $2, address = $3, description = $4, lat = $5, lng = $6,
 			opening_hours = $7, amenities = $8, enabled = $9
 		WHERE s.id = $1 AND `+sc.filter("s.organization_id", &args)+`
 		RETURNING `+stationColumns, args...))
-	if _, dup := db.IsUniqueViolation(err); dup {
-		return Station{}, ErrConflict
+		if _, dup := db.IsUniqueViolation(err); dup {
+			return "", nil, ErrConflict
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		return "station:" + id.String(), map[string]any{"fields": patched(map[string]bool{
+			"name": p.Name != nil, "address": p.Address != nil, "description": p.Description != nil,
+			"lat": p.Lat != nil, "lng": p.Lng != nil, "opening_hours": len(p.OpeningHours) > 0,
+			"amenities": p.Amenities != nil, "enabled": p.Enabled != nil}), "enabled": st.Enabled}, nil
+	})
+	if err != nil {
+		return Station{}, err
 	}
-	return st, err
+	return st, nil
 }

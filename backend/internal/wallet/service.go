@@ -95,8 +95,8 @@ type Hold struct {
 }
 
 // Balance is a wallet's money. Held is what open holds still reserve;
-// Available = Total − Held, never shown below 0 (an admin correction may have
-// cut into held money, see Adjust).
+// Available = Total − Held, never shown below 0 (reversing a refunded top-up
+// may have cut into held money, see Reverse).
 type Balance struct{ Total, Held, Available int64 }
 
 // Options are NewService's collaborators.

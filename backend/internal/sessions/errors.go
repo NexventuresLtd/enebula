@@ -7,12 +7,15 @@ import (
 
 // Error is a refusal a customer or staff member can cause, with its API
 // status and code (R85). Messages are safe to show. AttemptsLeft is set only
-// on wrong_pin.
+// on wrong_pin, ChargerEnergyWh (the energy the charger's stored final reading
+// gives) only on final_energy_mismatch.
 type Error struct {
 	Status       int
 	Code         string
 	Message      string
 	AttemptsLeft int
+
+	ChargerEnergyWh *int64
 }
 
 func (e *Error) Error() string { return "sessions: " + e.Code }

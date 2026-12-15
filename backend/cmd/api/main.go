@@ -18,6 +18,7 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 
+	"github.com/enebula/charge/internal/admin"
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db"
@@ -171,6 +172,17 @@ func run() error {
 		defer sessionSvc.Close() // after its workers and the gateway stopped (defers run last-in first-out)
 		mounts = append(mounts, sessions.Mount(sessionSvc, rdb), receipts.Mount(receiptSvc))
 
+		// Admin command center (Task 18): remote start/stop go through the
+		// sessions service; reset and change-availability through the
+		// gateway (gwRef, filled below before any request is served).
+		adminSvc, err := admin.NewService(admin.Options{Pool: pool, Clock: clock.Real, OfflineAfter: cfg.OfflineAfter,
+			Identity: svc, Wallet: walletSvc, Stations: stationSvc, Sessions: sessionSvc, Receipts: receiptSvc, Commander: gwRef,
+			Logger: &logger})
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, admin.Mount(adminSvc))
+
 		hub, err := realtime.NewHub(realtime.Options{
 			Access: realtime.DBAccess{Identity: svc, Sessions: sessionSvc, Stations: stationSvc, OfflineAfter: cfg.OfflineAfter},
 			Clock:  clock.Real, Log: logger, MaxConnsPerUser: cfg.WSMaxConnsPerUser, MaxConns: cfg.WSMaxConns,
@@ -290,6 +302,14 @@ func (r *gatewayRef) RemoteStart(ctx context.Context, chargerID uuid.UUID, conne
 
 func (r *gatewayRef) RemoteStop(ctx context.Context, chargerID uuid.UUID, ocppTxID int) error {
 	return r.g.RemoteStop(ctx, chargerID, ocppTxID)
+}
+
+func (r *gatewayRef) Reset(ctx context.Context, chargerID uuid.UUID, hard bool) error {
+	return r.g.Reset(ctx, chargerID, hard)
+}
+
+func (r *gatewayRef) ChangeAvailability(ctx context.Context, chargerID uuid.UUID, connectorNo int, available bool) error {
+	return r.g.ChangeAvailability(ctx, chargerID, connectorNo, available)
 }
 
 // newGateway builds the OCPP 1.6J gateway with the sessions service as its
