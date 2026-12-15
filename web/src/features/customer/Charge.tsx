@@ -10,8 +10,10 @@ import { FormError } from '../../components/FormError'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api, ApiError } from '../../lib/api'
+import { reloadUser } from '../../lib/auth'
 import { errorMessage } from '../../lib/errors'
 import { formatRwf } from '../../lib/format'
+import { VerifyBanner } from './AccountBanners'
 import { BackLink } from './BackLink'
 import { chargingErrorMessage } from './chargeErrors'
 import type { SessionDto } from './chargingTypes'
@@ -29,7 +31,7 @@ import { useWallet, walletKey } from './useWallet'
 import type { ConnectorDto, StationDto } from './stationTypes'
 
 /** What goes wrong at start, by API error code, and what the person can do next. */
-const NEEDS_TOP_UP = new Set(['balance_too_low'])
+const NEEDS_TOP_UP = new Set(['balance_too_low', 'phone_unverified'])
 const NEEDS_OTHER_CONNECTOR = new Set(['connector_busy', 'connector_unavailable', 'connector_reserved', 'charger_offline', 'tariff_unavailable', 'qr_mismatch'])
 
 type Target =
@@ -80,7 +82,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
   const w = wallet.data
   const [pin, setPin] = useState('')
   const [pinError, setPinError] = useState<string | undefined>()
-  const [failure, setFailure] = useState<{ code: string; message: string } | null>(null)
+  const [failure, setFailure] = useState<{ code: string; message: string; pinLocked: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const intent = useRef(new IntentKey())
   const inFlight = useRef(false)
@@ -119,8 +121,11 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         setPin('') // kept only for a retry after no answer
       }
       const code = err instanceof ApiError ? err.code : 'network_error'
-      setFailure({ code, message: chargingErrorMessage(t, err) })
+      const pinLocked = code === 'pin_locked' || (err instanceof ApiError && code === 'wrong_pin' && err.details.attempts_left === 0)
+      setFailure({ code, message: chargingErrorMessage(t, err), pinLocked })
       if (code === 'wrong_pin') pinRef.current?.focus()
+      // The API says the number is not verified: make the app agree (banner, top-up explanation).
+      if (code === 'phone_unverified') void reloadUser().catch(() => {})
     } finally {
       inFlight.current = false
       setBusy(false)
@@ -153,6 +158,13 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         </div>
       </Card>
 
+      {/* The refusal itself carries this message (with the top-up link) once the API has said it. */}
+      {failure?.code !== 'phone_unverified' && (
+        <div className="mt-4">
+          <VerifyBanner />
+        </div>
+      )}
+
       <div className="mt-4 flex items-baseline justify-between gap-3 px-1">
         <span className="text-sm text-slate-500">{t('charge.balance')}</span>
         <span className="tabular text-sm font-semibold text-slate-900">{w ? formatRwf(w.balance.available, lng) : '…'}</span>
@@ -177,14 +189,16 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
       {locked && (
         <div role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('errors.pin_locked')}</p>
-          <p className="mt-1">{t('charge.pinLockedHelp')}</p>
         </div>
       )}
 
       <form onSubmit={submit} noValidate className="mt-5">
         <PinField label={t('charge.pin')} hint={t('charge.pinHint')} value={pin} onChange={setPin} error={pinError} inputRef={pinRef} autoFocus />
         <FormError>{failure?.message}</FormError>
-        {failure?.code === 'pin_locked' && <p className="mb-3 text-sm text-slate-700">{t('charge.pinLockedHelp')}</p>}
+        {/* The "forgot your PIN" help appears once, whether the wallet was found locked or the start just locked it. */}
+        {(locked || failure?.pinLocked) && (
+          <p className="mb-3 text-sm text-slate-700">{t('charge.pinLockedHelp')}</p>
+        )}
         {failure && NEEDS_TOP_UP.has(failure.code) && (
           <ButtonLink to="/wallet/topup" variant="outline" block className="mb-3">
             {t('wallet.topUp')}

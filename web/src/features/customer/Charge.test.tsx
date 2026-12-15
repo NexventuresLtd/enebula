@@ -211,7 +211,7 @@ describe('Charge: refusals, by error code', () => {
     expect(await screen.findByText('That PIN is not correct. 1 attempt left.')).toBeInTheDocument()
     await enterPin('1111')
     await userEvent.click(startButton())
-    expect(await screen.findByText('That PIN is not correct. Your wallet is now locked. Top up to unlock it.')).toBeInTheDocument()
+    expect(await screen.findByText('That PIN is not correct. Your wallet is now locked. Try again later, or contact support at info@enebularw.com.')).toBeInTheDocument()
   })
 
   it('pinLockedMessage: 423 pin_locked says the wallet is locked and how to unlock it', async () => {
@@ -219,7 +219,7 @@ describe('Charge: refusals, by error code', () => {
     serveStart(() => apiError(423, 'pin_locked'))
     await enterPin()
     await userEvent.click(startButton())
-    const message = await screen.findByText('Your wallet is locked after 3 wrong PINs. Top up to unlock it.')
+    const message = await screen.findByText('Your wallet is locked after 3 wrong PINs. Try again later, or contact support at info@enebularw.com.')
     expect(message.closest('[role="alert"]')).not.toBeNull()
     expect(screen.queryByRole('link', { name: 'Top up' })).toBeNull() // topping up does not unlock a PIN
     expect(pinInput().value).toBe('')
@@ -285,7 +285,7 @@ describe('Charge: before starting', () => {
 
   it('a locked wallet cannot start: it says how to unlock it', async () => {
     await openCharge({ wallet: makeWallet({ pin_locked: true }) })
-    const note = await screen.findByText('Your wallet is locked after 3 wrong PINs. Top up to unlock it.')
+    const note = await screen.findByText('Your wallet is locked after 3 wrong PINs. Try again later, or contact support at info@enebularw.com.')
     expect(note.closest('[role="status"]')).not.toBeNull()
     expect(startButton()).toBeDisabled()
   })

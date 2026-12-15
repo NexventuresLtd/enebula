@@ -1,20 +1,27 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { renderApp, signedOut } from '../../test/render'
-import { server, apiError, apiOk } from '../../test/server'
+import { server, apiError, apiOk, serveConfig } from '../../test/server'
 import { session } from '../../test/fixtures'
 import { useAuth } from '../../app/auth.store'
 
+async function openOtp(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: 'Sign in with an SMS code instead' }))
+}
+
 async function requestCode(user: ReturnType<typeof userEvent.setup>, phone = '0788 123 456') {
+  await openOtp(user)
   const input = await screen.findByLabelText('Mobile number')
   await user.clear(input)
   await user.type(input, phone)
   await user.click(screen.getByRole('button', { name: 'Send code' }))
 }
 
-describe('customer sign-in', () => {
+describe('customer sign-in with an SMS code (only when /config says it is available)', () => {
+  beforeEach(() => serveConfig({ auth: { otp: true } }))
+
   it('sends the phone in international form, shows the Development code only when the API returns dev_code', async () => {
     signedOut()
     let sentPhone = ''
@@ -96,6 +103,7 @@ describe('customer sign-in', () => {
     signedOut()
     const user = userEvent.setup()
     renderApp('/signin')
+    await openOtp(user)
     await user.clear(await screen.findByLabelText('Mobile number'))
     await user.click(screen.getByRole('button', { name: 'Send code' }))
     expect(await within(screen.getByRole('main')).findByRole('alert')).toHaveTextContent('Enter your mobile number.')
