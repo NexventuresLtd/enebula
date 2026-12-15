@@ -1,0 +1,79 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      ENEBULA_TEST_ADMIN_URL: postgres://postgres:ci@localhost:5432/postgres?sslmode=disable
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+      - run: go vet ./...
+      # This job runs on PostGIS, so it is also the first execution of the
+      # PostGIS code path (migration 0002 and internal/geo).
+      - run: go test -race ./...
+      - run: go test -tags e2e -count=1 ./e2e/...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm audit --prod
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y shellcheck
+      - run: shellcheck scripts/*.sh deploy/backup.sh
+      - run: scripts/check-docs.sh
+
+  images:
+    # The images and the nginx config have never been built or run on the
+    # development machine (no Docker there): this job is their first test.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f backend/Dockerfile -t enebula-charge-api backend
+      - run: docker build -f web/Dockerfile -t enebula-charge-web .
+      - name: nginx config syntax
+        run: |
+          mkdir -p /tmp/certs
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj "/CN=localhost" \
+            -keyout /tmp/certs/privkey.pem -out /tmp/certs/fullchain.pem
+          docker run --rm --add-host api:127.0.0.1 -v /tmp/certs:/etc/nginx/certs:ro enebula-charge-web nginx -t
+      - name: compose file is valid
+        run: |
+          cd deploy
+          touch .env
+          POSTGRES_PASSWORD=x TRUSTED_PROXIES=172.20.0.0/16 docker compose -f docker-compose.yml config -q

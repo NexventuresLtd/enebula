@@ -30,3 +30,11 @@ qr_codes/
 backend/bin/
 web/node_modules/
 web/dist/
+
+# Deployment secrets (never commit)
+deploy/.env
+deploy/certs/
+deploy/secrets/
+backend/e2e/*.log
+web/playwright-report/
+web/test-results/
