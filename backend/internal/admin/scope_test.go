@@ -176,7 +176,7 @@ func TestEveryStateChangingRouteNeedsReason(t *testing.T) {
 			assert.Equal(t, "reason_required", r.code(), k)
 		}
 	}
-	assert.Equal(t, 12, n, "every state-changing admin route is covered")
+	assert.Equal(t, 14, n, "every state-changing admin route is covered")
 	assert.Zero(t, e.count(`SELECT count(*) FROM audit_logs`))
 }
 

@@ -346,3 +346,53 @@ func TestSessions_ListFilterAndScope(t *testing.T) {
 	r = e.do(http.MethodGet, "/api/v1/admin/sessions/"+done.String(), ptok, nil)
 	assert.Equal(t, http.StatusOK, r.status)
 }
+
+// A second staff member stopping a session already asked to stop sends no
+// second command, but their reason is kept too.
+func TestRemoteStop_RepeatedStopAuditsSecondReason(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Twice Hotel")
+	u, w, _ := e.customer()
+	e.topUp(u, w, 5000)
+	id, _ := e.charging(s, u)
+	// Asked by the customer, with no answer from the charger yet.
+	e.exec(`UPDATE charging_sessions SET state = 'stop_requested', stop_reason = 'guest_request' WHERE id = $1`, id)
+	second, tok := e.staff(identity.RoleOperationsManager, nil)
+	for _, reason := range []string{"Smoke reported", "Still smoking"} {
+		r := e.do(http.MethodPost, controlPath(s.charger.ID, "remote-stop"), tok, map[string]any{"reason": reason})
+		require.Equal(t, http.StatusAccepted, r.status, "%s", r.raw)
+	}
+	e.ss.Wait()
+	assert.Empty(t, e.cmd.stopCalls())
+	rows := e.auditRows("session.stop")
+	require.Len(t, rows, 2)
+	assert.Equal(t, second.String(), rows[0]["actor_id"])
+	assert.Equal(t, "Smoke reported", rows[0]["detail"].(map[string]any)["note"])
+	assert.Equal(t, "Still smoking", rows[1]["detail"].(map[string]any)["note"])
+	assert.Equal(t, true, rows[1]["detail"].(map[string]any)["repeated"])
+}
+
+// A customer suspended after authorizing is not started from the console.
+func TestRemoteStart_SuspendedCustomerRefused(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Suspended Start Hotel")
+	u, w, _ := e.customer()
+	e.topUp(u, w, 5000)
+	e.online(s.charger, time.Second, "Available")
+	require.NoError(t, e.ws.SetPIN(e.ctx, u, "1234"))
+	sess, err := e.ss.Authorize(e.ctx, sessions.AuthorizeInput{UserID: u, ConnectorID: s.connectors[0].ID, PIN: "1234",
+		IdempotencyKey: uuid.NewString()})
+	require.NoError(t, err)
+	tok := e.admin()
+	r := e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/suspend", tok, map[string]any{"reason": "Fraud"})
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+
+	r = e.do(http.MethodPost, controlPath(s.charger.ID, "remote-start"), tok,
+		map[string]any{"reason": "app crashed", "session_id": sess.ID})
+	assert.Equal(t, http.StatusConflict, r.status, "%s", r.raw)
+	assert.Equal(t, "customer_suspended", r.code(), "not account_suspended, which is about the caller")
+	e.ss.Wait()
+	assert.Empty(t, e.cmd.startCalls())
+	assert.Equal(t, "authorized", e.state(sess.ID))
+	assert.Empty(t, e.auditRows("session.remote_start"))
+}

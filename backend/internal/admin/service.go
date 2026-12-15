@@ -83,6 +83,8 @@ type Service struct {
 	cmd          ChargerCommander
 	log          zerolog.Logger
 
+	csvMaxRows, reconcileCap int // defaultCSVMaxRows, defaultReconcileCap; tests lower them
+
 	// afterAudit, when set (tests only), runs after every audit row is written
 	// and can fail the transaction.
 	afterAudit func(action string) error
@@ -107,7 +109,8 @@ func NewService(o Options) (*Service, error) {
 		l = *o.Logger
 	}
 	return &Service{pool: o.Pool, clock: clk, offlineAfter: o.OfflineAfter, ids: o.Identity, wallet: o.Wallet,
-		stations: o.Stations, sessions: o.Sessions, receipts: o.Receipts, cmd: o.Commander, log: l}, nil
+		stations: o.Stations, sessions: o.Sessions, receipts: o.Receipts, cmd: o.Commander, log: l,
+		csvMaxRows: defaultCSVMaxRows, reconcileCap: defaultReconcileCap}, nil
 }
 
 // Mount registers the admin routes. identity.Mount must come first. Network
@@ -140,6 +143,7 @@ func NewService(o Options) (*Service, error) {
 //	GET   /admin/organizations/:id/members       orgs:write, network
 //	POST  /admin/organizations/:id/members {email, full_name, role, reason} orgs:write, network
 //	PATCH /admin/users/:id/role {role, reason}   orgs:write, network
+//	POST  /admin/users/:id/suspend|unsuspend {reason} orgs:write, network (staff accounts)
 func Mount(s *Service) server.Mount {
 	return func(r fiber.Router, _ server.Deps) {
 		read := identity.Require(identity.PermChargersRead)
@@ -182,6 +186,8 @@ func Mount(s *Service) server.Mount {
 		a.Get("/organizations/:id/members", orgsWrite, requireNetwork, s.handleListMembers)
 		a.Post("/organizations/:id/members", orgsWrite, requireNetwork, s.handleCreateMember)
 		a.Patch("/users/:id/role", orgsWrite, requireNetwork, s.handleChangeRole)
+		a.Post("/users/:id/suspend", orgsWrite, requireNetwork, s.handleSuspendStaff(true))
+		a.Post("/users/:id/unsuspend", orgsWrite, requireNetwork, s.handleSuspendStaff(false))
 	}
 }
 
@@ -260,8 +266,12 @@ func pageMeta(total int, p httpx.Page) fiber.Map {
 }
 
 // phoneLike matches Rwandan mobile numbers in their usual spellings; staff
-// free text is cleaned of them before it reaches an audit row.
-var phoneLike = regexp.MustCompile(`(\+?250|0)7\d{8}`)
+// free text is cleaned of them before it reaches an audit row. The digits may
+// be grouped by spaces, dots, dashes, slashes or brackets. After a prefix
+// (250, 0) the number is taken wherever it stands; without one ("788123456")
+// only as a whole word, so longer references and ids are left alone.
+var phoneLike = regexp.MustCompile(`(?:\(?\+?250[\s\x{a0}.\-/()]{0,3}(?:\(?0\)?[\s\x{a0}.\-/]{0,2})?7|\b0[\s\x{a0}.\-/]{0,2}7|07)` +
+	`(?:[\s\x{a0}.\-/]{0,2}\d){8}|\b7(?:[\s\x{a0}.\-/]{0,2}\d){8}\b`)
 
 // cleanReason trims a staff reason and checks its length (3 to 200 runes).
 func cleanReason(s string) (string, error) {

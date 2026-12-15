@@ -18,8 +18,8 @@ import (
 	"github.com/enebula/charge/internal/stations"
 )
 
-// csvMaxRows caps one CSV export.
-const csvMaxRows = 10000
+// defaultCSVMaxRows caps one CSV export; a longer list says it is truncated.
+const defaultCSVMaxRows = 10000
 
 // sessionStates are the charging_sessions states; "active" is every state
 // that is not final.
@@ -196,7 +196,7 @@ func (s *Service) handleSessions(c fiber.Ctx) error {
 	}
 	if asCSV {
 		// An export is not paged: up to csvMaxRows rows from offset.
-		page.Limit = csvMaxRows
+		page.Limit = s.csvMaxRows
 	}
 	list, total, err := listSessions(c.Context(), s.pool, sc, state, uuid.Nil, page.Limit, page.Offset)
 	if err != nil {
@@ -210,9 +210,14 @@ func (s *Service) handleSessions(c fiber.Ctx) error {
 		rows[i] = []any{x.ID, x.State, x.CustomerPhone, x.StationName, x.ChargerIdentity, x.ConnectorNo, x.OCPPTxID,
 			x.EnergyWh, x.CostRWF, x.UnbilledRWF, x.StopReason, x.ReceiptNumber, x.Simulated, x.StartedAt, x.StoppedAt, x.CreatedAt}
 	}
+	truncated := ""
+	if end := page.Offset + len(list); end < total && len(list) > 0 {
+		truncated = fmt.Sprintf("this file holds sessions %d to %d of %d; export again with offset=%d for the rest",
+			page.Offset+1, end, total, end)
+	}
 	return s.sendCSV(c, "sessions", []string{"id", "state", "customer_phone", "station", "charger", "connector_no",
 		"ocpp_tx_id", "energy_wh", "cost_rwf", "unbilled_rwf", "stop_reason", "receipt_number", "simulated", "started_at", "stopped_at",
-		"created_at"}, rows)
+		"created_at"}, rows, truncated)
 }
 
 // handleReceipt returns a receipt whose station the caller's scope sees;

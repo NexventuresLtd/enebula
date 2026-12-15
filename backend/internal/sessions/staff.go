@@ -45,6 +45,9 @@ const MaxResolveEnergyWh = 1_000_000
 var (
 	ErrNotStartable = newErr(http.StatusConflict, "not_startable",
 		"Only an authorized session that has not been started yet can be started from the console.")
+	// Not account_suspended: that is about the caller's own account.
+	ErrCustomerSuspended = newErr(http.StatusConflict, "customer_suspended",
+		"This customer is suspended, so their session cannot be started.")
 	ErrNotPending = newErr(http.StatusConflict, "not_reconciliation_pending",
 		"Only a session waiting for reconciliation can be resolved.")
 	ErrNoHold = newErr(http.StatusConflict, "no_hold",
@@ -103,7 +106,8 @@ func staffMay(a Actor, perm identity.Permission) error {
 // starting), on behalf of a staff member holding chargers:control within
 // their organization scope (out of scope: ErrSessionNotFound). Nothing about
 // the customer's authorization is bypassed: the session already holds its
-// tariff snapshot, wallet hold and one-use id_tag. The move to
+// tariff snapshot, wallet hold and one-use id_tag; a customer suspended since
+// then is refused (ErrCustomerSuspended). The move to
 // start_requested and its audit row (session.remote_start) commit together;
 // RemoteStart then goes out from the service's own goroutine (R97) with
 // Start's outcome rules (a timeout leaves the outcome unknown, R90).
@@ -144,6 +148,15 @@ func (s *Service) StaffStart(ctx context.Context, actor Actor, chargerID, sessio
 		if state != StateAuthorized {
 			return ErrNotStartable
 		}
+		// The share lock makes this and a suspension queue: whichever commits
+		// first is seen by the other.
+		var suspended bool
+		if err := tx.QueryRow(ctx, `SELECT suspended FROM users WHERE id = $1 FOR SHARE`, owner).Scan(&suspended); err != nil {
+			return fmt.Errorf("sessions: reading the customer: %w", err)
+		}
+		if suspended {
+			return ErrCustomerSuspended
+		}
 		if err := tx.QueryRow(ctx, `SELECT id_tag FROM charging_authorizations WHERE session_id = $1`,
 			sessionID).Scan(&tag); err != nil {
 			return fmt.Errorf("sessions: reading authorization: %w", err)
@@ -170,7 +183,7 @@ func (s *Service) StaffStart(ctx context.Context, actor Actor, chargerID, sessio
 
 // ResolveInput is a staff resolution of a reconciliation_pending session.
 type ResolveInput struct {
-	Action        string // ResolveSettle or ResolveRelease
+	Action string // ResolveSettle or ResolveRelease
 	// FinalEnergyWh (settle only) is the charger's final energy for the
 	// session, in Wh. It may be nil when the charger's own final reading is
 	// already stored, and must equal it when given.

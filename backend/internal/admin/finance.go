@@ -228,5 +228,5 @@ func (s *Service) handleFinanceSummary(c fiber.Ctx) error {
 	}...)
 	rows = append(rows, sum.Simulated.csvRows("simulated_")...)
 	rows = append(rows, []any{"simulated_net_wallet_rwf", sum.Simulated.NetWalletRWF})
-	return s.sendCSV(c, "finance-summary", []string{"metric", "value"}, rows)
+	return s.sendCSV(c, "finance-summary", []string{"metric", "value"}, rows, "")
 }

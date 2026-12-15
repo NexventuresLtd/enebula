@@ -101,6 +101,8 @@ var adminAccess = map[string]map[identity.Role]bool{
 	"GET /api/v1/admin/organizations/:id/members":         orgsWrite,
 	"POST /api/v1/admin/organizations/:id/members":        orgsWrite,
 	"PATCH /api/v1/admin/users/:id/role":                  orgsWrite,
+	"POST /api/v1/admin/users/:id/suspend":                orgsWrite,
+	"POST /api/v1/admin/users/:id/unsuspend":              orgsWrite,
 }
 
 // TestCustomerRole403OnEveryAdminRoute walks every route registered under

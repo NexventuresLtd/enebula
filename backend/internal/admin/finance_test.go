@@ -222,6 +222,7 @@ func TestCSVCell_FormulaGuard(t *testing.T) {
 		"@SUM(A1)":   "'@SUM(A1)",
 		"\t=cmd":     "'\t=cmd",
 		"\r=cmd":     "'\r=cmd",
+		"\n=cmd":     "'\n=cmd",
 		"plain":      "plain",
 		"":           "",
 		"a=b":        "a=b",
@@ -344,4 +345,58 @@ func TestFinance_ClosedMonthStaysClosedAndReconciles(t *testing.T) {
 	assert.EqualValues(t, 0, all["opening_liability_rwf"])
 	assert.EqualValues(t, 9000, all["payment_volume_rwf"])
 	assert.EqualValues(t, 0, all["other_movements_rwf"])
+}
+
+// An export or a reconciliation that stops at its cap says so: in the
+// response headers or meta, and in the file itself.
+func TestTruncatedListsSaySo(t *testing.T) {
+	e := newEnv(t)
+	admin.SetRowCaps(e.svc, 2, 2)
+	s := e.site("Cap Hotel")
+	u, _, _ := e.customer()
+	tok := e.admin()
+	add := func() {
+		e.session(sessionRow{user: u, connector: s.connectors[0].ID, state: "completed", stoppedAt: ptr(now)})
+		e.payment(u, 1000, "successful", now) // never credited: one discrepancy
+	}
+	add()
+	add()
+	const sessionsCSV = "/api/v1/admin/sessions?format=csv"
+	const recon = "/api/v1/admin/finance/reconciliation"
+	for _, path := range []string{sessionsCSV, recon + "?format=csv"} {
+		r := e.do(http.MethodGet, path, tok, nil)
+		assert.Equal(t, "false", r.header.Get("X-Truncated"), path)
+		assert.Len(t, readCSV(t, r), 1+2, "%s: exactly at the cap is complete", path)
+	}
+	assert.Equal(t, false, e.do(http.MethodGet, recon, tok, nil).meta()["truncated"])
+
+	add()
+	for _, path := range []string{sessionsCSV, recon + "?format=csv"} {
+		r := e.do(http.MethodGet, path, tok, nil)
+		assert.Equal(t, "true", r.header.Get("X-Truncated"), path)
+		rows := readCSV(t, r)
+		require.Len(t, rows, 1+2+1, path)
+		assert.Contains(t, rows[3][0], "TRUNCATED", path)
+	}
+	r := e.do(http.MethodGet, recon, tok, nil)
+	assert.Len(t, r.list(), 2)
+	assert.Equal(t, true, r.meta()["truncated"])
+	// The next export starts where the first stopped.
+	r = e.do(http.MethodGet, sessionsCSV+"&offset=2", tok, nil)
+	assert.Equal(t, "false", r.header.Get("X-Truncated"))
+	assert.Len(t, readCSV(t, r), 1+1)
+}
+
+func TestRedact_PhoneSpellings(t *testing.T) {
+	for _, in := range []string{"0788123456", "+250788123456", "250788123456", "0788 123 456", "788123456", "788 123 456",
+		"+250 788 123 456", "+250 788-123-456", "0788.123.456", "078 812 34 56", "(+250) 788 123 456"} {
+		got := admin.Redact("Called " + in + ", agreed")
+		assert.Contains(t, got, "[phone]", in)
+		assert.NotRegexp(t, `\d{2}`, got, in)
+		assert.Contains(t, got, "agreed", in)
+	}
+	for _, in := range []string{"Refund 5000 RWF of 2026-12-14", "Meter 1234567 Wh", "WLT-42", "Ticket 12788123456",
+		"session 019b2c00-7881-7234-9567-788123456abc"} {
+		assert.Equal(t, in, admin.Redact(in))
+	}
 }

@@ -27,8 +27,8 @@ const (
 	ReasonLedgerBalanceMismatch = "ledger_balance_mismatch"
 )
 
-// reconcileCap bounds each check.
-const reconcileCap = 1000
+// defaultReconcileCap bounds each check; a check that finds more says so.
+const defaultReconcileCap = 1000
 
 // Discrepancy is one difference for finance to look at.
 type Discrepancy struct {
@@ -75,13 +75,14 @@ var reconcileChecks = []string{
 	 ORDER BY w.id LIMIT $1`,
 }
 
-// Reconcile runs every check and returns the differences, grouped by reason.
-func (s *Service) Reconcile(ctx context.Context) ([]Discrepancy, error) {
+// Reconcile runs every check and returns the differences, grouped by reason,
+// at most reconcileCap of each; truncated reports that a check found more.
+func (s *Service) Reconcile(ctx context.Context) (_ []Discrepancy, truncated bool, _ error) {
 	out := []Discrepancy{}
 	for _, q := range reconcileChecks {
-		rows, err := s.pool.Query(ctx, q, reconcileCap)
+		rows, err := s.pool.Query(ctx, q, s.reconcileCap+1)
 		if err != nil {
-			return nil, fmt.Errorf("admin: reconciliation: %w", err)
+			return nil, false, fmt.Errorf("admin: reconciliation: %w", err)
 		}
 		list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Discrepancy, error) {
 			var d Discrepancy
@@ -89,11 +90,14 @@ func (s *Service) Reconcile(ctx context.Context) ([]Discrepancy, error) {
 			return d, err
 		})
 		if err != nil {
-			return nil, fmt.Errorf("admin: reconciliation: %w", err)
+			return nil, false, fmt.Errorf("admin: reconciliation: %w", err)
+		}
+		if len(list) > s.reconcileCap {
+			list, truncated = list[:s.reconcileCap], true
 		}
 		out = append(out, list...)
 	}
-	return out, nil
+	return out, truncated, nil
 }
 
 func (s *Service) handleReconciliation(c fiber.Ctx) error {
@@ -101,7 +105,7 @@ func (s *Service) handleReconciliation(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	list, err := s.Reconcile(c.Context())
+	list, truncated, err := s.Reconcile(c.Context())
 	if err != nil {
 		return err
 	}
@@ -110,8 +114,13 @@ func (s *Service) handleReconciliation(c fiber.Ctx) error {
 		for i, d := range list {
 			rows[i] = []any{d.Reason, d.PaymentID, d.Reference, d.WalletID, d.ExpectedRWF, d.ActualRWF}
 		}
+		note := ""
+		if truncated {
+			note = fmt.Sprintf("only the first %d differences of each reason are listed; there are more", s.reconcileCap)
+		}
 		return s.sendCSV(c, "reconciliation",
-			[]string{"reason", "payment_id", "reference", "wallet_id", "expected_rwf", "actual_rwf"}, rows)
+			[]string{"reason", "payment_id", "reference", "wallet_id", "expected_rwf", "actual_rwf"}, rows, note)
 	}
-	return httpx.OK(c, list, fiber.Map{"total": len(list), "checked_at": s.clock.Now().UTC()})
+	return httpx.OK(c, list, fiber.Map{"total": len(list), "checked_at": s.clock.Now().UTC(), "truncated": truncated,
+		"limit_per_reason": s.reconcileCap})
 }

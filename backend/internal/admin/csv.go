@@ -24,10 +24,10 @@ func wantCSV(c fiber.Ctx) (bool, error) {
 }
 
 // csvText neutralises a text cell that a spreadsheet would run as a formula:
-// one starting with = + - @ (or a tab or carriage return, which some
+// one starting with = + - @ (or a tab, carriage return or line feed, which some
 // spreadsheets skip before reading a formula) is prefixed with '.
 func csvText(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	if s != "" && strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
 		return "'" + s
 	}
 	return s
@@ -82,8 +82,13 @@ func csvCell(v any) string {
 }
 
 // sendCSV answers an attachment named <name>-<date>.csv. encoding/csv quotes
-// cells holding commas, quotes or line breaks.
-func (s *Service) sendCSV(c fiber.Ctx, name string, header []string, rows [][]any) error {
+// cells holding commas, quotes or line breaks. truncated, when not "", says
+// what is missing: it becomes the file's last row, so whoever opens the file
+// sees it, and X-Truncated is true for the console.
+func (s *Service) sendCSV(c fiber.Ctx, name string, header []string, rows [][]any, truncated string) error {
+	if truncated != "" {
+		rows = append(rows, []any{"TRUNCATED: " + truncated})
+	}
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	if err := w.Write(header); err != nil {
@@ -106,6 +111,7 @@ func (s *Service) sendCSV(c fiber.Ctx, name string, header []string, rows [][]an
 		return err
 	}
 	noStore(c)
+	c.Set("X-Truncated", strconv.FormatBool(truncated != ""))
 	c.Set(fiber.HeaderContentType, "text/csv; charset=utf-8")
 	c.Set(fiber.HeaderContentDisposition,
 		fmt.Sprintf(`attachment; filename="%s-%s.csv"`, name, s.clock.Now().In(kigali).Format("2006-01-02")))

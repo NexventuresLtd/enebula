@@ -117,7 +117,8 @@ Request `{"reason": "App crashed", "session_id": "uuid"}`. Reply `202`:
 {"data": {"charger_id": "uuid", "session_id": "uuid", "state": "start_requested"}}
 ```
 
-Errors: `422 session_required`, `404 session_not_found`, `409 not_startable`, `503 charging_unavailable`.
+Errors: `422 session_required`, `404 session_not_found`, `409 not_startable`, `409 customer_suspended` (suspended since
+authorizing), `503 charging_unavailable`.
 
 ### `POST /admin/chargers/:id/remote-stop`
 
@@ -128,7 +129,8 @@ when several sessions are charging. Reply `202`:
 {"data": {"charger_id": "uuid", "session_id": "uuid", "state": "stop_requested"}}
 ```
 
-`state` can already be `stopping`. The session is `completed`, and charged, only when the charger confirms: poll
+`state` can already be `stopping`. Stopping a session that was already asked to stop is accepted: no second command goes
+out, and the reason is added to the audit trail. The session is `completed`, and charged, only when the charger confirms: poll
 `GET /admin/sessions/:id` or listen to the realtime session topic.
 Errors: `409 no_active_session`, `409 session_required`, `409 not_stoppable`, `503 charging_unavailable`.
 
@@ -376,13 +378,14 @@ In the CSV the simulated rows are named `simulated_<field>`.
 
 ### `GET /admin/finance/reconciliation`
 
-`finance:read`, network. `?format=csv`. Not paged (at most 1,000 per reason). An empty list means the books agree.
+`finance:read`, network. `?format=csv`. Not paged: at most `limit_per_reason` (1,000) per reason, and `truncated` is true
+when a reason has more (say so on screen). An empty list means the books agree.
 
 ```json
 {"data": [{
   "reason": "payment_without_credit", "payment_id": "uuid | null", "reference": "string | null",
   "wallet_id": "uuid | null", "expected_rwf": 7000, "actual_rwf": 0
-}], "meta": {"total": 1, "checked_at": "time"}}
+}], "meta": {"total": 1, "checked_at": "time", "truncated": false, "limit_per_reason": 1000}}
 ```
 
 `reason`: `payment_without_credit`, `credit_without_successful_payment`, `credited_amount_mismatch`,
@@ -442,13 +445,28 @@ owner to change it. Error: `409 email_taken`.
 ```
 
 `changed` is false when the user already had the role. Errors: `403 cannot_change_own_role`, `403 forbidden` (only a
-super_admin may create or change a super_admin), `409 last_super_admin`.
+super_admin may create or change a super_admin), `409 last_super_admin` (suspended ones do not count),
+`409 customer_not_settled` (a customer with a balance, a hold or a session in progress cannot become staff).
+
+### `POST /admin/users/:id/suspend`
+
+`orgs:write`, network. Staff accounts only; a customer is `404` here (use `/admin/customers/:id/suspend`). Request
+`{"reason": "Left the company"}`. Signs the user out everywhere and blocks the account. Reply
+`{"data": {"id": "uuid", "suspended": true}}`. Errors: `403 cannot_suspend_self`, `403 forbidden` (only a super_admin may
+suspend a super_admin), `409 last_super_admin`, `409 already_suspended`.
+
+### `POST /admin/users/:id/unsuspend`
+
+`orgs:write`, network. Same rules. Request `{"reason": "Came back"}`. Reply
+`{"data": {"id": "uuid", "suspended": false}}`. Errors: `403 forbidden`, `409 not_suspended`.
 
 ## CSV
 
 `?format=csv` works on `GET /admin/sessions`, `GET /admin/finance/summary` and `GET /admin/finance/reconciliation`, with
 the same access and filters as the JSON. It is an attachment, so fetch it with the bearer header and save the blob; a
-plain link has no token. Text cells starting with `=`, `+`, `-`, `@`, tab or carriage return get a leading `'` so a
+plain link has no token. When rows are missing, the response header `X-Truncated` is `true` (else `false`) and the last
+row starts with `TRUNCATED:` and says what is missing; for sessions, ask again with `?offset=`. Text cells starting with
+`=`, `+`, `-`, `@`, tab, carriage return or line feed get a leading `'` so a
 spreadsheet does not run them (masked phones therefore show as `'+25078...`).
 
 # Part 2. Network and tariff setup

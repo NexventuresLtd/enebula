@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/enebula/charge/internal/admin"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
 )
@@ -181,4 +182,102 @@ func apiCode(err error) string {
 		return ae.Code
 	}
 	return ""
+}
+
+func suspendPath(id uuid.UUID, verb string) string {
+	return "/api/v1/admin/users/" + id.String() + "/" + verb
+}
+
+// Staff accounts are suspended under the rules of a role change, and signed
+// out in the same transaction.
+func TestStaffSuspend_RulesAndTokens(t *testing.T) {
+	e := newEnv(t)
+	superID, superTok := e.staff(identity.RoleSuperAdmin, nil)
+	enebulaID, enebulaTok := e.staff(identity.RoleEnebulaAdmin, nil)
+	agent, agentTok := e.staff(identity.RoleSupportAgent, nil)
+	post := func(tok string, id uuid.UUID, verb, reason string) resp {
+		return e.do(http.MethodPost, suspendPath(id, verb), tok, map[string]any{"reason": reason})
+	}
+	live := func(id uuid.UUID) int {
+		return e.count(`SELECT count(*) FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL`, id)
+	}
+	require.Equal(t, 1, live(agent))
+
+	assert.Equal(t, "reason_required", post(enebulaTok, agent, "suspend", "").code())
+	r := post(enebulaTok, agent, "suspend", "Left the company")
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Equal(t, map[string]any{"id": agent.String(), "suspended": true}, r.data())
+	assert.Zero(t, live(agent))
+	assert.Equal(t, "account_suspended", e.do(http.MethodGet, "/api/v1/auth/me", agentTok, nil).code())
+	rows := e.auditRows("user.suspend")
+	require.Len(t, rows, 1)
+	assert.Equal(t, enebulaID.String(), rows[0]["actor_id"])
+	assert.Equal(t, "Left the company", rows[0]["detail"].(map[string]any)["reason"])
+	assert.EqualValues(t, 1, rows[0]["detail"].(map[string]any)["refresh_tokens_revoked"])
+	assert.Equal(t, "already_suspended", post(enebulaTok, agent, "suspend", "again").code())
+
+	r = post(enebulaTok, agent, "unsuspend", "Came back")
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Len(t, e.auditRows("user.unsuspend"), 1)
+	assert.Equal(t, "not_suspended", post(enebulaTok, agent, "unsuspend", "again").code())
+
+	// Not yourself; a super_admin only by a super_admin; never the last one.
+	assert.Equal(t, "cannot_suspend_self", post(enebulaTok, enebulaID, "suspend", "myself").code())
+	assert.Equal(t, "forbidden", post(enebulaTok, superID, "suspend", "coup").code())
+	caller := identity.Principal{UserID: uuid.New(), Role: identity.RoleSuperAdmin}
+	assert.Equal(t, "last_super_admin", apiCode(e.svc.SuspendStaff(e.ctx, caller, superID, true, "nobody left")))
+	other, _ := e.staff(identity.RoleSuperAdmin, nil)
+	require.Equal(t, http.StatusOK, post(superTok, other, "suspend", "on leave").status)
+	_, err := e.svc.ChangeRole(e.ctx, caller, superID, identity.RoleEnebulaAdmin, "a suspended super_admin does not count")
+	assert.Equal(t, "last_super_admin", apiCode(err))
+	assert.Equal(t, "forbidden", post(enebulaTok, other, "unsuspend", "let them in").code())
+	require.Equal(t, http.StatusOK, post(superTok, other, "unsuspend", "back").status)
+
+	// Customers have their own route; an unknown id is the same answer.
+	cust, _, _ := e.customer()
+	assert.Equal(t, http.StatusNotFound, post(superTok, cust, "suspend", "wrong route").status)
+	assert.Equal(t, http.StatusNotFound, post(superTok, uuid.New(), "suspend", "nobody").status)
+
+	admin.FailAfterAudit(e.svc, func(string) error { return errors.New("audit store down") })
+	agent2, _ := e.staff(identity.RoleSupportAgent, nil)
+	assert.Equal(t, http.StatusInternalServerError, post(superTok, agent2, "suspend", "rolled back").status)
+	assert.Equal(t, 1, live(agent2), "tokens and suspension roll back together")
+	assert.Zero(t, e.count(`SELECT count(*) FROM users WHERE id = $1 AND suspended`, agent2))
+}
+
+// A customer with money or a session in progress cannot become staff: their
+// wallet would be left behind an account that can no longer use it.
+func TestRoleChange_CustomerWithMoneyOrSessionRefused(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Promotion Hotel")
+	tok := e.admin()
+	promote := func(id uuid.UUID) resp {
+		return e.do(http.MethodPatch, rolePath(id), tok, map[string]any{"role": "support_agent", "reason": "Hired"})
+	}
+	refused := func(id uuid.UUID, why string) {
+		t.Helper()
+		r := promote(id)
+		assert.Equal(t, http.StatusConflict, r.status, "%s: %s", why, r.raw)
+		assert.Equal(t, "customer_not_settled", r.code(), why)
+	}
+	rich, w, _ := e.customer()
+	e.topUp(rich, w, 500)
+	refused(rich, "balance")
+
+	active, _, _ := e.customer()
+	id := e.session(sessionRow{user: active, connector: s.connectors[0].ID, state: "reconciliation_pending"})
+	refused(active, "active session")
+	e.exec(`UPDATE charging_sessions SET state = 'completed', stopped_at = now() WHERE id = $1`, id)
+
+	holder, hw, _ := e.customer()
+	done := e.session(sessionRow{user: holder, connector: s.connectors[1].ID, state: "completed", stoppedAt: ptr(now)})
+	e.exec(`INSERT INTO wallet_holds (wallet_id, session_id, amount, idempotency_key) VALUES ($1, $2, 100, 'stray')`, hw, done)
+	refused(holder, "open hold")
+	e.exec(`UPDATE wallet_holds SET released_at = now() WHERE wallet_id = $1`, hw)
+
+	assert.Empty(t, e.auditRows("user.role_change"))
+	for _, id := range []uuid.UUID{active, holder} {
+		r := promote(id)
+		assert.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	}
 }
