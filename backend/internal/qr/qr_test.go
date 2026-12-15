@@ -342,12 +342,12 @@ func TestQR_ResolvePayloads(t *testing.T) {
 func TestQR_ResolveRateLimited(t *testing.T) {
 	a := newAPI(t)
 	tok := strings.Repeat("A", 43)
-	for i := 1; i <= 30; i++ {
+	for i := 1; i <= 60; i++ {
 		r := a.do(http.MethodGet, "/api/v1/qr/"+tok, "")
 		require.Equal(t, http.StatusNotFound, r.status, "request %d is within the limit", i)
 	}
 	r := a.do(http.MethodGet, "/api/v1/qr/"+tok, "")
-	assert.Equal(t, http.StatusTooManyRequests, r.status, "the 31st in the window")
+	assert.Equal(t, http.StatusTooManyRequests, r.status, "the 61st in the window")
 	assert.Equal(t, "rate_limited", r.code())
 	assert.NotEmpty(t, r.header.Get("Retry-After"))
 

@@ -48,6 +48,7 @@ func TestLoad_Defaults(t *testing.T) {
 		cfg.OCPPTrustedProxies)
 	assert.Equal(t, 30*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 1000, cfg.OCPPMaxConnections)
+	assert.Equal(t, 60, cfg.QRResolvePerMinute)
 	assert.Equal(t, 5*time.Minute, cfg.AuthLifetime)
 	assert.Equal(t, 120*time.Second, cfg.StartTimeout)
 	assert.Equal(t, int64(0), cfg.MaxHoldRWF, "0: a hold is the whole available balance")
@@ -103,6 +104,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		"OCPP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.7,,fd00::/8",
 		"OCPP_COMMAND_TIMEOUT":        "45s",
 		"OCPP_MAX_CONNECTIONS":        "250",
+		"QR_RESOLVE_PER_MINUTE":       "12",
 		"AUTH_LIFETIME":               "4m",
 		"START_TIMEOUT":               "90s",
 		"MAX_HOLD_RWF":                "20000",
@@ -145,6 +147,7 @@ func TestLoad_EnvNames(t *testing.T) {
 		netip.MustParsePrefix("fd00::/8")}, cfg.OCPPTrustedProxies, "a bare address is a single-host prefix")
 	assert.Equal(t, 45*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 250, cfg.OCPPMaxConnections)
+	assert.Equal(t, 12, cfg.QRResolvePerMinute)
 	assert.Equal(t, 4*time.Minute, cfg.AuthLifetime)
 	assert.Equal(t, 90*time.Second, cfg.StartTimeout)
 	assert.Equal(t, int64(20000), cfg.MaxHoldRWF)
@@ -225,6 +228,7 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"bad command timeout":    {"OCPP_COMMAND_TIMEOUT", "-5s"},
 		"zero max connections":   {"OCPP_MAX_CONNECTIONS", "0"},
 		"bad max connections":    {"OCPP_MAX_CONNECTIONS", "many"},
+		"zero qr resolve limit":  {"QR_RESOLVE_PER_MINUTE", "0"},
 		"bad auth lifetime":      {"AUTH_LIFETIME", "0s"},
 		"bad start timeout":      {"START_TIMEOUT", "never"},
 		"negative max hold":      {"MAX_HOLD_RWF", "-1"},

@@ -17,10 +17,11 @@ import (
 	"github.com/enebula/charge/internal/stations"
 )
 
-// Public resolution is limited per client address.
+// Public resolution is limited per client address: QR_RESOLVE_PER_MINUTE
+// (Config.QRResolvePerMinute), defaultResolvePerIP when unset.
 const (
-	resolvePerIP    = 30
-	resolveIPWindow = time.Minute
+	defaultResolvePerIP = 60
+	resolveIPWindow     = time.Minute
 )
 
 var (
@@ -33,7 +34,7 @@ var (
 
 // Mount registers the QR routes. identity.Mount must come first.
 //
-//	GET  /qr/:token                    public, 30/min/IP; what the token points at:
+//	GET  /qr/:token                    public, QR_RESOLVE_PER_MINUTE (60) per IP; what the token points at:
 //	     {kind:"connector", connector:{card}, station:{card}} or {kind:"station", station:{card}}
 //	POST /admin/stations/:id/qr        stations:write; issues a fresh token, revoking the old
 //	POST /admin/connectors/:id/qr      one, audited (qr.issue); answers the sticker PNG, or
@@ -45,7 +46,11 @@ var (
 func Mount(svc *Service, st *stations.Service, rdb *redis.Client) server.Mount {
 	return func(r fiber.Router, d server.Deps) {
 		h := &handlers{svc: svc, st: st, publicBase: d.Cfg.PublicBaseURL, offlineAfter: d.Cfg.OfflineAfter}
-		r.Get("/qr/:token", ratelimit.Limit(rdb, "qr", resolvePerIP, resolveIPWindow, ratelimit.IP), h.resolve)
+		perIP := d.Cfg.QRResolvePerMinute
+		if perIP < 1 {
+			perIP = defaultResolvePerIP
+		}
+		r.Get("/qr/:token", ratelimit.Limit(rdb, "qr", perIP, resolveIPWindow, ratelimit.IP), h.resolve)
 
 		w := identity.Require(identity.PermStationsWrite)
 		r.Post("/admin/stations/:id/qr", w, h.issue(KindStation))
