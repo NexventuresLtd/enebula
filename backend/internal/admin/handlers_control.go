@@ -50,11 +50,24 @@ func (s *Service) prepare(c fiber.Ctx, body any, reasonOf func() string) (comman
 	return command{actor: p, charger: ch, reason: redact(reason)}, nil
 }
 
+// failWith answers the error envelope with figures the console shows beside
+// the usual fields.
+func failWith(c fiber.Ctx, status int, code, message string, fields fiber.Map) error {
+	body := fiber.Map{"code": code, "message": message, "request_id": httpx.RequestIDOf(c)}
+	for k, v := range fields {
+		body[k] = v
+	}
+	return c.Status(status).JSON(fiber.Map{"error": body})
+}
+
 // sessionsFail renders a sessions refusal with its own status and code;
 // anything else goes to the error handler.
 func sessionsFail(c fiber.Ctx, err error) error {
 	var e *sessions.Error
 	if errors.As(err, &e) {
+		if e.ChargerEnergyWh != nil {
+			return failWith(c, e.Status, e.Code, e.Message, fiber.Map{"charger_energy_wh": *e.ChargerEnergyWh})
+		}
 		return httpx.Fail(c, e.Status, e.Code, e.Message)
 	}
 	return err

@@ -287,3 +287,112 @@ func TestStaffStart_ScopeAndAudit(t *testing.T) {
 	assert.Equal(t, 1, e.count(`SELECT count(*) FROM audit_logs WHERE action = 'session.remote_start' AND target = $1
 		AND detail->>'reason' = 'app crashed'`, subject(sess.ID)))
 }
+
+// stoppedInGateway records the charger's StopTransaction as the gateway
+// stores it, without the sessions service having settled from it (its
+// callback failed or has not run yet).
+func (e *env) stoppedInGateway(txID int, meterStopWh int64) {
+	e.t.Helper()
+	tag, err := e.pool.Exec(e.ctx, `UPDATE ocpp_transactions SET stopped_at = $2, meter_stop_wh = $3, stop_reason = 'Local'
+		WHERE ocpp_tx_id = $1`, txID, e.clk.Now(), meterStopWh)
+	require.NoError(e.t, err)
+	require.EqualValues(e.t, 1, tag.RowsAffected())
+}
+
+// backOnline connects the charger and marks it heard from now, so another
+// session can be authorized on it.
+func (e *env) backOnline(s site) {
+	e.t.Helper()
+	e.exec(`UPDATE chargers SET connected = true, last_seen_at = $2 WHERE id = $1`, s.chargerID, e.clk.Now())
+}
+
+func (e *env) alertText(kind string, id uuid.UUID) string {
+	e.t.Helper()
+	var msg string
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `SELECT message FROM notifications WHERE code = $1 AND data->>'subject_id' = $2`,
+		kind, subject(id)).Scan(&msg))
+	return msg
+}
+
+// When the charger's final reading is already stored, it decides: a typed
+// value that differs (an extra digit) is refused and charges nothing; the
+// same value, or none, settles from the charger's reading.
+func TestResolve_SettleUsesStoredChargerReading(t *testing.T) {
+	e := newEnv(t)
+	s := e.site()
+	actor := e.staffActor(identity.RoleEnebulaAdmin, nil, "meter read")
+	for i, typed := range []*int64{new(int64), nil} {
+		c := e.customer(5000)
+		tx := 720 + i
+		id := e.pendingSession(s, c, tx, 2000)
+		e.stoppedInGateway(tx, 1000+1234)
+
+		wrong := int64(12340)
+		_, err := e.svc.Resolve(e.ctx, actor, id, sessions.ResolveInput{Action: sessions.ResolveSettle, FinalEnergyWh: &wrong})
+		require.ErrorIs(t, err, sessions.ErrFinalEnergyMismatch)
+		var refusal *sessions.Error
+		require.ErrorAs(t, err, &refusal)
+		require.NotNil(t, refusal.ChargerEnergyWh)
+		assert.Equal(t, int64(1234), *refusal.ChargerEnergyWh)
+		assert.Contains(t, refusal.Message, "1234 Wh")
+		assert.Equal(t, sessions.StateReconciliationPending, e.state(id))
+		assert.Equal(t, int64(350), e.billed(id), "nothing more charged")
+		assert.Empty(t, e.resolveAudits(id))
+
+		if typed != nil {
+			*typed = 1234
+		}
+		_, err = e.svc.Resolve(e.ctx, actor, id, sessions.ResolveInput{Action: sessions.ResolveSettle, FinalEnergyWh: typed})
+		require.NoError(t, err)
+		energy, cost, _, reason := e.sessionMoney(id)
+		assert.Equal(t, int64(1234), energy)
+		assert.Equal(t, int64(432), cost)
+		assert.Equal(t, "admin_settled", reason)
+		assert.Equal(t, 1, e.count(`SELECT count(*) FROM charging_sessions WHERE id = $1 AND meter_stop_wh = 2234`, id))
+		assert.Equal(t, "charger", e.resolveAudits(id)[0].detail["reading"])
+		e.backOnline(s)
+	}
+}
+
+// A stored reading below the energy already recorded (a meter reset) settles
+// from the recorded energy, exactly as the charger's own StopTransaction
+// would, and records the anomaly.
+func TestResolve_StoredReadingBelowRecorded(t *testing.T) {
+	e := newEnv(t)
+	s := e.site()
+	c := e.customer(5000)
+	id := e.pendingSession(s, c, 730, 2000)
+	e.stoppedInGateway(730, 1400)
+	_, err := e.svc.Resolve(e.ctx, e.staffActor(identity.RoleEnebulaAdmin, nil, "meter read"), id,
+		sessions.ResolveInput{Action: sessions.ResolveSettle})
+	require.NoError(t, err)
+	energy, cost, _, _ := e.sessionMoney(id)
+	assert.Equal(t, int64(1000), energy)
+	assert.Equal(t, int64(350), cost)
+	assert.Equal(t, 1, e.count(`SELECT count(*) FROM charger_events WHERE action = 'meter_anomaly' AND session_id = $1`, id))
+}
+
+// Staff typed ten times the energy; the charger's reading arrives later and
+// is lower. Nothing moves by itself, but staff are told, with both figures.
+func TestResolve_LaterLowerReadingRaisesAlert(t *testing.T) {
+	e := newEnv(t)
+	s := e.site()
+	actor := e.staffActor(identity.RoleEnebulaAdmin, nil, "meter read")
+	settle := func(tx int, typed, meterStop int64) uuid.UUID {
+		id := e.pendingSession(s, e.customer(5000), tx, 2000)
+		_, err := e.svc.Resolve(e.ctx, actor, id, sessions.ResolveInput{Action: sessions.ResolveSettle, FinalEnergyWh: &typed})
+		require.NoError(t, err)
+		e.backOnline(s)
+		e.stopTx(s, tx, meterStop, "PowerLoss")
+		return id
+	}
+	id := settle(740, 12340, 1000+1234)
+	assert.Equal(t, int64(4319), e.billed(id), "the correction is a staff decision")
+	require.Equal(t, 1, e.alerts("late_stop_transaction", subject(id)))
+	msg := e.alertText("late_stop_transaction", id)
+	assert.Contains(t, msg, "12340 Wh")
+	assert.Contains(t, msg, "1234 Wh")
+
+	id = settle(741, 1234, 1000+1234)
+	assert.Zero(t, e.alerts("late_stop_transaction", subject(id)), "the same reading raises nothing")
+}

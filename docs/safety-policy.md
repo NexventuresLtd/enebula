@@ -113,8 +113,14 @@ caller's organization scope) ends a session left `reconciliation_pending` (`sess
 | `settle` without an open hold | **refused** (`409 no_hold`): the ticks were not billed against a hold and nothing can be taken safely; staff release the session and, if the customer owes money, make an audited wallet adjustment | `TestResolve_SettleWithoutHoldRefused` |
 | `release` | completed with nothing more charged: the ticks already billed stay (`cost_rwf` = what was billed, `unbilled_rwf` 0), the hold is released, the receipt issued; `stop_reason = admin_released` | `TestResolve_ReleaseChargesNothingMore` |
 
+When the gateway already stored the charger's StopTransaction (`ocpp_transactions.meter_stop_wh`), `settle` uses that
+reading: `final_energy_wh` may be left out, and a different typed value is refused (`409 final_energy_mismatch`)
+(`TestResolve_SettleUsesStoredChargerReading`, `TestResolve_StoredReadingBelowRecorded`).
+
 A StopTransaction that arrives after a staff resolution bills nothing; when it reports more energy than was billed it
-raises `late_stop_transaction`, as after a `lost_contact` completion (`TestResolve_SettleFromFinalReading`). A failing
+raises `late_stop_transaction`, as after a `lost_contact` completion (`TestResolve_SettleFromFinalReading`). After
+`admin_settled`, a **lower** reading raises it too, with both figures: staff may have mistyped the reading and charged
+too much (`TestResolve_LaterLowerReadingRaisesAlert`). A failing
 audit row rolls the resolution back (`TestResolve_AuditInSameTransaction`).
 
 Console remote start and stop also go through the sessions service (Task 18): a remote stop is `Stop` with the staff
@@ -167,7 +173,7 @@ the session, not only the alert list. After the acknowledgement the same problem
 | `stop_transaction_missing` | an accepted stop produced no StopTransaction within the grace |
 | `reconciliation_pending` | an interrupted session stayed silent past the grace |
 | `lost_contact` | a session was completed from its last sample |
-| `late_stop_transaction` | a StopTransaction arrived after a `lost_contact` completion or a staff resolution with more energy |
+| `late_stop_transaction` | a StopTransaction arrived after a `lost_contact` completion or a staff resolution with more energy, or with less than staff settled |
 | `unbilled_shortfall` | settlement could not take the whole cost |
 
 ## 8. Deployment constraint: one gateway instance per database

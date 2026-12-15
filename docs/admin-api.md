@@ -187,12 +187,16 @@ of Session.
 ```
 
 - `settle`: charge up to `final_energy_wh`, the session's total energy (not the charger's meter register). Required, at
-  least the recorded `energy_wh`, at most 1,000,000. Never takes more than the session's wallet hold.
+  least the recorded `energy_wh`, at most 1,000,000. Never takes more than the session's wallet hold. When the charger's
+  own final reading is already stored, that reading is used: `final_energy_wh` may be left out, and a different value is
+  refused with `409 final_energy_mismatch`, whose error object also carries `charger_energy_wh` (offer it to the user).
 - `release`: charge nothing more. What was already billed stays. Omit `final_energy_wh`.
 
 Replies `200` with the Session, now `completed` (`stop_reason` `admin_settled` or `admin_released`).
 Errors: `422 invalid_action`, `422 final_energy_required`, `422 final_energy_below_recorded`,
-`409 not_reconciliation_pending`, `409 no_hold` (release it instead), `404 session_not_found`.
+`409 final_energy_mismatch`, `409 not_reconciliation_pending`, `409 no_hold` (release it instead),
+`404 session_not_found`. If the charger's own reading arrives later and differs, a `late_stop_transaction` alert gives
+both figures.
 
 ### `GET /admin/receipts/:id`
 

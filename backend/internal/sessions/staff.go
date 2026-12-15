@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -52,8 +53,18 @@ var (
 		"The final reading cannot be below the energy already recorded for the session.")
 	ErrFinalEnergyRequired = newErr(http.StatusUnprocessableEntity, "final_energy_required",
 		"Settling needs final_energy_wh (0 to 1000000 Wh).")
+	ErrFinalEnergyMismatch = newErr(http.StatusConflict, "final_energy_mismatch",
+		"The charger already reported its final reading, and it differs from the one given.")
 	ErrInvalidResolution = newErr(http.StatusUnprocessableEntity, "invalid_action", "action must be settle or release.")
 )
+
+func energyMismatch(charger, typed int64) error {
+	e := *ErrFinalEnergyMismatch
+	e.Message = fmt.Sprintf("The charger already reported its final reading: %d Wh for this session, not %d Wh. "+
+		"Settle with the charger's figure.", charger, typed)
+	e.ChargerEnergyWh = &charger
+	return &e
+}
 
 // WithNote returns the actor carrying a staff note (the console's reason),
 // written to the audit row of the action. The note must not hold secrets or
@@ -160,7 +171,10 @@ func (s *Service) StaffStart(ctx context.Context, actor Actor, chargerID, sessio
 // ResolveInput is a staff resolution of a reconciliation_pending session.
 type ResolveInput struct {
 	Action        string // ResolveSettle or ResolveRelease
-	FinalEnergyWh *int64 // settle only: the charger's final energy for the session, in Wh
+	// FinalEnergyWh (settle only) is the charger's final energy for the
+	// session, in Wh. It may be nil when the charger's own final reading is
+	// already stored, and must equal it when given.
+	FinalEnergyWh *int64
 }
 
 // Resolve ends a reconciliation_pending session (its charger went silent and
@@ -168,7 +182,10 @@ type ResolveInput struct {
 // wallet:adjust (money moves) within their organization scope:
 //
 //   - settle: completes it through the normal settlement from the final
-//     energy staff read off the charger. The energy can only grow (below the
+//     energy staff read off the charger, or from the charger's own final
+//     reading when the gateway already stored its StopTransaction: that
+//     reading decides, and a different typed value is refused
+//     (ErrFinalEnergyMismatch). The energy can only grow (below the
 //     recorded energy is refused); the cost is taken from the kept hold,
 //     never more than the hold's rest or the balance (any shortfall becomes
 //     unbilled_rwf with an unbilled_shortfall alert), the hold is released
@@ -181,12 +198,14 @@ type ResolveInput struct {
 //     released and the receipt issued.
 //
 // The change and its audit row (session.resolve) commit together. A
-// StopTransaction that arrives later raises late_stop_transaction when it
-// reports more energy and bills nothing.
+// StopTransaction that arrives later bills nothing and raises
+// late_stop_transaction when it reports more energy, or less than staff
+// settled (a mistyped reading).
 func (s *Service) Resolve(ctx context.Context, actor Actor, sessionID uuid.UUID, in ResolveInput) (Session, error) {
 	switch in.Action {
 	case ResolveSettle:
-		if in.FinalEnergyWh == nil || *in.FinalEnergyWh < 0 || *in.FinalEnergyWh > MaxResolveEnergyWh {
+		// A missing value is decided below: the charger's may be stored.
+		if in.FinalEnergyWh != nil && (*in.FinalEnergyWh < 0 || *in.FinalEnergyWh > MaxResolveEnergyWh) {
 			return Session{}, ErrFinalEnergyRequired
 		}
 	case ResolveRelease:
@@ -232,14 +251,41 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, sessionID uuid.UUID,
 		detail := map[string]any{"action": in.Action, "recorded_energy_wh": l.energy, "billed_before_rwf": billed}
 		switch in.Action {
 		case ResolveSettle:
-			final := *in.FinalEnergyWh
-			if final < l.energy {
+			stop, at, err := storedStop(ctx, tx, l)
+			if err != nil {
+				return err
+			}
+			var (
+				final   int64
+				problem string
+			)
+			detail["reading"] = "staff"
+			switch {
+			case stop != nil:
+				detail["reading"] = "charger"
+				final, problem = finalEnergy(l, *stop)
+				if in.FinalEnergyWh != nil && *in.FinalEnergyWh != final {
+					return energyMismatch(final, *in.FinalEnergyWh)
+				}
+			case in.FinalEnergyWh == nil:
+				return ErrFinalEnergyRequired
+			case *in.FinalEnergyWh < l.energy:
 				return ErrFinalEnergyBelowRecorded
+			default:
+				final, at = *in.FinalEnergyWh, s.clock.Now()
 			}
 			if l.holdID == nil {
 				return ErrNoHold
 			}
-			if err := s.settle(ctx, tx, l, final, nil, stopReasonAdminSettled, true, s.clock.Now()); err != nil {
+			if problem != "" {
+				if err := s.meterAnomaly(ctx, tx, l, problem, *stop); err != nil {
+					return err
+				}
+			}
+			if stop != nil && *stop < 0 {
+				stop = nil // not a register value; the column refuses it
+			}
+			if err := s.settle(ctx, tx, l, final, stop, stopReasonAdminSettled, true, at); err != nil {
 				return err
 			}
 			detail["final_energy_wh"] = final
@@ -265,6 +311,25 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, sessionID uuid.UUID,
 	}
 	s.changed(sessionID)
 	return s.load(ctx, s.pool, sessionID)
+}
+
+// storedStop reads the charger's final register and stop time for session l
+// from the gateway's record. It is set while the session is still pending when
+// the sink could not settle from it, or has not yet. nil: no stop was received.
+func storedStop(ctx context.Context, tx pgx.Tx, l live) (stop *int64, at time.Time, err error) {
+	if l.txID == nil || l.meterStart == nil {
+		return nil, time.Time{}, nil
+	}
+	err = tx.QueryRow(ctx, `SELECT meter_stop_wh, stopped_at FROM ocpp_transactions
+		WHERE ocpp_tx_id = $1 AND charger_id = $2 AND meter_stop_wh IS NOT NULL AND stopped_at IS NOT NULL`,
+		*l.txID, l.chargerID).Scan(&stop, &at)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, time.Time{}, nil
+	}
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("sessions: reading the charger's final reading: %w", err)
+	}
+	return stop, at, nil
 }
 
 // release completes the locked reconciliation_pending session l with what is
