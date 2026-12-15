@@ -224,7 +224,7 @@ cmd_start() {
 
 	if ! ours web; then
 		[[ -d "${ROOT}/web/node_modules" ]] || (cd "${ROOT}/web" && pnpm install --frozen-lockfile)
-		(cd "${ROOT}/web" && WEB_PORT="${WEB_PORT}" launch web pnpm exec vite --host 127.0.0.1)
+		(cd "${ROOT}/web" && WEB_PORT="${WEB_PORT}" API_PORT="${API_PORT}" launch web pnpm exec vite --host 127.0.0.1)
 		wait_port "${WEB_PORT}" "the web server"
 	fi
 

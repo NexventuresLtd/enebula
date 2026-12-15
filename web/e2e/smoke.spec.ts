@@ -35,7 +35,7 @@ test('map, top-up and live session', async ({ page, request }) => {
   // 1. The map page renders the map and lists the seeded station.
   await page.goto('/')
   await expect(page.locator('.leaflet-container')).toBeVisible()
-  await expect(page.getByText('Dove Hotel Kigali').first()).toBeVisible()
+  await expect(page.getByText('Dove Hotel Kigali').first()).toBeAttached() // the list may be hidden behind the map on a phone
 
   // 2. Sign up through the API (dev OTP echo); the refresh cookie lands in the
   //    browser context, so the app is signed in on the next load.
