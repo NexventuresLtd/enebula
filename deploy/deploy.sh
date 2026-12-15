@@ -241,7 +241,18 @@ if ((LOCAL_HOST)); then
     systemctl enable --now postgresql >/dev/null 2>&1 || true
     sleep 3
   fi
-  pg_super -d postgres -tAc "select 1" >/dev/null 2>&1 || die "cannot reach PostgreSQL on port $DB_PORT as the postgres superuser (is the cluster running? pg_lsclusters)"
+  # peer login as the OS user postgres failed (another cluster, a different socket): if DATABASE_URL's own user is a
+  # superuser (e.g. postgres:password@127.0.0.1), administer through that login instead
+  if ! (cd / && pg_super -d postgres -tAc "select 1") >/dev/null 2>&1 \
+     && [[ "$(PGPASSWORD="$DB_PASS" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d postgres -w -tAc "select rolsuper from pg_roles where rolname = current_user" 2>/dev/null)" == t ]]; then
+    pg_super() { PGPASSWORD="$DB_PASS" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -w -q -v ON_ERROR_STOP=1 -v u="$DB_USER" -v pw="$DB_PASS" -v db="$DB_NAME" "$@"; }
+    ok "administering PostgreSQL as $DB_USER (a superuser) over TCP"
+  fi
+  if ! PGERR="$(cd / && pg_super -d postgres -tAc "select 1" 2>&1 >/dev/null)"; then
+    echo "$PGERR" >&2
+    command -v pg_lsclusters >/dev/null && { echo "installed clusters (version cluster port status):" >&2; pg_lsclusters >&2 || true; }
+    die "cannot reach PostgreSQL on port $DB_PORT as the postgres superuser. Start the cluster (sudo pg_ctlcluster <ver> <name> start) or put the port shown above in DATABASE_URL"
+  fi
   SERVER_NUM="$(pg_super -d postgres -tAc "show server_version_num")"
   (( SERVER_NUM >= PG_MAJOR * 10000 )) || die "PostgreSQL on port $DB_PORT is version $SERVER_NUM; the schema needs PostgreSQL $PG_MAJOR (uuidv7()). Install postgresql-$PG_MAJOR (a second cluster listens on 5433: put that port in DATABASE_URL) or upgrade"
   if [[ -z "$(pg_super -d postgres -tA <<<"SELECT 1 FROM pg_available_extensions WHERE name = 'postgis'")" ]]; then
