@@ -32,6 +32,12 @@ const History = lazy(() => import('../features/customer/History'))
 // Admin and partner screens are their own chunks (recharts is only in the dashboard's).
 const AdminDashboard = lazy(() => import('../features/admin/Dashboard'))
 const AdminChargers = lazy(() => import('../features/admin/Chargers'))
+const AdminStations = lazy(() => import('../features/admin/Stations'))
+const AdminSessions = lazy(() => import('../features/admin/Sessions'))
+const AdminPayments = lazy(() => import('../features/admin/Payments'))
+const AdminCustomers = lazy(() => import('../features/admin/Customers'))
+const AdminOrganizations = lazy(() => import('../features/admin/Organizations'))
+const AdminAudit = lazy(() => import('../features/admin/AuditLog'))
 const AdminChargerDetail = lazy(() => import('../features/admin/ChargerDetail'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
@@ -105,14 +111,14 @@ export const routes: RouteObject[] = [
             element: <AdminShell />,
             children: [
               { index: true, element: page(<AdminDashboard />) },
-              { path: 'stations', element: perm('chargers:read', soon('pages.adminStations')) },
+              { path: 'stations', element: perm('chargers:read', page(<AdminStations />)) },
               { path: 'chargers', element: perm('chargers:read', page(<AdminChargers />)) },
               { path: 'chargers/:id', element: perm('chargers:read', page(<AdminChargerDetail />)) },
-              { path: 'sessions', element: perm('chargers:read', soon('pages.adminSessions')) },
-              { path: 'payments', element: perm('finance:read', soon('pages.adminPayments')) },
-              { path: 'customers', element: perm('customers:read', soon('pages.adminCustomers')) },
-              { path: 'organizations', element: perm('orgs:write', soon('pages.adminOrganizations')) },
-              { path: 'audit', element: perm('audit:read', soon('pages.adminAudit')) },
+              { path: 'sessions', element: perm('chargers:read', page(<AdminSessions />)) },
+              { path: 'payments', element: perm('finance:read', page(<AdminPayments />)) },
+              { path: 'customers', element: perm('customers:read', page(<AdminCustomers />)) },
+              { path: 'organizations', element: perm('orgs:write', page(<AdminOrganizations />)) },
+              { path: 'audit', element: perm('audit:read', page(<AdminAudit />)) },
             ],
           },
         ],
