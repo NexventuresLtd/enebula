@@ -331,28 +331,30 @@ func TestAdjust_Limits(t *testing.T) {
 	_, err = e.adjust(w, -1001, "adj-below-zero")
 	require.ErrorIs(t, err, wallet.ErrInsufficientFunds, "never below zero")
 
-	// An admin correction is limited by the total, not by what is available,
-	// so it may cut into held money.
-	en, err := e.adjust(w, -900, "adj-into-held")
+	// A staff debit may not take money held for a session: at most what is
+	// available (200 here), with no way around it.
+	_, err = e.adjust(w, -201, "adj-into-held")
+	require.ErrorIs(t, err, wallet.ErrInsufficientFunds, "held money is not staff's to take")
+	assert.Equal(t, wallet.Balance{Total: 1000, Held: 800, Available: 200}, e.balance(w))
+	en, err := e.adjust(w, -200, "adj-available")
 	require.NoError(t, err)
 	assert.Equal(t, "adjustment", en.Type)
-	assert.Equal(t, int64(-900), en.Amount)
-	assert.Equal(t, int64(100), en.BalanceAfter)
-	assert.Equal(t, wallet.Balance{Total: 100, Held: 800, Available: 0}, e.balance(w), "available never shows negative")
+	assert.Equal(t, int64(-200), en.Amount)
+	assert.Equal(t, int64(800), en.BalanceAfter)
 
 	en, err = e.adjust(w, 50, "adj-up")
 	require.NoError(t, err)
-	assert.Equal(t, int64(150), en.BalanceAfter)
+	assert.Equal(t, int64(850), en.BalanceAfter)
 
-	// The hold now covers more than the wallet holds: the take is capped by
-	// the balance, so it cannot go negative.
-	taken, en, err := e.deductAgainstHold(h.ID, 500, "dah-capped-by-balance")
+	// Replaying the debit returns the original, though 200 is no longer available.
+	en, err = e.adjust(w, -200, "adj-available")
 	require.NoError(t, err)
-	assert.Equal(t, int64(150), taken)
-	assert.Equal(t, int64(-150), en.Amount)
-	assert.Equal(t, int64(0), en.BalanceAfter)
-	consumed, _ := e.holdState(h.ID)
-	assert.Equal(t, int64(150), consumed)
+	assert.Equal(t, int64(800), en.BalanceAfter)
+
+	// The session can still use all of its hold.
+	taken, _, err := e.deductAgainstHold(h.ID, 800, "dah-whole-hold")
+	require.NoError(t, err)
+	assert.Equal(t, int64(800), taken)
 	require.NoError(t, e.svc.Verify(e.ctx, w))
 }
 

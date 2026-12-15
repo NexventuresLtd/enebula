@@ -89,13 +89,12 @@ func (s *Service) Refund(ctx context.Context, tx pgx.Tx, walletID uuid.UUID, amo
 }
 
 // Adjust applies a signed staff correction (non-zero). A negative adjustment
-// is limited by the balance, not by what is available: it may cut into held
-// money (DeductAgainstHold then caps at the balance), but never below zero.
+// may only take what is available: never money held for a session.
 func (s *Service) Adjust(ctx context.Context, tx pgx.Tx, walletID uuid.UUID, signed int64, key string, ref Ref) (Entry, error) {
 	if signed == 0 || signed == math.MinInt64 {
 		return Entry{}, ErrInvalidAmount
 	}
-	return s.post(ctx, tx, posting{walletID: walletID, typ: TypeAdjustment, amount: signed, key: key, ref: ref, limit: limitTotal})
+	return s.post(ctx, tx, posting{walletID: walletID, typ: TypeAdjustment, amount: signed, key: key, ref: ref, limit: limitAvailable})
 }
 
 // Reverse writes the mirror of entry entryID (amount negated, tied to it by

@@ -130,8 +130,8 @@ func lockHold(ctx context.Context, tx pgx.Tx, holdID uuid.UUID) (Hold, Balance, 
 
 // DeductAgainstHold charges up to amount (> 0) from the hold's wallet and
 // consumes it from the hold. It takes min(amount, hold remaining, balance):
-// never more than the hold has left, and never below zero even when an
-// adjustment cut into the held money. It returns the amount taken; when
+// never more than the hold has left, and never below zero even when a
+// reversed top-up cut into the held money. It returns the amount taken; when
 // nothing can be taken it is 0 with no entry. The charge entry names the
 // hold's session.
 //

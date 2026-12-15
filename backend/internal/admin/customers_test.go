@@ -301,3 +301,34 @@ func TestCustomers_ServiceScope(t *testing.T) {
 	require.NotNil(t, d.Wallet)
 	assert.EqualValues(t, 5000, d.Wallet.BalanceRWF)
 }
+
+// Money held for a charging session cannot be debited by staff: the refusal
+// says how much is held and how much is available.
+func TestWalletAdjust_DebitRefusedAboveAvailable(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Held Hotel")
+	u, w, _ := e.customer()
+	e.topUp(u, w, 3000)
+	e.charging(s, u) // holds the whole 3000
+	e.topUp(u, w, 2000)
+	require.Equal(t, wallet.Balance{Total: 5000, Held: 3000, Available: 2000}, e.balance(w))
+	tok := e.admin()
+
+	r := e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": -2001, "reason": "Duplicate credit"},
+		header("Idempotency-Key", "held-1"))
+	require.Equal(t, http.StatusConflict, r.status, "%s", r.raw)
+	assert.Equal(t, "insufficient_funds", r.code())
+	er := r.body["error"].(map[string]any)
+	assert.EqualValues(t, 3000, er["held_rwf"])
+	assert.EqualValues(t, 2000, er["available_rwf"])
+	assert.NotEmpty(t, er["request_id"])
+	assert.Empty(t, e.auditRows("wallet.adjust"))
+
+	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": -2001, "reason": "Duplicate credit", "force": true},
+		header("Idempotency-Key", "held-2"))
+	assert.Equal(t, http.StatusBadRequest, r.status, "there is no override")
+	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": -2000, "reason": "Duplicate credit"},
+		header("Idempotency-Key", "held-3"))
+	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
+	assert.Equal(t, wallet.Balance{Total: 3000, Held: 3000, Available: 0}, e.balance(w))
+}

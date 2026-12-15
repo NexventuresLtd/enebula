@@ -2,6 +2,7 @@ package admin
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -17,9 +18,14 @@ import (
 var (
 	errKeyRequired = httpx.NewError(http.StatusUnprocessableEntity, "idempotency_key_required",
 		"Send an Idempotency-Key header (1 to 128 visible characters) so a retry cannot apply the change twice.")
-	errInsufficientFunds = conflict("insufficient_funds", "The wallet does not hold enough to take that amount.")
-	errKeyConflict       = conflict("idempotency_conflict", "This Idempotency-Key was already used for a different change.")
+	errKeyConflict = conflict("idempotency_conflict", "This Idempotency-Key was already used for a different change.")
 )
+
+// errNotAvailable refuses a debit above the available balance, with the
+// wallet's amounts at that moment.
+type errNotAvailable struct{ held, available int64 }
+
+func (errNotAvailable) Error() string { return "admin: debit above the available balance" }
 
 // idempotencyKey reads the Idempotency-Key header: 1 to 128 visible ASCII characters.
 func idempotencyKey(c fiber.Ctx) (string, error) {
@@ -42,8 +48,9 @@ const adjustNote = "Adjustment by Enebula support"
 // handleAdjust applies a signed staff correction to a customer's wallet with
 // wallet.Adjust (an adjustment entry under the deterministic key
 // admin-adjust:<customer>:<Idempotency-Key>), audited in the same
-// transaction. A debit never takes the balance below zero (409
-// insufficient_funds). The wallet row is locked before the key is looked up,
+// transaction. A debit takes at most the available balance, never money held
+// for a session (409 insufficient_funds with held_rwf and available_rwf);
+// there is no override. The wallet row is locked before the key is looked up,
 // so a retry (even a concurrent one) returns the original entry and writes
 // neither a second entry nor a second audit row; the same key with another
 // amount or reason is 409 idempotency_conflict.
@@ -113,7 +120,14 @@ func (s *Service) handleAdjust(c fiber.Ctx) error {
 			wallet.Ref{Note: adjustNote, CreatedBy: &p.UserID})
 		switch {
 		case errors.Is(err, wallet.ErrInsufficientFunds):
-			return errInsufficientFunds
+			// Under the wallet lock, so these are the amounts that refused it.
+			var total, held int64
+			if err := tx.QueryRow(c.Context(), `SELECT w.balance, (SELECT coalesce(sum(h.amount - h.consumed), 0)::bigint
+				FROM wallet_holds h WHERE h.wallet_id = w.id AND h.released_at IS NULL) FROM wallets w WHERE w.id = $1`,
+				walletID).Scan(&total, &held); err != nil {
+				return err
+			}
+			return errNotAvailable{held: held, available: max(total-held, 0)}
 		case errors.Is(err, wallet.ErrIdempotencyConflict):
 			return errKeyConflict
 		case errors.Is(err, wallet.ErrBalanceOverflow), errors.Is(err, wallet.ErrInvalidAmount):
@@ -129,6 +143,12 @@ func (s *Service) handleAdjust(c fiber.Ctx) error {
 			"balance_after": entry.BalanceAfter, "reason": reason,
 		})
 	})
+	var short errNotAvailable
+	if errors.As(err, &short) {
+		return failWith(c, http.StatusConflict, "insufficient_funds", fmt.Sprintf(
+			"Only %d RWF is available to take; %d RWF is held for a charging session.", short.available, short.held),
+			fiber.Map{"held_rwf": short.held, "available_rwf": short.available})
+	}
 	if err != nil {
 		return err
 	}
