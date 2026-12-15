@@ -153,6 +153,10 @@ The watchdog interrupts every active session whose charger is marked `connected 
 mark the first instance's chargers disconnected and its watchdog would interrupt their sessions. Run exactly one API
 (gateway) process per database; horizontal scaling needs connection ownership per instance first.
 
+The realtime hub (client WebSocket, `docs/realtime.md`) relies on the same constraint: it is in-process, so an event
+reaches only the sockets of the process that produced it. A second process would need Redis pub/sub fan-out behind
+`realtime.Publisher` first.
+
 ## 9. Open items
 
 - The session limits in the seed (720 min / 84,000 Wh) are placeholders for the owner to confirm (R50).
