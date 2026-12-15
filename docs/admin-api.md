@@ -50,7 +50,11 @@ Enebula staff only (`403` for those three roles).
 ### `GET /admin/dashboard`
 
 `chargers:read`, network. Today and this month are Africa/Kigali periods. Revenue is what completed sessions charged,
-never top-up volume.
+never top-up volume; revenue and energy count on the day the session was settled.
+
+**The four revenue fields are `null` for a caller without `finance:read`** (support_agent): hide the card, do not show 0.
+Sessions on simulated chargers and payments through the simulator are left out of every figure here and shown only in
+`simulated`.
 
 ```json
 {"data": {
@@ -62,6 +66,8 @@ never top-up volume.
   "active_sessions": 1,
   "energy_today_wh": 1234, "revenue_today_rwf": 432, "revenue_month_rwf": 1482,
   "customers": 2, "failed_payments_today": 1,
+  "simulated": {"active_sessions": 0, "energy_today_wh": 0, "revenue_today_rwf": 0, "revenue_month_rwf": 0,
+    "failed_payments_today": 0},
   "alerts": {"open": 1, "latest": [{"...": "an Alert, see Alerts; at most 5"}]}
 }}
 ```
@@ -281,7 +287,13 @@ The customer sees the entry as "Adjustment by Enebula support", never the reason
 
 `201` when applied; `200` with `"replayed": true` for a repeat of the same request (the original entry).
 Errors: `422 idempotency_key_required`, `409 idempotency_conflict` (key already used with another amount or reason),
-`409 insufficient_funds` (a debit never goes below zero).
+`409 insufficient_funds`: a debit may take at most the **available** balance, never money held for a charging session.
+There is no override; wait for the session to end. The error then carries both amounts:
+
+```json
+{"error": {"code": "insufficient_funds", "message": "string", "request_id": "string", "held_rwf": 3000,
+  "available_rwf": 2000}}
+```
 
 ### `POST /admin/customers/:id/suspend`
 
@@ -313,14 +325,50 @@ excluded); both optional. `?format=csv`.
 {"data": {
   "from": "time | null", "to": "time | null",
   "payment_volume_rwf": 5000, "successful_payments": 1,
+  "refunds_rwf": 0, "refunded_payments": 0, "refunds_not_reversed_rwf": 0,
   "recognized_revenue_rwf": 432, "completed_sessions": 1, "energy_wh": 1234, "unbilled_rwf": 0,
+  "billed_unfinished_rwf": 0, "opening_billed_unfinished_rwf": 0,
+  "adjustment_credits_rwf": 0, "adjustment_debits_rwf": 0, "other_movements_rwf": 0,
+  "opening_liability_rwf": 0, "closing_liability_rwf": 4568,
   "wallet_liabilities_rwf": 4568, "wallets": 1,
-  "refunds_rwf": 0, "refunded_payments": 0, "refund_shortfall_rwf": 0
+  "simulated": {
+    "payment_volume_rwf": 0, "successful_payments": 0,
+    "refunds_rwf": 0, "refunded_payments": 0, "refunds_not_reversed_rwf": 0,
+    "recognized_revenue_rwf": 0, "completed_sessions": 0, "energy_wh": 0, "unbilled_rwf": 0,
+    "billed_unfinished_rwf": 0, "opening_billed_unfinished_rwf": 0, "net_wallet_rwf": 0
+  }
 }}
 ```
 
-Never label `payment_volume_rwf` as revenue. `wallet_liabilities_rwf` is the balance owed to customers now; the period
-does not change it. `refund_shortfall_rwf` is refunded money the customer had already spent.
+All amounts are positive or zero, except `other_movements_rwf` and `simulated.net_wallet_rwf`, which are signed. Each
+movement counts on the date it was written to the wallet ledger, so a closed month never changes: a December refund of a
+November top-up is a December refund, and November's volume stays.
+
+| Field | Meaning |
+|---|---|
+| `payment_volume_rwf`, `successful_payments` | top-ups credited to wallets in the period. Never label this revenue |
+| `refunds_rwf`, `refunded_payments` | top-ups refunded by the provider and taken back out of the wallet in the period |
+| `refunds_not_reversed_rwf` | refunded by the provider in the period but **not** taken back (the customer had spent it). Not part of `refunds_rwf`, and not in the sum below: no wallet moved |
+| `recognized_revenue_rwf`, `completed_sessions`, `energy_wh`, `unbilled_rwf` | sessions settled in the period; `unbilled_rwf` is not part of the revenue |
+| `billed_unfinished_rwf` | already taken from wallets for sessions not yet settled at the end of the period; not revenue yet |
+| `opening_billed_unfinished_rwf` | the same, at the start of the period (0 without `from`) |
+| `adjustment_credits_rwf`, `adjustment_debits_rwf` | staff wallet adjustments, up and down |
+| `other_movements_rwf` | any other ledger entry, net; normally 0 |
+| `opening_liability_rwf`, `closing_liability_rwf` | what all wallets held at the start and at the end of the period |
+| `wallet_liabilities_rwf`, `wallets` | what all wallets hold **now**; the period does not change it. Equals `closing_liability_rwf` without `to` |
+| `simulated` | simulated sessions and simulator payments, left out of every flow above. `net_wallet_rwf` is what they left in the wallets, which the liability figures do include |
+
+The figures add up exactly:
+
+```
+closing_liability = opening_liability
+  + payment_volume - refunds
+  - recognized_revenue - (billed_unfinished - opening_billed_unfinished)
+  + adjustment_credits - adjustment_debits + other_movements
+  + simulated.net_wallet
+```
+
+In the CSV the simulated rows are named `simulated_<field>`.
 
 ### `GET /admin/finance/reconciliation`
 
