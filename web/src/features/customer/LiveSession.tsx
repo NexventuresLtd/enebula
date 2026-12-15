@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useParams } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
@@ -19,17 +18,16 @@ import { receiptPath, stationChargePath } from './paths'
 import { phaseOf, stopReasonKey, type SessionPhase } from './sessionState'
 import { StaleNote } from './StaleNote'
 import { formatPricePerKwh } from './stationFormat'
-import { sessionKey, useSession } from './useSession'
+import { useSession } from './useSession'
 import { useNow } from './useNow'
 
 const PHASE_ICON = { starting: ClockIcon, charging: BoltIcon, stopping: ClockIcon, interrupted: AlertIcon, finalising: ClockIcon, completed: CheckCircleIcon, failed: AlertIcon, unknown: ClockIcon } as const
 const PHASE_TONE = { starting: 'warning', charging: 'brand', stopping: 'warning', interrupted: 'warning', finalising: 'warning', completed: 'success', failed: 'danger', unknown: 'neutral' } as const
 
 /** The screen of one charging session, kept live (see useSession). */
-function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch }: { session: SessionDto; dataUpdatedAt: number; live: string; refreshFailed: boolean; refetch: () => void }) {
+function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch, begin, applyResponse }: { session: SessionDto; dataUpdatedAt: number; live: string; refreshFailed: boolean; refetch: () => void; begin: () => number; applyResponse: (startedAt: number, data: SessionDto) => void }) {
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
-  const qc = useQueryClient()
   const serverPhase = phaseOf(session.state)
 
   // Stop: what the person asked for, and what the server has said about it.
@@ -66,9 +64,10 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch }: {
     setStopBusy(true)
     setStopError(null)
     setRefused(false)
+    const startedAt = begin()
     try {
       const updated = await api.post<SessionDto>(`/charging/sessions/${encodeURIComponent(session.id)}/stop`)
-      qc.setQueryData(sessionKey(session.id), updated)
+      applyResponse(startedAt, updated)
       setStopTapped(true)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'not_stoppable') {
@@ -194,7 +193,7 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch }: {
 export default function LiveSession() {
   const { t } = useTranslation()
   const { id = '' } = useParams()
-  const { query, live, notFound } = useSession(id)
+  const { query, live, notFound, begin, applyResponse } = useSession(id)
 
   let body
   if (query.isPending) body = <LoadingBlock lines={6} />
@@ -211,7 +210,7 @@ export default function LiveSession() {
     )
   else if (!query.data) body = <ErrorState title={t('session.loadFailed')} message={errorMessage(t, query.error)} onRetry={() => void query.refetch()} />
   else {
-    body = <SessionView session={query.data} dataUpdatedAt={query.dataUpdatedAt} live={live} refreshFailed={query.isRefetchError} refetch={() => void query.refetch()} />
+    body = <SessionView session={query.data} dataUpdatedAt={query.dataUpdatedAt} live={live} refreshFailed={query.isRefetchError} refetch={() => void query.refetch()} begin={begin} applyResponse={applyResponse} />
   }
 
   return (

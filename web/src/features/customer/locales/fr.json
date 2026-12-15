@@ -299,7 +299,10 @@
     "toWallet": "Retour au portefeuille",
     "notFound": "Nous n’avons pas trouvé ce paiement.",
     "notFoundHint": "Vérifiez le lien, ou lancez une nouvelle recharge depuis votre portefeuille.",
-    "loadFailed": "Impossible de charger ce paiement."
+    "loadFailed": "Impossible de charger ce paiement.",
+    "stillWaitingTitle": "Toujours en attente.",
+    "stillWaiting": "Vous pouvez quitter cette page ; votre solde sera mis à jour dès que le paiement sera confirmé.",
+    "checkAgain": "Vérifier à nouveau"
   },
   "charge": {
     "vatIncluded": "Le prix comprend la TVA.",
@@ -309,8 +312,6 @@
     "start": "Démarrer la recharge",
     "starting": "Démarrage…",
     "holdNote": "Pendant la recharge, une partie de votre solde est réservée. La part inutilisée est libérée à la fin de la session.",
-    "needsQr": "La borne a besoin de son code QR pour démarrer. Si elle refuse, scannez le code QR sur la borne.",
-    "scanQr": "Scanner le code QR",
     "notFree": "Ce connecteur n’est pas libre pour le moment.",
     "chooseAnother": "Choisir un autre connecteur",
     "loadFailed": "Impossible de charger cette borne.",
@@ -320,7 +321,8 @@
     "connectorGoneTitle": "Connecteur introuvable",
     "connectorGoneBody": "Ce connecteur n’est plus listé dans la station.",
     "whichChargerTitle": "Quelle borne ?",
-    "whichChargerBody": "Scannez le code QR de la borne, ou choisissez une station sur la carte."
+    "whichChargerBody": "Scannez le code QR de la borne, ou choisissez une station sur la carte.",
+    "pinLockedHelp": "Si vous avez oublié votre code PIN, écrivez à info@enebularw.com. Vous pourrez réessayer plus tard."
   },
   "session": {
     "state": {

@@ -29,7 +29,7 @@ import { useWallet, walletKey } from './useWallet'
 import type { ConnectorDto, StationDto } from './stationTypes'
 
 /** What goes wrong at start, by API error code, and what the person can do next. */
-const NEEDS_TOP_UP = new Set(['balance_too_low', 'pin_locked'])
+const NEEDS_TOP_UP = new Set(['balance_too_low'])
 const NEEDS_OTHER_CONNECTOR = new Set(['connector_busy', 'connector_unavailable', 'connector_reserved', 'charger_offline', 'tariff_unavailable', 'qr_mismatch'])
 
 type Target =
@@ -105,21 +105,22 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
     try {
       const session = await api.post<SessionDto>(
         '/charging/sessions',
-        { connector_id: connector.id, qr_token: qr ?? '', pin },
-        { idempotencyKey: intent.current.get(connector.id) },
+        { connector_id: connector.id, pin, ...(qr ? { qr_token: qr } : {}) },
+        // The PIN is part of the intent: an edited PIN is a new request and gets a new key.
+        { idempotencyKey: intent.current.get(`${connector.id}|${pin}`) },
       )
       intent.current.settle()
       qc.setQueryData(sessionKey(session.id), session)
       void qc.invalidateQueries({ queryKey: walletKey })
       navigate(sessionPath(session.id), { replace: true })
     } catch (err) {
-      if (isDefinitiveRefusal(err)) intent.current.settle()
+      if (isDefinitiveRefusal(err)) {
+        intent.current.settle()
+        setPin('') // kept only for a retry after no answer
+      }
       const code = err instanceof ApiError ? err.code : 'network_error'
       setFailure({ code, message: chargingErrorMessage(t, err) })
-      if (code === 'wrong_pin') {
-        setPin('')
-        pinRef.current?.focus()
-      }
+      if (code === 'wrong_pin') pinRef.current?.focus()
     } finally {
       inFlight.current = false
       setBusy(false)
@@ -157,15 +158,6 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         <span className="tabular text-sm font-semibold text-slate-900">{w ? formatRwf(w.balance.available, lng) : '…'}</span>
       </div>
 
-      {!qr && (
-        <div role="note" className="mt-4 rounded-lg border border-slate-300 bg-slate-100 px-3 py-2.5 text-sm text-slate-800">
-          <p>{t('charge.needsQr')}</p>
-          <ButtonLink to="/scan" variant="outline" size="sm" className="mt-2">
-            {t('charge.scanQr')}
-          </ButtonLink>
-        </div>
-      )}
-
       {occupied && (
         <div role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('charge.notFree')}</p>
@@ -185,15 +177,14 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
       {locked && (
         <div role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('errors.pin_locked')}</p>
-          <ButtonLink to="/wallet/topup" variant="outline" size="sm" className="mt-2">
-            {t('wallet.topUp')}
-          </ButtonLink>
+          <p className="mt-1">{t('charge.pinLockedHelp')}</p>
         </div>
       )}
 
       <form onSubmit={submit} noValidate className="mt-5">
         <PinField label={t('charge.pin')} hint={t('charge.pinHint')} value={pin} onChange={setPin} error={pinError} inputRef={pinRef} autoFocus />
         <FormError>{failure?.message}</FormError>
+        {failure?.code === 'pin_locked' && <p className="mb-3 text-sm text-slate-700">{t('charge.pinLockedHelp')}</p>}
         {failure && NEEDS_TOP_UP.has(failure.code) && (
           <ButtonLink to="/wallet/topup" variant="outline" block className="mb-3">
             {t('wallet.topUp')}

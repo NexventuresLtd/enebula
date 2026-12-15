@@ -28,6 +28,8 @@ export interface LiveResourceOptions<T> {
   fromEvent?: (data: unknown) => T | null
   /** The resource will not change any more: stop listening and polling. */
   settled?: (data: T | undefined) => boolean
+  /** Overrides the poll interval while the socket is not open: ms, or false to stop polling for now. */
+  pollMs?: (data: T | undefined) => number | false | undefined
   enabled?: boolean
 }
 
@@ -70,7 +72,9 @@ export function useLiveResource<T>(opts: LiveResourceOptions<T>) {
     },
     refetchInterval: (q) => {
       if (cb.current.settled?.(q.state.data)) return false
-      return live === 'open' ? OPEN_POLL_MS : FALLBACK_POLL_MS
+      if (live === 'open') return OPEN_POLL_MS
+      const custom = cb.current.pollMs?.(q.state.data)
+      return custom === undefined ? FALLBACK_POLL_MS : custom
     },
     refetchIntervalInBackground: false,
   })
@@ -109,5 +113,14 @@ export function useLiveResource<T>(opts: LiveResourceOptions<T>) {
     return () => conn.close()
   }, [enabled, done, topic, eventType, keyJson, qc])
 
-  return { query, live }
+  /** Marks the start of a request of our own (a stop); pass the mark to `applyResponse` with its answer. */
+  const begin = () => ++order.current
+  /** Stores an answer unless an event arrived after the request began (the event is newer). */
+  const applyResponse = (startedAt: number, data: T) => {
+    const event = latestEvent.current
+    if (event && event.order > startedAt) return
+    qc.setQueryData<T>(queryKey, data)
+  }
+
+  return { query, live, begin, applyResponse }
 }

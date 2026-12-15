@@ -25,7 +25,8 @@ import { IntentKey, isDefinitiveRefusal } from './idempotency'
 import { digitsOnly } from './inputs'
 import { topupPaymentPath } from './paths'
 import { minimumFromError, minTopupRwf } from './topupConfig'
-import { paymentKey, usePayment } from './usePayment'
+import { isStillPending, paymentKey, usePayment } from './usePayment'
+import { useNow } from './useNow'
 import { useWallet, walletKey } from './useWallet'
 
 const MAX_AMOUNT_DIGITS = 9
@@ -167,6 +168,8 @@ function PaymentStatus({ id }: { id: string }) {
   const { query, notFound } = usePayment(id)
   const wallet = useWallet(query.data?.status === 'successful')
   const payment = query.data
+  const now = useNow(payment?.status === 'pending', 5000)
+  const stillWaiting = isStillPending(payment, now)
   const status = payment?.status
 
   // The balance and the ledger changed only when the server says the payment succeeded.
@@ -201,7 +204,7 @@ function PaymentStatus({ id }: { id: string }) {
           ) : (
             <p>
               <strong className="block text-base">{t(`topup.outcome.${payment.status}.title`)}</strong>
-              {payment.status === 'successful' && wallet.data
+              {payment.status === 'successful' && wallet.data && !wallet.isFetching && wallet.dataUpdatedAt >= query.dataUpdatedAt
                 ? t('topup.successBalance', { balance: formatRwf(wallet.data.balance.available, lng) })
                 : t(`topup.outcome.${payment.status}.body`)}
             </p>
@@ -239,7 +242,22 @@ function PaymentStatus({ id }: { id: string }) {
               {t('topup.toWallet')}
             </ButtonLink>
           )}
-          {open && <p className="text-center text-sm text-slate-600">{t('topup.leaveHint')}</p>}
+          {open && stillWaiting && (
+            <div role="status" className="rounded-lg bg-slate-100 px-3 py-3 text-sm text-slate-800">
+              <p>
+                <strong>{t('topup.stillWaitingTitle')}</strong> {t('topup.stillWaiting')}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button variant="outline" busy={query.isFetching} onClick={() => void query.refetch()}>
+                  {t('topup.checkAgain')}
+                </Button>
+                <ButtonLink to="/wallet" variant="outline">
+                  {t('topup.toWallet')}
+                </ButtonLink>
+              </div>
+            </div>
+          )}
+          {open && !stillWaiting && <p className="text-center text-sm text-slate-600">{t('topup.leaveHint')}</p>}
         </div>
       </>
     )

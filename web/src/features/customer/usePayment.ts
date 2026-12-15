@@ -7,6 +7,10 @@ export const paymentKey = (id: string) => ['payment', id] as const
 
 /** A payment status the server will not change any more. Unknown statuses count as still open. */
 const TERMINAL = new Set(['successful', 'failed', 'cancelled', 'expired', 'reversed', 'refunded'])
+/** Pending this long: the screen says it is still waiting and stops reading by itself. */
+export const STILL_PENDING_MS = 180_000
+export const isStillPending = (p: PaymentDto | undefined, now = Date.now()) => p !== undefined && !isSettledPayment(p) && now - Date.parse(p.created_at) > STILL_PENDING_MS
+
 export const isSettledPayment = (p: PaymentDto | undefined) => p !== undefined && TERMINAL.has(p.status)
 
 /**
@@ -24,6 +28,7 @@ export function usePayment(id: string) {
     eventType: 'payment.updated',
     accept: (data) => (data as { id?: unknown } | null)?.id === id,
     settled: isSettledPayment,
+    pollMs: (p) => (isStillPending(p) ? false : undefined),
     enabled: userId !== undefined,
   })
   const notFound = query.error instanceof ApiError && query.error.status === 404

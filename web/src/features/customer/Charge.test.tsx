@@ -130,6 +130,7 @@ describe('Charge: the page', () => {
     await waitFor(() => expect(posts).toHaveLength(2))
     expect(posts[1]!.key).toBe(posts[0]!.key)
     await screen.findByText('This connector is in use. Please choose another one.')
+    await enterPin() // a refusal clears the PIN
     await userEvent.click(startButton())
     await waitFor(() => expect(posts).toHaveLength(3))
     expect(posts[2]!.key).not.toBe(posts[0]!.key)
@@ -146,6 +147,38 @@ describe('Charge: the page', () => {
     await userEvent.click(startButton())
     await waitFor(() => expect(router.state.location.pathname).toBe(`/session/${session.id}`))
     expect(posts[1]!.key).toBe(posts[0]!.key)
+  })
+})
+
+describe('Charge: a changed PIN is a new intent', () => {
+  it('a retry with the same PIN after no answer reuses the key; an edited PIN gets a new key', async () => {
+    await openCharge()
+    const posts = serveStart(() => HttpResponse.error())
+    await enterPin('1234')
+    await userEvent.click(startButton())
+    await screen.findByText('Could not reach the server.')
+    await waitFor(() => expect(startButton()).toBeEnabled())
+    await userEvent.click(startButton())
+    await waitFor(() => expect(posts).toHaveLength(2))
+    expect(posts[1]!.key).toBe(posts[0]!.key)
+    expect(pinInput().value).toBe('1234') // kept for the retry
+    await userEvent.type(pinInput(), '{Backspace}9')
+    await userEvent.click(startButton())
+    await waitFor(() => expect(posts).toHaveLength(3))
+    expect(posts[2]!.body.pin).toBe('1239')
+    expect(posts[2]!.key).not.toBe(posts[0]!.key)
+  })
+
+  it.each([
+    ['no_pin', 400],
+    ['balance_too_low', 402],
+    ['connector_busy', 409],
+  ])('the PIN is cleared after a definitive refusal (%s)', async (code, status) => {
+    await openCharge()
+    serveStart(() => apiError(status, code))
+    await enterPin('1234')
+    await userEvent.click(startButton())
+    await waitFor(() => expect(pinInput().value).toBe(''))
   })
 })
 
@@ -188,7 +221,8 @@ describe('Charge: refusals, by error code', () => {
     await userEvent.click(startButton())
     const message = await screen.findByText('Your wallet is locked after 3 wrong PINs. Top up to unlock it.')
     expect(message.closest('[role="alert"]')).not.toBeNull()
-    expect(screen.getByRole('link', { name: 'Top up' })).toHaveAttribute('href', '/wallet/topup')
+    expect(screen.queryByRole('link', { name: 'Top up' })).toBeNull() // topping up does not unlock a PIN
+    expect(pinInput().value).toBe('')
   })
 
   it('no_pin: asks to set a PIN first', async () => {
@@ -307,20 +341,30 @@ describe('Charge: from the map (no sticker scanned)', () => {
     return { ...view, connector, station }
   }
 
-  it('shows the station and connector, and says the charger asks for its QR code', async () => {
+  it('shows the station and connector, with Start enabled and no warning about a QR code', async () => {
     await openFromMap()
     expect(await screen.findByText('Dove Hotel Kigali')).toBeInTheDocument()
-    expect(screen.getByText(/The charger needs its QR code/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Scan the QR code' })).toHaveAttribute('href', '/scan')
+    expect(screen.queryByText(/QR code/)).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Scan the QR code' })).toBeNull()
+    expect(startButton()).toBeEnabled()
   })
 
-  it('still lets you try, sending no token: the API decides and its answer is shown', async () => {
+  it('sends no qr_token at all when there is none', async () => {
     const { connector } = await openFromMap()
-    const posts = serveStart(() => apiError(404, 'qr_invalid'))
+    const posts = serveStart(() => apiOk(makeSession(), undefined, 201))
+    await enterPin()
+    await userEvent.click(startButton())
+    await waitFor(() => expect(posts).toHaveLength(1))
+    expect(posts[0]!.body).toEqual({ connector_id: connector.id, pin: '1234' })
+    expect('qr_token' in posts[0]!.body).toBe(false)
+  })
+
+  it('if the API still wants a QR code, its answer is shown translated by code', async () => {
+    await openFromMap()
+    serveStart(() => apiError(404, 'qr_invalid'))
     await enterPin()
     await userEvent.click(startButton())
     expect(await screen.findByText('This QR code is not valid. Scan the code on the charger.')).toBeInTheDocument()
-    expect(posts[0]!.body).toEqual({ connector_id: connector.id, qr_token: '', pin: '1234' })
   })
 
   it('a station that does not exist is not found', async () => {

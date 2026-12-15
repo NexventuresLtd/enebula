@@ -299,7 +299,10 @@
     "toWallet": "Back to the wallet",
     "notFound": "We could not find that payment.",
     "notFoundHint": "Check the link, or start a new top-up from your wallet.",
-    "loadFailed": "Could not load this payment."
+    "loadFailed": "Could not load this payment.",
+    "stillWaitingTitle": "Still waiting.",
+    "stillWaiting": "You can leave this page; your balance updates when the payment is confirmed.",
+    "checkAgain": "Check again"
   },
   "charge": {
     "vatIncluded": "Price includes VAT.",
@@ -309,8 +312,6 @@
     "start": "Start charging",
     "starting": "Starting…",
     "holdNote": "While you charge, part of your balance is held. The unused part is released when the session ends.",
-    "needsQr": "The charger needs its QR code to start. If it refuses, scan the QR code on the charger.",
-    "scanQr": "Scan the QR code",
     "notFree": "This connector is not free right now.",
     "chooseAnother": "Choose another connector",
     "loadFailed": "Could not load this charger.",
@@ -320,7 +321,8 @@
     "connectorGoneTitle": "Connector not found",
     "connectorGoneBody": "This connector is no longer listed at the station.",
     "whichChargerTitle": "Which charger?",
-    "whichChargerBody": "Scan the QR code on the charger, or pick a station on the map."
+    "whichChargerBody": "Scan the QR code on the charger, or pick a station on the map.",
+    "pinLockedHelp": "If you forgot your PIN, contact info@enebularw.com. You can try again later."
   },
   "session": {
     "state": {

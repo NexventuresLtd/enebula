@@ -299,7 +299,10 @@
     "toWallet": "Subira ku ikofi",
     "notFound": "Ntitwabonye ubu bwishyu.",
     "notFoundHint": "Genzura umurongo, cyangwa utangire ubundi bwishyu uvuye mu ikofi yawe.",
-    "loadFailed": "Ntibyashobotse gufungura ubu bwishyu."
+    "loadFailed": "Ntibyashobotse gufungura ubu bwishyu.",
+    "stillWaitingTitle": "Turacyategereje.",
+    "stillWaiting": "Ushobora kuva kuri uru rupapuro; amafaranga yawe azavugururwa ubwishyu bumaze kwemezwa.",
+    "checkAgain": "Ongera urebe"
   },
   "charge": {
     "vatIncluded": "Igiciro kirimo TVA.",
@@ -309,8 +312,6 @@
     "start": "Tangira gushyiramo umuriro",
     "starting": "Biratangira…",
     "holdNote": "Mu gihe ushyiramo umuriro, igice cy’amafaranga yawe kirabikwa. Igice kitakoreshejwe kirarekurwa igihe igikorwa kirangiye.",
-    "needsQr": "Imashini ikeneye QR code yayo kugira ngo itangire. Nibyanga, sikana QR code iri ku mashini.",
-    "scanQr": "Sikana QR code",
     "notFree": "Iki cyuma ntikiri ubusa ubu.",
     "chooseAnother": "Hitamo ikindi cyuma",
     "loadFailed": "Ntibyashobotse gufungura iyi mashini.",
@@ -320,7 +321,8 @@
     "connectorGoneTitle": "Icyuma ntikiboneka",
     "connectorGoneBody": "Iki cyuma ntikikiri ku rutonde rw’iyi sitasiyo.",
     "whichChargerTitle": "Ni iyihe mashini?",
-    "whichChargerBody": "Sikana QR code iri ku mashini, cyangwa uhitemo sitasiyo ku ikarita."
+    "whichChargerBody": "Sikana QR code iri ku mashini, cyangwa uhitemo sitasiyo ku ikarita.",
+    "pinLockedHelp": "Niba wibagiwe PIN yawe, wandikire info@enebularw.com. Ushobora kongera kugerageza nyuma."
   },
   "session": {
     "state": {

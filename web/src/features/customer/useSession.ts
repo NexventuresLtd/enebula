@@ -12,7 +12,7 @@ export const sessionKey = (id: string) => ['session', id] as const
  * not open the session is read every 5 s.
  */
 export function useSession(id: string) {
-  const { query, live } = useLiveResource<SessionDto>({
+  const { query, live, begin, applyResponse } = useLiveResource<SessionDto>({
     queryKey: sessionKey(id),
     fetcher: (signal) => api.get<SessionDto>(`/charging/sessions/${encodeURIComponent(id)}`, { signal }),
     topic: `session:${id}`,
@@ -22,5 +22,5 @@ export function useSession(id: string) {
     settled: isSettledSession,
   })
   const notFound = query.error instanceof ApiError && query.error.status === 404
-  return { query, live, notFound }
+  return { query, live, notFound, begin, applyResponse }
 }

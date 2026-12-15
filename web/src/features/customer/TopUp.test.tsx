@@ -196,7 +196,8 @@ describe('TopUp: the form', () => {
 })
 
 describe('TopUp: after the request', () => {
-  const pending = () => makePayment({ id: 'pay-1', amount: 5000, reference: 'EBC-TOPUP-0001', status: 'pending', phone_masked: '+25078*****01' })
+  const CREATED = new Date().toISOString()
+  const pending = () => makePayment({ created_at: CREATED, id: 'pay-1', amount: 5000, reference: 'EBC-TOPUP-0001', status: 'pending', phone_masked: '+25078*****01' })
 
   async function startPayment(payment: PaymentDto = pending()) {
     const view = await openForm()
@@ -261,6 +262,55 @@ describe('TopUp: after the request', () => {
       await vi.advanceTimersByTimeAsync(20_000)
     })
     expect(reads).toBe(settled) // polling stops once the server has decided
+  })
+
+  it('after 3 minutes pending it says it is still waiting, slows the reads, and "Check again" reads now; the server still decides', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let status = 'pending'
+    let reads = 0
+    server.use(
+      http.get('*/api/v1/payments/pay-1', () => {
+        reads++
+        return apiOk({ ...pending(), status })
+      }),
+    )
+    await startPayment()
+    expect(screen.queryByText(/Still waiting/)).toBeNull()
+    await act(async () => void (await vi.advanceTimersByTimeAsync(181_000)))
+    expect(await screen.findByText(/Still waiting\./)).toBeInTheDocument()
+    expect(screen.queryByText('Top-up successful')).toBeNull()
+    expect(screen.getAllByRole('link', { name: 'Back to the wallet' }).pop()!.getAttribute('href')).toBe('/wallet')
+    const check = screen.getByRole('button', { name: 'Check again' })
+    expect(check.className).toContain('min-h-11')
+    // slowed: no reads every 5 s any more
+    const before = reads
+    await act(async () => void (await vi.advanceTimersByTimeAsync(10_000)))
+    expect(reads).toBe(before)
+    status = 'successful'
+    serveWallet(makeWallet({ balance: { total: 9000, held: 0, available: 9000 } }))
+    await userEvent.click(check)
+    expect(await screen.findByText('Top-up successful')).toBeInTheDocument()
+    expect(screen.queryByText(/Still waiting/)).toBeNull()
+  })
+
+  it('the balance is shown only after the wallet was read again, not from the cache', async () => {
+    server.use(http.get('*/api/v1/payments/pay-1', () => apiOk({ ...pending(), status: 'successful' })))
+    await openForm()
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    server.use(
+      http.get('*/api/v1/wallet', async () => {
+        await held
+        return apiOk(makeWallet({ balance: { total: 20_000, held: 0, available: 20_000 } }))
+      }),
+    )
+    await fill('5000')
+    server.use(http.post('*/api/v1/payments/topups', () => apiOk(pending(), undefined, 201)))
+    await userEvent.click(payButton())
+    expect(await screen.findByText('Top-up successful')).toBeInTheDocument()
+    expect(screen.queryByText(/Your wallet now has/)).toBeNull()
+    release()
+    expect(await screen.findByText('Your wallet now has 20,000 RWF.')).toBeInTheDocument()
   })
 
   it.each([
