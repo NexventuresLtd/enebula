@@ -34,7 +34,9 @@ func TestRecord_ActorFromContext(t *testing.T) {
 	got, ok := audit.ActorFrom(actx)
 	require.True(t, ok)
 	assert.Equal(t, actor, got)
-	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Record(actx, tx, "station.update", "station:x", map[string]any{"fields": []string{"name"}}) }))
+	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error {
+		return audit.Record(actx, tx, "station.update", "station:x", map[string]any{"fields": []string{"name"}})
+	}))
 	r := lastRow(t, pool)
 	require.NotNil(t, r.actor)
 	assert.Equal(t, actor, *r.actor)

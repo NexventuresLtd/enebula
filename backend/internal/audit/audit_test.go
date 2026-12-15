@@ -44,7 +44,9 @@ func TestWrite(t *testing.T) {
 		Count  int       `json:"count"`
 	}
 	in := detail{Kind: "station", Target: uuid.New(), Count: 2}
-	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Write(ctx, tx, actor, "qr.issue", "station:"+in.Target.String(), in) }))
+	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error {
+		return audit.Write(ctx, tx, actor, "qr.issue", "station:"+in.Target.String(), in)
+	}))
 
 	r := lastRow(t, pool)
 	require.NotNil(t, r.actor)
