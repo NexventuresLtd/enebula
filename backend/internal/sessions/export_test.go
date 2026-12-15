@@ -38,4 +38,6 @@ const (
 	StopRetryDelay    = stopRetryDelay
 	MaxOrphanAttempts = maxOrphanAttempts
 	MaxOrphansPerPass = maxOrphansPerPass
+	AutoStopCap       = autoStopCap
+	LostContactDefer  = lostContactDefer
 )

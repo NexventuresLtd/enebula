@@ -73,6 +73,8 @@ type Service struct {
 	// stopping holds the sessions whose RemoteStop loop is running, so the
 	// watchdog never starts a second one beside Stop's (under mu).
 	stopping map[uuid.UUID]bool
+	// orphans holds the orphan transactions whose RemoteStop is in flight.
+	orphans map[int]bool
 
 	beforeLock    func()                                          // tests only (export_test.go)
 	retryWait     func(ctx context.Context, d time.Duration) bool // waits between RemoteStop tries
@@ -96,11 +98,12 @@ func NewService(o Options) (*Service, error) {
 		return nil, errors.New("sessions: OCPPCommandTimeout and OfflineAfter must be positive")
 	case o.Cfg.StartTimeout <= o.Cfg.OCPPCommandTimeout+cmdGrace:
 		return nil, errors.New("sessions: StartTimeout must exceed OCPPCommandTimeout plus the command grace")
-	case o.Cfg.InterruptedGrace <= 0 || o.Cfg.LowBalanceStopRWF < 0:
-		return nil, errors.New("sessions: InterruptedGrace must be positive and LowBalanceStopRWF not negative")
+	case o.Cfg.InterruptedGrace <= 0 || o.Cfg.ReconcileInterval <= 0 || o.Cfg.LowBalanceStopRWF < 0:
+		return nil, errors.New("sessions: InterruptedGrace and ReconcileInterval must be positive and LowBalanceStopRWF not negative")
 	}
 	s := &Service{pool: o.Pool, wallet: o.Wallet, qr: o.QR, cmd: o.Commander, resv: o.Reservations,
-		rcpt: o.Receipts, clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop(), stopping: map[uuid.UUID]bool{}}
+		rcpt: o.Receipts, clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop(), stopping: map[uuid.UUID]bool{},
+		orphans: map[int]bool{}}
 	if s.resv == nil {
 		s.resv = NoReservations{}
 	}
@@ -169,6 +172,24 @@ func (s *Service) releaseStop(sessionID uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.stopping, sessionID)
+}
+
+// claimOrphan marks an orphan transaction's RemoteStop as in flight; false
+// when one already is.
+func (s *Service) claimOrphan(txID int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.orphans[txID] {
+		return false
+	}
+	s.orphans[txID] = true
+	return true
+}
+
+func (s *Service) releaseOrphan(txID int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.orphans, txID)
 }
 
 // sleepCtx waits d, or less when ctx ends first (then false).

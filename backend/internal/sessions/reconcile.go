@@ -130,15 +130,21 @@ type orphan struct {
 	attempt   int
 }
 
-// stopOrphans is step 4 of ReconcileInterrupted.
+// stopOrphans is step 4 of ReconcileInterrupted. Only orphans on connected
+// chargers are selected (an offline charger cannot be reached and must not
+// use up its attempts), least recently attempted first, then oldest, so the
+// same rows are not picked every pass; one whose RemoteStop is still in
+// flight is skipped. The alert is raised here; the attempt is counted when
+// the command was actually sent (stopOrphan).
 func (s *Service) stopOrphans(ctx context.Context) (int, error) {
 	if s.cmd == nil {
 		return 0, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT t.ocpp_tx_id, t.charger_id, a.session_id, att.n
 		FROM ocpp_transactions t
+		JOIN chargers ch ON ch.id = t.charger_id AND ch.connected
 		LEFT JOIN charging_authorizations a ON a.id_tag = t.id_tag
-		CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM charger_events e
+		CROSS JOIN LATERAL (SELECT count(*)::int AS n, max(e.id) AS last FROM charger_events e
 			WHERE e.charger_id = t.charger_id AND e.action = $1
 			  AND e.payload->>'ocpp_tx_id' = t.ocpp_tx_id::text) att
 		WHERE t.stopped_at IS NULL AND att.n < $2
@@ -147,7 +153,7 @@ func (s *Service) stopOrphans(ctx context.Context) (int, error) {
 			     OR (cs.state = 'completed' AND cs.stop_reason = $3)))
 		  AND NOT EXISTS (SELECT 1 FROM charging_sessions cs WHERE cs.id = a.session_id
 			AND cs.state IN ('start_requested', 'starting') AND cs.ocpp_tx_id IS NULL)
-		ORDER BY t.started_at, t.ocpp_tx_id LIMIT $4`,
+		ORDER BY att.last NULLS FIRST, t.started_at, t.ocpp_tx_id LIMIT $4`,
 		orphanStopAction, maxOrphanAttempts, stopReasonLostContact, maxOrphansPerPass)
 	if err != nil {
 		return 0, fmt.Errorf("sessions: finding orphan transactions: %w", err)
@@ -165,61 +171,91 @@ func (s *Service) stopOrphans(ctx context.Context) (int, error) {
 		if ctx.Err() != nil {
 			return n, ctx.Err()
 		}
+		if !s.claimOrphan(o.txID) {
+			continue
+		}
 		o.attempt++
-		if err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error { return s.recordOrphan(ctx, tx, o) }); err != nil {
-			s.log.Error().Err(err).Int("ocpp_tx_id", o.txID).Msg("sessions: could not record an orphan transaction")
+		if err := alerts.Raise(ctx, s.pool, orphanAlert, o.subject(), fmt.Sprintf(
+			"Charger %s is running OCPP transaction %d that no charging session bills. The reconciler asks it to stop "+
+				"(at most %d times); if it keeps running, stop it on the charger and reconcile.",
+			o.chargerID, o.txID, maxOrphanAttempts)); err != nil {
+			s.releaseOrphan(o.txID)
+			s.log.Error().Err(err).Int("ocpp_tx_id", o.txID).Msg("sessions: could not raise an orphan alert")
 			if first == nil {
 				first = err
 			}
 			continue
 		}
-		key := uuid.Nil
-		if o.sessionID != nil {
-			key = *o.sessionID
-		}
-		if s.spawn(key, func() { s.stopOrphan(o) }) {
+		if s.spawn(o.key(), func() { defer s.releaseOrphan(o.txID); s.stopOrphan(o) }) {
 			n++
+		} else {
+			s.releaseOrphan(o.txID)
 		}
 	}
 	return n, first
 }
 
-// recordOrphan records the attempt (durably: it bounds the attempts across
-// restarts) and raises the alert, before the command goes out.
-func (s *Service) recordOrphan(ctx context.Context, tx pgx.Tx, o orphan) error {
-	payload, err := json.Marshal(map[string]any{"ocpp_tx_id": o.txID, "attempt": o.attempt})
-	if err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO charger_events (charger_id, charger_identity, direction, action, payload,
-			session_id, simulated)
-		SELECT id, identity, 'out', $2, $3, $4, is_simulated FROM chargers WHERE id = $1`,
-		o.chargerID, orphanStopAction, payload, o.sessionID); err != nil {
-		return fmt.Errorf("sessions: recording orphan stop: %w", err)
-	}
-	subject := fmt.Sprintf("ocpp_transaction:%d", o.txID)
+func (o orphan) key() uuid.UUID {
 	if o.sessionID != nil {
-		subject = sessionSubject(*o.sessionID)
+		return *o.sessionID
 	}
-	return alerts.Raise(ctx, tx, orphanAlert, subject, fmt.Sprintf(
-		"Charger %s is running OCPP transaction %d that no charging session bills. RemoteStop sent (attempt %d of %d); "+
-			"if it keeps running, stop it on the charger and reconcile.", o.chargerID, o.txID, o.attempt, maxOrphanAttempts))
+	return uuid.Nil
 }
 
-// stopOrphan sends one RemoteStop for an orphan transaction. No session
-// state changes: the charger's StopTransaction is recorded by the gateway.
+func (o orphan) subject() string {
+	if o.sessionID != nil {
+		return sessionSubject(*o.sessionID)
+	}
+	return fmt.Sprintf("ocpp_transaction:%d", o.txID)
+}
+
+// stopOrphan sends one RemoteStop for an orphan transaction and counts the
+// attempt (durably, so the bound survives restarts) unless the gateway
+// answered that the charger is not connected: then nothing was sent. No
+// session state changes: the charger's StopTransaction is recorded by the
+// gateway (and settles a reconciliation_pending session).
 func (s *Service) stopOrphan(o orphan) {
 	ctx, cancel := context.WithTimeout(s.base, s.cfg.OCPPCommandTimeout+cmdGrace)
-	defer cancel()
-	key := uuid.Nil
-	if o.sessionID != nil {
-		key = *o.sessionID
-	}
-	err := s.command(key, func() error { return s.cmd.RemoteStop(ctx, o.chargerID, o.txID) })
+	err := s.command(o.key(), func() error { return s.cmd.RemoteStop(ctx, o.chargerID, o.txID) })
+	cancel()
 	l := s.log.With().Str("charger_id", o.chargerID.String()).Int("ocpp_tx_id", o.txID).Int("attempt", o.attempt).Logger()
+	out := classify(err)
+	if out == outcomeOffline {
+		l.Warn().Err(err).Msg("sessions: orphan transaction's charger is offline; attempt not counted")
+		return
+	}
+	wctx, wcancel := s.writeCtx()
+	defer wcancel()
+	if werr := s.recordOrphanAttempt(wctx, o, err); werr != nil {
+		l.Error().Err(werr).Msg("sessions: could not record an orphan stop attempt")
+	}
 	if err != nil {
 		l.Warn().Err(err).Msg("sessions: RemoteStop for an orphan transaction not accepted")
 		return
 	}
 	l.Info().Msg("sessions: RemoteStop for an orphan transaction accepted")
+}
+
+// recordOrphanAttempt writes the attempt as a charger event.
+func (s *Service) recordOrphanAttempt(ctx context.Context, o orphan, cmdErr error) error {
+	outcome := "accepted"
+	switch classify(cmdErr) {
+	case outcomeRejected:
+		outcome = "rejected"
+	case outcomeTimeout:
+		outcome = "no_answer"
+	case outcomeNotSent:
+		outcome = "not_sent"
+	}
+	payload, err := json.Marshal(map[string]any{"ocpp_tx_id": o.txID, "attempt": o.attempt, "outcome": outcome})
+	if err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO charger_events (charger_id, charger_identity, direction, action, payload,
+			session_id, simulated)
+		SELECT id, identity, 'out', $2, $3, $4, is_simulated FROM chargers WHERE id = $1`,
+		o.chargerID, orphanStopAction, payload, o.sessionID); err != nil {
+		return fmt.Errorf("sessions: recording orphan stop: %w", err)
+	}
+	return nil
 }

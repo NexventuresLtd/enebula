@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -43,12 +44,12 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 		return Session{}, ErrForbidden
 	}
 	var (
-		send      bool
-		chargerID uuid.UUID
-		txID      int
+		send, held bool
+		chargerID  uuid.UUID
+		txID       int
 	)
 	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		send = false
+		send, held = false, false
 		var (
 			state  State
 			owner  uuid.UUID
@@ -81,6 +82,16 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 			return fmt.Errorf("sessions: charging session %s has no OCPP transaction", sessionID)
 		}
 		txID = *ocppTx
+		if actor.system {
+			ok, err := s.autoStopAllowed(ctx, tx, sessionID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				held = true
+				return nil
+			}
+		}
 		if _, err := move(ctx, tx, sessionID, StateCharging, StateStopRequested, s.clock.Now(),
 			`, stop_reason = $5`, string(reason)); err != nil {
 			return err
@@ -89,20 +100,60 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 		if actor.isCustomer() {
 			return nil
 		}
-		via := "staff"
+		detail := map[string]string{"reason": string(reason), "via": "staff"}
 		if actor.system {
-			via = "system"
+			// "at" (the injected clock) times the automatic-stop backoff.
+			detail["via"], detail["at"] = "system", s.clock.Now().Format(time.RFC3339Nano)
 		}
-		return audit.Write(ctx, tx, actor.principal.UserID, "session.stop", "session:"+sessionID.String(),
-			map[string]string{"reason": string(reason), "via": via})
+		return audit.Write(ctx, tx, actor.principal.UserID, "session.stop", sessionSubject(sessionID), detail)
 	})
 	if err != nil {
 		return Session{}, err
+	}
+	if held {
+		return Session{}, errAutoStopHeld
 	}
 	if send {
 		s.sendStop(sessionID, chargerID, txID, false)
 	}
 	return s.load(ctx, s.pool, sessionID)
+}
+
+// errAutoStopHeld: an automatic stop was not asked now (backoff, or the cap
+// was reached). Only the system actor gets it.
+var errAutoStopHeld = errors.New("sessions: automatic stop held back")
+
+// autoStopAllowed decides an automatic (system) stop of a charging session
+// (R109): the first is asked at once; after n of them the next waits
+// autoStopBackoff·2^(n-1), at most ReconcileInterval, since the last; after
+// autoStopCap of them no more are asked and one
+// remote_stop_rejected_persistent alert is raised. The asks are counted from
+// the system session.stop audit rows of the session (audit_logs_target_idx,
+// so the count reads a few rows and survives restarts). Customer and staff
+// stops are never held.
+func (s *Service) autoStopAllowed(ctx context.Context, tx pgx.Tx, sessionID uuid.UUID) (bool, error) {
+	var (
+		n    int
+		last *time.Time
+	)
+	if err := tx.QueryRow(ctx, `SELECT count(*), max((detail->>'at')::timestamptz) FROM audit_logs
+		WHERE target = $1 AND action = 'session.stop' AND actor_id IS NULL AND detail->>'via' = 'system'`,
+		sessionSubject(sessionID)).Scan(&n, &last); err != nil {
+		return false, fmt.Errorf("sessions: counting automatic stops: %w", err)
+	}
+	if n >= autoStopCap {
+		return false, alerts.Raise(ctx, tx, alertStopPersistent, sessionSubject(sessionID), fmt.Sprintf(
+			"Session %s was asked to stop automatically %d times and is still charging; no more automatic stops "+
+				"will be sent. Stop it on the charger or from the console.", sessionID, autoStopCap))
+	}
+	if n == 0 || last == nil {
+		return true, nil
+	}
+	wait := s.cfg.ReconcileInterval
+	if n-1 < 30 {
+		wait = min(autoStopBackoff<<(n-1), wait)
+	}
+	return !s.clock.Now().Before(last.Add(wait)), nil
 }
 
 // may reports whether the actor may act on a session of owner at a station

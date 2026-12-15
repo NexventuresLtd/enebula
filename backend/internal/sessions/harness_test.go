@@ -175,7 +175,8 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	logger := zerolog.New(io.Discard)
 	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123456789",
 		OfflineAfter: 90 * time.Second, LowBalanceStopRWF: 100, AuthLifetime: 5 * time.Minute,
-		StartTimeout: 120 * time.Second, OCPPCommandTimeout: 5 * time.Second, InterruptedGrace: 10 * time.Minute}
+		StartTimeout: 120 * time.Second, OCPPCommandTimeout: 5 * time.Second, InterruptedGrace: 10 * time.Minute,
+		ReconcileInterval: 5 * time.Minute}
 	box := &smsBox{last: map[string]string{}}
 	ids, err := identity.NewService(identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Sender: box, Logger: &logger, BcryptCost: bcrypt.MinCost,

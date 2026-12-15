@@ -147,9 +147,9 @@ func billedRWF(ctx context.Context, q db.Querier, id uuid.UUID) (int64, error) {
 // already billed, against the session's hold, under the key
 // session:<id>:cost:<cumulative floor cost>.
 //
-// Samples are billed while the session is charging, stop_requested or
-// stopping; a sample for an interrupted session means the charger is back
-// and charging, so it resumes first. When a charging session hits a limit
+// Samples are billed while the session is charging, stop_requested,
+// stopping or reconciliation_pending; a sample for an interrupted session
+// means the charger is back and charging, so it resumes first. When a charging session hits a limit
 // (low balance, duration, energy) or has a stop pending from before an
 // interruption, the stop is sent from the service's own goroutine (R97).
 func (s *Service) OnMeter(ctx context.Context, m ocpp.MeterSample) error {
@@ -171,6 +171,11 @@ func (s *Service) OnMeter(ctx context.Context, m ocpp.MeterSample) error {
 			if err := s.resume(ctx, tx, &l, now); err != nil {
 				return err
 			}
+		case StateReconciliationPending:
+			// The charger is back and still delivering, but the session
+			// cannot resume (the state table): its samples are still billed
+			// against the kept hold, and the reconciler's orphan stop
+			// (R105) ends the transaction, whose StopTransaction settles it.
 		default:
 			return nil
 		}
@@ -319,7 +324,7 @@ func (s *Service) systemStop(ctx context.Context, id uuid.UUID, reason StopReaso
 	case err == nil:
 		s.log.Info().Str("session_id", id.String()).Str("reason", string(reason)).Msg("sessions: automatic stop")
 		return true
-	case errors.Is(err, ErrNotStoppable):
+	case errors.Is(err, ErrNotStoppable), errors.Is(err, errAutoStopHeld):
 		return false
 	}
 	s.log.Error().Err(err).Str("session_id", id.String()).Msg("sessions: automatic stop failed")

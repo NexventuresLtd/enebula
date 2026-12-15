@@ -158,8 +158,9 @@ func TestDisconnect_ReconnectStillCharging_Resumes(t *testing.T) {
 }
 
 // TestReconnect_AvailableNoTransaction_LostContact: back with the connector
-// Available and no StopTransaction: completed from the last sample as
-// lost_contact (alert), never touched by the orphan reconciler; a late
+// Available and no StopTransaction for LostContactDefer: completed from the
+// last sample as lost_contact (alert) by the watchdog, never touched by the
+// orphan reconciler; a late
 // StopTransaction with more energy raises an alert and bills nothing.
 func TestReconnect_AvailableNoTransaction_LostContact(t *testing.T) {
 	spy := &receiptsSpy{}
@@ -168,12 +169,17 @@ func TestReconnect_AvailableNoTransaction_LostContact(t *testing.T) {
 	c := e.customer(5000)
 	id := e.charging(s, c, 207)
 	e.meter(s, 207, 2234)
-	require.NoError(t, e.svc.OnStatus(e.ctx, s.chargerID, 1, "Available", "NoError", e.clk.Now()))
+	e.status(s, 1, "Available")
+	e.clk.Advance(sessions.LostContactDefer)
+	e.watchdog()
 	assert.Equal(t, sessions.StateCharging, e.state(id), "Available matters only after a loss of contact")
 
-	require.NoError(t, e.svc.OnDisconnected(e.ctx, s.chargerID))
-	require.NoError(t, e.svc.OnConnected(e.ctx, s.chargerID))
-	require.NoError(t, e.svc.OnStatus(e.ctx, s.chargerID, 1, "Available", "NoError", e.clk.Now()))
+	e.disconnect(s)
+	e.reconnect(s)
+	e.status(s, 1, "Available")
+	assert.Equal(t, sessions.StateInterrupted, e.state(id), "not at once: a queued StopTransaction may follow")
+	e.clk.Advance(sessions.LostContactDefer)
+	e.watchdog()
 	assert.Equal(t, sessions.StateCompleted, e.state(id))
 	assert.Equal(t, "lost_contact", e.stopReason(id))
 	m := e.money(id)
@@ -205,7 +211,7 @@ func TestDisconnect_PastGrace_ReconciliationPendingWithAlert(t *testing.T) {
 	c := e.customer(5000)
 	id := e.charging(s, c, 208)
 	e.meter(s, 208, 2000)
-	require.NoError(t, e.svc.OnDisconnected(e.ctx, s.chargerID))
+	e.disconnect(s)
 
 	e.clk.Advance(e.cfg.InterruptedGrace - time.Second)
 	_, err := e.svc.ReconcileInterrupted(e.ctx)
@@ -217,14 +223,15 @@ func TestDisconnect_PastGrace_ReconciliationPendingWithAlert(t *testing.T) {
 	n, err := e.svc.ReconcileInterrupted(e.ctx)
 	require.NoError(t, err)
 	e.settle()
-	assert.Equal(t, 2, n, "moved, and its transaction is now an orphan (R105)")
+	assert.Equal(t, 1, n)
 	assert.Equal(t, sessions.StateReconciliationPending, e.state(id))
 	assert.Equal(t, 1, e.alerts("reconciliation_pending", subject(id)))
 	assert.False(t, e.holdReleased(id))
-	// A reconciliation_pending session cannot resume billing, so its
-	// transaction is asked to stop (it was silent: the answer may never come).
-	assert.Equal(t, 1, e.stopsFor(208))
-	assert.Equal(t, 1, e.alerts("orphan_transaction", subject(id)))
+	// Its transaction is an orphan (R105) but the charger is offline: no
+	// RemoteStop, no attempt used (TestReconciliationPending_ReconnectStillCharging
+	// covers the reconnect).
+	assert.Zero(t, e.stopsFor(208))
+	assert.Zero(t, e.orphanAttempts(s.chargerID, 208))
 
 	e.stopTx(s, 208, 2100, "PowerLoss")
 	assert.Equal(t, sessions.StateCompleted, e.state(id))

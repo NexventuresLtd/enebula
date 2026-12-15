@@ -38,12 +38,12 @@ const (
 	alertLostContact        = "lost_contact"
 	alertLateStop           = "late_stop_transaction"
 	alertStopRejected       = "remote_stop_rejected"
+	alertStopPersistent     = "remote_stop_rejected_persistent"
 	alertStopUnanswered     = "remote_stop_unanswered"
 	alertStopMissing        = "stop_transaction_missing"
 	alertReconcilePending   = "reconciliation_pending"
 	stopReasonLostContact   = string(StopLostContact)
 	ocppStatusFaulted       = "Faulted"
-	ocppStatusAvailable     = "Available"
 	ocppStatusCharging      = "Charging"
 	ocppStatusSuspendedEV   = "SuspendedEV"
 	ocppStatusSuspendedEVSE = "SuspendedEVSE"
@@ -105,11 +105,14 @@ func (s *Service) interruptWhere(ctx context.Context, cond string, args ...any) 
 //
 //   - Faulted: each charging session there is stopped (charger_fault), from
 //     the service's own goroutine;
-//   - Available on a connector whose session is interrupted: the charger is
-//     back and has no transaction there, so the session is completed from
-//     its last sample with stop_reason lost_contact (alert lost_contact);
 //   - Charging, SuspendedEV or SuspendedEVSE on a connector whose session is
 //     interrupted: the charger is back and still charging, so it resumes.
+//
+// Available is NOT acted on here: chargers often report Available on
+// reconnect before flushing a queued StopTransaction, which must settle the
+// session from its real final reading. The watchdog completes an interrupted
+// session as lost_contact only once its connector has stayed Available for
+// lostContactDefer with no StopTransaction (R110).
 func (s *Service) OnStatus(ctx context.Context, chargerID uuid.UUID, connectorNo int, status, _ string, _ time.Time) error {
 	cond := `cn.charger_id = $1 AND ($2 = 0 OR cn.connector_no = $2)`
 	switch status {
@@ -121,7 +124,7 @@ func (s *Service) OnStatus(ctx context.Context, chargerID uuid.UUID, connectorNo
 		for _, id := range ids {
 			s.autoStop(id, StopChargerFault)
 		}
-	case ocppStatusAvailable, ocppStatusCharging, ocppStatusSuspendedEV, ocppStatusSuspendedEVSE:
+	case ocppStatusCharging, ocppStatusSuspendedEV, ocppStatusSuspendedEVSE:
 		if connectorNo == 0 {
 			return nil
 		}
@@ -136,9 +139,6 @@ func (s *Service) OnStatus(ctx context.Context, chargerID uuid.UUID, connectorNo
 				l, ok, err := lockLive(ctx, tx, id)
 				if err != nil || !ok || l.state != StateInterrupted {
 					return err
-				}
-				if status == ocppStatusAvailable {
-					return s.lostContact(ctx, tx, l)
 				}
 				if err := s.resume(ctx, tx, &l, s.clock.Now()); err != nil {
 					return err
@@ -156,6 +156,12 @@ func (s *Service) OnStatus(ctx context.Context, chargerID uuid.UUID, connectorNo
 	}
 	return nil
 }
+
+// lostContactWhere selects interrupted sessions whose connected charger has
+// reported their connector Available since the interruption, continuously
+// (status_updated_at moves on every status) up to $1.
+const lostContactWhere = `cs.state = 'interrupted' AND ch.connected AND cn.ocpp_status = 'Available'
+	AND cn.status_updated_at >= cs.state_changed_at AND cn.status_updated_at <= $1`
 
 // sessionsWhere lists the ids of sessions in state matching cond.
 func (s *Service) sessionsWhere(ctx context.Context, state State, cond string, args ...any) ([]uuid.UUID, error) {

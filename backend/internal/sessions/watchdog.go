@@ -18,6 +18,15 @@ const (
 	// stopTries and stopRetryDelay bound an unanswered RemoteStop (R90).
 	stopTries      = 3
 	stopRetryDelay = 10 * time.Second
+	// autoStopCap bounds the automatic (system) stop requests per session
+	// (R109); autoStopBackoff is the first wait between them, doubling up to
+	// the reconcile interval.
+	autoStopCap     = 12
+	autoStopBackoff = 5 * time.Second
+	// lostContactDefer: an interrupted session whose connector has been
+	// Available this long with no StopTransaction is completed as
+	// lost_contact (R110).
+	lostContactDefer = 45 * time.Second
 	// watchBatch bounds each step of a watchdog or reconciler pass.
 	watchBatch = 500
 )
@@ -61,9 +70,13 @@ func (s *Service) runEvery(ctx context.Context, what string, every time.Duration
 //     StopTransaction callback failed) is settled from ocpp_transactions;
 //  2. an active session whose charger is not connected (OnDisconnected was
 //     missed) is interrupted;
-//  3. a charging session that hit a limit (low balance, MaxSessionMinutes,
-//     MaxSessionWh, a Faulted connector) or has a stop pending is stopped;
-//  4. a stop_requested session with no RemoteStop loop running (after a
+//  3. an interrupted session whose connected charger has reported its
+//     connector Available for lostContactDefer (45 s) with no StopTransaction
+//     is completed from its last sample as lost_contact (R110);
+//  4. a charging session that hit a limit (low balance, MaxSessionMinutes,
+//     MaxSessionWh, a Faulted connector) or has a stop pending is stopped,
+//     within the automatic-stop backoff and cap (R109);
+//  5. a stop_requested session with no RemoteStop loop running (after a
 //     restart) gets one.
 //
 // It returns how many sessions it acted on; a failing session is logged and
@@ -136,7 +149,35 @@ func (s *Service) CheckLimits(ctx context.Context) (int, error) {
 		note(uuid.Nil, err)
 	}
 
-	// 3. Limits.
+	// 3. Lost contact (R110): Available for lostContactDefer, no StopTransaction.
+	lost, err := s.ids(ctx, `SELECT cs.id FROM charging_sessions cs
+		JOIN connectors cn ON cn.id = cs.connector_id JOIN chargers ch ON ch.id = cn.charger_id
+		WHERE `+lostContactWhere+` ORDER BY cs.id LIMIT $2`, s.clock.Now().Add(-lostContactDefer), watchBatch)
+	if err != nil {
+		return n, err
+	}
+	for _, id := range lost {
+		if ctx.Err() != nil {
+			return n, ctx.Err()
+		}
+		err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+			l, ok, err := lockLive(ctx, tx, id)
+			if err != nil || !ok || l.state != StateInterrupted {
+				return err
+			}
+			var still bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM charging_sessions cs
+				JOIN connectors cn ON cn.id = cs.connector_id JOIN chargers ch ON ch.id = cn.charger_id
+				WHERE cs.id = $2 AND `+lostContactWhere+`)`, s.clock.Now().Add(-lostContactDefer), id).Scan(&still); err != nil || !still {
+				return err
+			}
+			n++
+			return s.lostContact(ctx, tx, l)
+		})
+		note(id, err)
+	}
+
+	// 4. Limits.
 	rows, err := s.pool.Query(ctx, `SELECT `+liveColumns+`, coalesce(cn.ocpp_status, '') = 'Faulted'`+liveFrom+`
 		WHERE cs.state = 'charging' ORDER BY cs.started_at, cs.id LIMIT $1`, watchBatch)
 	if err != nil {
@@ -166,7 +207,7 @@ func (s *Service) CheckLimits(ctx context.Context) (int, error) {
 		}
 	}
 
-	// 4. Stops whose RemoteStop loop is not running.
+	// 5. Stops whose RemoteStop loop is not running.
 	rows, err = s.pool.Query(ctx, `SELECT cs.id, cn.charger_id, cs.ocpp_tx_id FROM charging_sessions cs
 		JOIN connectors cn ON cn.id = cs.connector_id
 		WHERE cs.state = 'stop_requested' AND cs.ocpp_tx_id IS NOT NULL ORDER BY cs.id LIMIT $1`, watchBatch)

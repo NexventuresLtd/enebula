@@ -20,12 +20,15 @@ Units: money is whole RWF (`int64`), energy is Wh (`int64`); there are no floats
   `TestMeter_ConcurrentSamplesBillOnce`)
 - A tick never takes more than the hold's rest or the wallet balance: **the wallet never goes negative**.
 - Samples are billed while the session is `charging`, `stop_requested` or `stopping` (the car draws until the charger
-  actually stops).
+  actually stops), and also while it is `reconciliation_pending` (it cannot resume, but a charger that comes back still
+  delivering is billed against the kept hold until the orphan stop of section 6 ends the transaction). A sample for an
+  `interrupted` session resumes it to `charging` first.
 
 ## 2. Automatic stop
 
-The charging session is stopped (RemoteStop, state `stop_requested`) when, checked on every meter sample and by the
-watchdog every 5 s:
+The charging session is stopped (RemoteStop, state `stop_requested`) when one of these holds. Low balance, duration and
+energy are checked after every billed meter sample and by the watchdog every 5 s; a fault is acted on when the
+StatusNotification arrives and, from the stored connector status, by the watchdog:
 
 | Reason | Condition | Test |
 |---|---|---|
@@ -41,12 +44,22 @@ refuses 0); there is no "0 = unlimited". Unplugging the cable makes the charger 
 Commands are never sent from inside a charger callback: the callback decides, and the command goes out from the
 service's own goroutine (R97).
 
+**Backoff and cap on automatic stops (R109).** The first automatic stop of a session is asked at once. While the
+charger keeps the session charging (it rejected the RemoteStop, or a stop was lost to an interruption), the next
+automatic ask waits 5 s, then 10 s, 20 s, ... doubling, at most `RECONCILE_INTERVAL`, after the previous one. A
+session gets at most **12** automatic asks; after that one `remote_stop_rejected_persistent` alert is raised and no
+more automatic stops are sent. The asks are counted from the session's system `session.stop` audit rows (each carries
+the injected-clock time it was asked; the lookup uses the `audit_logs.target` index), so the count survives restarts.
+A customer's own stop and a staff stop are never held back or capped.
+(`TestAutoStopRejected_BackoffAndCap`)
+
 ## 3. Stopping
 
 - **A session is completed only when the charger's StopTransaction arrives.** An accepted RemoteStop moves it to
   `stopping`; it is still metered and its hold is kept. (`TestStopConfirmedOnlyOnStopTransaction`)
 - **Rejected** RemoteStop: the session goes back to `charging` (reason cleared) and staff get a `remote_stop_rejected`
-  alert; while a limit still holds, the watchdog asks again. (`TestRemoteStopRejected_StaysCharging`)
+  alert; while a limit still holds, the watchdog asks again within the backoff and cap of section 2.
+  (`TestRemoteStopRejected_StaysCharging`)
 - **No answer** (timeout, charger offline, or a crash in the command path: the outcome is unknown, R90): RemoteStop is
   tried 3 times, 10 s apart, while the session stays `stop_requested`. After the third unanswered try the session is
   `interrupted` and staff get a `remote_stop_unanswered` alert; it keeps its stop reason, so if the charger comes back
@@ -84,8 +97,9 @@ left (`TestWalletLedgerSumEqualsBalanceAfterSession`).
 | Connection lost (or the charger shows as disconnected to the watchdog) | every `charging`, `stop_requested` or `stopping` session on it becomes `interrupted` | `TestDisconnect_InterruptsThenCompletesOnReconnect`, `TestWatchdog_InterruptsSessionsOfDisconnectedCharger` |
 | Reconnect, queued StopTransaction | completed and settled from its final reading | `TestDisconnect_InterruptsThenCompletesOnReconnect` |
 | Reconnect, meter values or `Charging` status | back to `charging`, billing resumes | `TestDisconnect_ReconnectStillCharging_Resumes` |
-| Reconnect, connector `Available` and no transaction | completed from the last sample, `stop_reason = lost_contact`, alert `lost_contact` (energy after the last sample is not billed); a StopTransaction arriving later with more energy raises `late_stop_transaction` and bills nothing | `TestReconnect_AvailableNoTransaction_LostContact` |
-| Still silent after `INTERRUPTED_GRACE` (default 10 min) | `reconciliation_pending`, alert `reconciliation_pending`; the hold is kept until staff resolve it or a StopTransaction settles it | `TestDisconnect_PastGrace_ReconciliationPendingWithAlert` |
+| Reconnect, connector `Available` | nothing at once: chargers often report Available before flushing a queued StopTransaction, which then settles the session from its real reading (`stop_reason` from the charger) | `TestLostContact_StopTransactionInsideWindowSettlesNormally` |
+| Connector continuously `Available` since the interruption for 45 s (`lostContactDefer`) with no StopTransaction | the watchdog completes the session from the last sample, `stop_reason = lost_contact`, alert `lost_contact` (energy after the last sample is not billed); any other status restarts the 45 s; a StopTransaction arriving later with more energy raises `late_stop_transaction` and bills nothing | `TestLostContact_AfterDeferFromLastSample`, `TestLostContact_StatusChangeRestartsWindow`, `TestReconnect_AvailableNoTransaction_LostContact` |
+| Still silent after `INTERRUPTED_GRACE` (default 10 min) | `reconciliation_pending` on the first reconciler pass after the grace, so between the grace and grace + `RECONCILE_INTERVAL` (10 to 15 min by default); alert `reconciliation_pending`; the hold is kept until staff resolve it or a StopTransaction settles it (completed, hold released, receipt issued) | `TestDisconnect_PastGrace_ReconciliationPendingWithAlert`, `TestReconciliationPending_ReconnectStillCharging` |
 
 ## 6. Reconciliation (every `RECONCILE_INTERVAL`, default 5 min)
 
@@ -96,20 +110,35 @@ left (`TestWalletLedgerSumEqualsBalanceAfterSession`).
 - **Orphan transactions** (R105): a charger transaction still running that no `charging`, `stop_requested`, `stopping`
   or `interrupted` session holds (a failed or never-started session, a used authorization, a `reconciliation_pending`
   session) is asked to stop: alert `orphan_transaction` (subject `session:<id>`, or `ocpp_transaction:<n>` when no
-  session owns the tag), then RemoteStop. At most 3 attempts per transaction (counted durably as `orphan_remote_stop`
-  charger events) and 20 transactions per pass. A transaction whose session completed as `lost_contact` is not an
-  orphan: its charger reported the connector free. (`TestReconcile_OrphanTransactionStopped`,
-  `TestReconcile_OrphansBoundedPerPass`, `TestLateStartAfterAuthorizationExpired_Orphan`)
+  session owns the tag), then RemoteStop.
+  - Only transactions on **connected** chargers are selected: an offline charger cannot be reached, so its orphans keep
+    their attempts and are stopped on the first pass after it reconnects.
+  - An attempt is counted (durably, as an `orphan_remote_stop` charger event with its outcome) only when the command was
+    actually sent: an `ErrOffline` answer counts nothing. At most 3 counted attempts per transaction; one whose
+    RemoteStop is still in flight is not sent again.
+  - At most 20 transactions per pass, least recently attempted first, then oldest, so the same rows are not picked
+    every pass.
+  - A transaction whose session completed as `lost_contact` is not an orphan: its charger reported the connector free.
+  - A `reconciliation_pending` session cannot resume (the state table), so its still-running transaction is an orphan:
+    this stop is what ends it, and its StopTransaction settles the session.
+
+  (`TestReconcile_OrphanTransactionStopped`, `TestReconcile_OrphansBoundedPerPass`,
+  `TestOrphan_DisconnectedChargerConsumesNoAttempt`, `TestOrphan_OfflineAnswerConsumesNoAttempt`,
+  `TestOrphan_BoundHoldsForUnansweredConnectedCharger`, `TestOrphan_LeastRecentlyAttemptedFirst`,
+  `TestReconciliationPending_ReconnectStillCharging`, `TestLateStartAfterAuthorizationExpired_Orphan`)
 
 ## 7. Alerts
 
-Staff alerts are `notifications` rows (kind `alert`), one open alert per kind and subject. The subject of a session
-alert is `session:<id>`. Alert texts carry ids and amounts only: never an id_tag, a token or a phone number.
+Staff alerts are `notifications` rows (kind `alert`). The subject of a session alert is `session:<id>`.
+Deduplication is by `kind:subject` with a plain UNIQUE key, resolved or not: **a kind is raised at most once ever per
+subject**. A second episode on the same session (for example a second rejected stop after the charger was reached
+again) raises nothing new; staff must read the session, not only the alert list. Alert texts carry ids and amounts only: never an id_tag, a token or a phone number.
 
 | Kind | Raised when |
 |---|---|
 | `orphan_transaction` | a charger transaction runs with no session to bill it |
 | `remote_stop_rejected` | the charger refused a RemoteStop |
+| `remote_stop_rejected_persistent` | 12 automatic stops were asked and the session is still charging; no more are sent |
 | `remote_stop_unanswered` | 3 RemoteStop tries got no answer |
 | `stop_transaction_missing` | an accepted stop produced no StopTransaction within the grace |
 | `reconciliation_pending` | an interrupted session stayed silent past the grace |
@@ -117,7 +146,14 @@ alert is `session:<id>`. Alert texts carry ids and amounts only: never an id_tag
 | `late_stop_transaction` | a StopTransaction arrived after a `lost_contact` completion with more energy |
 | `unbilled_shortfall` | settlement could not take the whole cost |
 
-## 8. Open items
+## 8. Deployment constraint: one gateway instance per database
+
+The watchdog interrupts every active session whose charger is marked `connected = false`, and the gateway clears
+`connected` for every charger when it starts (`resetStale`). A second API process on the same database would therefore
+mark the first instance's chargers disconnected and its watchdog would interrupt their sessions. Run exactly one API
+(gateway) process per database; horizontal scaling needs connection ownership per instance first.
+
+## 9. Open items
 
 - The session limits in the seed (720 min / 84,000 Wh) are placeholders for the owner to confirm (R50).
 - Staff resolution of `reconciliation_pending` sessions (release or settle the kept hold) is part of the admin console
