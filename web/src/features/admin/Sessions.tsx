@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, type BadgeTone } from '../../components/Badge'
+import { Link, useSearchParams } from 'react-router'
 import { Button } from '../../components/Button'
 import { Field, inputClass } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
@@ -8,20 +8,22 @@ import { api } from '../../lib/api'
 import { saveBlob } from '../../lib/download'
 import { formatDateTime, formatKwh, formatRwf } from '../../lib/format'
 import { adminError, useTranslation } from './i18n'
+import { SessionDetail } from './SessionDetail'
+import { SessionState } from './SessionState'
 import type { AdminSession } from './types'
 import { usePaged, withQuery } from './usePaged'
 import { DataTable, PagedView, SimulatedTag } from './ui'
 
-const STATES = ['active', 'charging', 'completed', 'failed', 'interrupted', 'reconciliation_pending', 'payment_pending', 'stopping'] as const
-const TONE: Record<string, BadgeTone> = { charging: 'brand', completed: 'success', failed: 'danger', interrupted: 'warning', reconciliation_pending: 'warning' }
+const STATES = ['active', 'reconciliation_pending', 'authorized', 'start_requested', 'starting', 'charging', 'stop_requested', 'stopping', 'interrupted', 'completed', 'failed', 'payment_pending', 'created'] as const
 
-export function SessionState({ state }: { state: string }) {
-  const { t } = useTranslation()
-  return <Badge tone={TONE[state] ?? 'neutral'}>{t(`admin.sessionState.${state}`, { defaultValue: state })}</Badge>
+/** /admin/sessions: every session, newest first, filter by state, CSV download; `?id=` opens one. Phones are masked by the API. */
+export default function Sessions() {
+  const [params] = useSearchParams()
+  const id = params.get('id')
+  return id ? <SessionDetail key={id} id={id} /> : <SessionList />
 }
 
-/** /admin/sessions: every session, newest first, filter by state, CSV download. Phones are masked by the API. */
-export default function Sessions() {
+function SessionList() {
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
   const toast = useToast()
@@ -70,7 +72,11 @@ export default function Sessions() {
             rows={rows}
             rowKey={(r) => r.id}
             columns={[
-              { key: 'when', header: t('admin.col.started'), cell: (r) => <span className="tabular text-xs">{formatDateTime(r.started_at ?? r.created_at, lng)}</span> },
+              { key: 'when', header: t('admin.col.started'), cell: (r) => (
+                  <Link className="tabular text-xs font-semibold text-brand-700 underline underline-offset-2" to={`/admin/sessions?id=${encodeURIComponent(r.id)}`}>
+                    {formatDateTime(r.started_at ?? r.created_at, lng)}
+                  </Link>
+                ) },
               {
                 key: 'where',
                 header: t('admin.col.charger'),

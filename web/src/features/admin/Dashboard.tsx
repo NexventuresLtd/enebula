@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react'
+import { Link, Navigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth.store'
-import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
 import { Card, SectionHeader } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
@@ -12,11 +12,11 @@ import { LoadingBlock } from '../../components/Skeleton'
 import { api } from '../../lib/api'
 import { formatDateTime, formatKwh, formatRwfParts } from '../../lib/format'
 import { adminError, useTranslation } from './i18n'
+import { Severity } from './Severity'
 import type { Dashboard as DashboardDto, FinanceSummary } from './types'
 import { withQuery } from './usePaged'
 
 const DashboardChart = lazy(() => import('./DashboardChart'))
-const TONE = { info: 'neutral', warning: 'warning', critical: 'danger' } as const
 
 function Money({ label, rwf, hint, lng }: { label: string; rwf: number; hint?: string; lng: string }) {
   const p = formatRwfParts(rwf, lng)
@@ -30,6 +30,12 @@ function Money({ label, rwf, hint, lng }: { label: string; rwf: number; hint?: s
 
 /** /admin: today's picture. Revenue (what sessions charged) and payment volume (what customers paid in) are separate figures. */
 export default function Dashboard() {
+  // The dashboard is network-wide and the API refuses it to station managers: they start at their chargers.
+  const stationManager = useAuth((s) => s.user?.role === 'station_manager')
+  return stationManager ? <Navigate to="/admin/chargers" replace /> : <NetworkDashboard />
+}
+
+function NetworkDashboard() {
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
   const canFinance = useAuth((s) => s.user?.permissions.includes('finance:read') ?? false)
@@ -96,7 +102,7 @@ export default function Dashboard() {
             {d.alerts.latest.map((a) => (
               <li key={a.id}>
                 <Card className="flex flex-wrap items-center gap-3 p-4">
-                  <Badge tone={TONE[a.severity] ?? 'neutral'}>{t(`admin.severity.${a.severity}`, { defaultValue: a.severity })}</Badge>
+                  <Severity severity={a.severity} />
                   <span className="min-w-0 flex-1 text-sm text-slate-800">{a.message}</span>
                   <span className="tabular text-xs text-slate-500">{formatDateTime(a.created_at, lng)}</span>
                 </Card>
@@ -104,6 +110,11 @@ export default function Dashboard() {
             ))}
           </ul>
         )}
+        <p className="mt-3">
+          <Link className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 underline underline-offset-2" to="/admin/alerts">
+            {t('admin.viewAll')}
+          </Link>
+        </p>
       </>
     )
   }

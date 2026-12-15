@@ -1,6 +1,6 @@
 import { PageHeader } from '../../components/PageHeader'
 import { formatDateTime, formatKwh, formatRwf } from '../../lib/format'
-import { SessionState } from '../admin/Sessions'
+import { SessionState } from '../admin/SessionState'
 import { DataTable, PagedView, SimulatedTag } from '../admin/ui'
 import { usePaged } from '../admin/usePaged'
 import { useTranslation } from './i18n'

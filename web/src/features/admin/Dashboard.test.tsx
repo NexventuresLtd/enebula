@@ -31,7 +31,7 @@ describe('Dashboard', () => {
         return apiError(403, 'forbidden')
       }),
     )
-    signInAs('station_manager', ['chargers:read'])
+    signInAs('support_agent', ['chargers:read'])
     renderApp('/admin')
     await screen.findByText('Revenue today')
     expect(screen.queryByText('Payment volume this month')).toBeNull()
@@ -40,7 +40,7 @@ describe('Dashboard', () => {
 
   it('null revenue (no finance permission) hides the revenue cards instead of showing 0', async () => {
     server.use(http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard({ revenue_today_rwf: null, revenue_month_rwf: null }))))
-    signInAs('station_manager', ['chargers:read'])
+    signInAs('support_agent', ['chargers:read'])
     renderApp('/admin')
     await screen.findByText('Chargers online')
     expect(screen.queryByText('Revenue today')).toBeNull()

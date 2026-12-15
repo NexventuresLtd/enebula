@@ -8,6 +8,7 @@ export interface Alert {
   subject_id: string
   created_at: string
   resolved_at: string | null
+  resolved_by: string | null
 }
 
 export interface Dashboard {
@@ -87,6 +88,7 @@ export interface FleetCharger {
 export interface AdminSession {
   id: string
   state: string
+  user_id: string
   customer_phone: string
   station_id: string
   station_name: string

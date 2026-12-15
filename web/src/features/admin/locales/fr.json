@@ -63,7 +63,12 @@
       "interrupted": "Interrompue",
       "reconciliation_pending": "À réconcilier",
       "payment_pending": "Paiement en attente",
-      "stopping": "Arrêt en cours"
+      "stopping": "Arrêt en cours",
+      "created": "Créée",
+      "authorized": "Autorisée, non démarrée",
+      "start_requested": "Démarrage demandé",
+      "starting": "Démarrage",
+      "stop_requested": "Arrêt demandé"
     },
     "dash": {
       "revenue": "Revenus et paiements",
@@ -267,7 +272,67 @@
       "not_suspended": "Ce client n'est pas suspendu.",
       "email_taken": "Cet e-mail a déjà un compte.",
       "forbidden": "Vous n'y avez pas accès.",
-      "insufficient_funds_detail": "Le portefeuille passerait sous zéro. Retenu : {{held}} RWF, disponible : {{available}} RWF."
+      "insufficient_funds_detail": "Le portefeuille passerait sous zéro. Retenu : {{held}} RWF, disponible : {{available}} RWF.",
+      "session_not_found": "Session introuvable.",
+      "not_startable": "Seule une session autorisée par le client et non démarrée peut être démarrée.",
+      "not_reconciliation_pending": "Cette session n'attend plus de réconciliation.",
+      "no_hold": "Aucun montant n'est retenu pour cette session : elle ne peut pas être réglée. Libérez-la.",
+      "final_energy_required": "La borne n'a envoyé aucun relevé final. Saisissez l'énergie finale.",
+      "final_energy_below_recorded": "L'énergie finale ne peut pas être inférieure à celle déjà enregistrée.",
+      "final_energy_mismatch": "Le relevé de la borne est différent.",
+      "already_acknowledged": "Cette alerte est déjà prise en compte."
+    },
+    "viewAll": "Tout voir",
+    "session": {
+      "title": "Session",
+      "details": "Détails",
+      "paid": "Facturé au client",
+      "unbilled": "Non encaissé",
+      "stopped": "Fin",
+      "stopReason": "Motif d'arrêt",
+      "receipt": "Reçu",
+      "start": "Démarrer la session autorisée",
+      "startTitle": "Démarrer cette session autorisée ?",
+      "startDesc": "Le client a déjà autorisé cette session avec son PIN. Ceci envoie seulement le démarrage à la borne et ne peut pas lancer une charge non autorisée.",
+      "resolve": "Régler ou libérer",
+      "resolveTitle": "Clore cette session ?",
+      "resolveDesc": "La borne ne répond plus, le relevé final est donc inconnu. Enregistré jusqu'ici : {{energy}}, {{cost}}.",
+      "action": "Action",
+      "settle": "Régler : facturer l'énergie finale",
+      "release": "Libérer : ne rien facturer de plus",
+      "releaseHint": "Ce qui est déjà facturé reste acquis. Le reste du montant retenu revient au client.",
+      "finalKwh": "Énergie finale de la session (kWh)",
+      "finalHint": "Énergie totale de cette session, pas l'index du compteur. Laissez vide pour utiliser le relevé final de la borne, si elle l'a envoyé.",
+      "finalInvalid": "Saisissez des kWh de {{min}} à 1000, avec 3 décimales au plus.",
+      "chargerReading": "La borne a déjà transmis son relevé final : {{energy}}. Seul ce chiffre peut être réglé.",
+      "useReading": "Utiliser le relevé de la borne",
+      "settledEntered": "Réglée à {{energy}}. Total facturé au client : {{paid}}.",
+      "settledCharger": "Réglée avec le relevé de la borne, {{energy}}. Total facturé au client : {{paid}}.",
+      "released": "Libérée. Total facturé au client : {{paid}}."
+    },
+    "alerts": {
+      "show": "Afficher",
+      "open": "Ouvertes",
+      "resolved": "Prises en compte",
+      "empty": "Aucune alerte ici.",
+      "acknowledge": "Prendre en compte",
+      "ackTitle": "Prendre cette alerte en compte ?",
+      "ackDesc": "Elle quitte la liste des alertes ouvertes. Si le problème se répète, une nouvelle alerte s'ouvre.",
+      "acked": "Alerte prise en compte.",
+      "view": "Ouvrir l'élément",
+      "severity": "Gravité",
+      "what": "Ce qui s'est passé"
+    },
+    "alertCode": {
+      "orphan_transaction": "Charge sans session à facturer",
+      "remote_stop_rejected": "La borne a refusé l'arrêt",
+      "remote_stop_rejected_persistent": "La borne refuse toujours l'arrêt",
+      "remote_stop_unanswered": "La borne n'a pas répondu à l'arrêt",
+      "stop_transaction_missing": "Arrêt non confirmé par la borne",
+      "reconciliation_pending": "Session à réconcilier",
+      "lost_contact": "Session close après perte de contact",
+      "late_stop_transaction": "Relevé tardif de la borne",
+      "unbilled_shortfall": "Session non entièrement encaissée"
     }
   }
 }

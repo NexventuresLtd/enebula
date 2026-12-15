@@ -47,7 +47,10 @@
     "organizations": "Organizations",
     "audit": "Audit log",
     "partner": "Partner",
-    "summary": "Summary"
+    "summary": "Summary",
+    "alerts": "Alerts",
+    "tariffs": "Tariffs",
+    "openCount": "{{count}} open"
   },
   "area": {
     "admin": "Admin console",

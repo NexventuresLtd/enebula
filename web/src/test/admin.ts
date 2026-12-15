@@ -49,6 +49,7 @@ export function makeAdminSession(over: Partial<AdminSession> = {}): AdminSession
   return {
     id: 's-1',
     state: 'charging',
+    user_id: 'u-1',
     customer_phone: '+25078*****01',
     station_id: 'st-1',
     station_name: 'Dove Station',

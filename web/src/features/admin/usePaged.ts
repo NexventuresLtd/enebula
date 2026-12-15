@@ -14,6 +14,17 @@ export function withQuery(path: string, params: Params): string {
   return s ? `${path}?${s}` : path
 }
 
+/** Every row of a paged list (the API gives at most 100 a page), for pickers and for filters it does not offer. */
+export async function getAll<T>(path: string, params: Params = {}, signal?: AbortSignal): Promise<T[]> {
+  const rows: T[] = []
+  for (;;) {
+    const page = await api.getPage<T[]>(withQuery(path, { ...params, limit: '100', offset: String(rows.length) }), { signal })
+    const items = Array.isArray(page.data) ? page.data : []
+    rows.push(...items)
+    if (items.length === 0 || typeof page.meta?.total !== 'number' || rows.length >= page.meta.total) return rows
+  }
+}
+
 /** A paged admin list (`limit`/`offset`, `meta.total`) with "load more". Keys all start with `admin`. */
 export function usePaged<T>(name: string, path: string, params: Params = {}, refetchMs?: number) {
   const query = useInfiniteQuery({

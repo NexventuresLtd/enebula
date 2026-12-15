@@ -63,7 +63,12 @@
       "interrupted": "Yahagaritswe",
       "reconciliation_pending": "Irategereje kugenzurwa",
       "payment_pending": "Kwishyura biratinze",
-      "stopping": "Irahagarara"
+      "stopping": "Irahagarara",
+      "created": "Yakozwe",
+      "authorized": "Yemejwe, ntiratangira",
+      "start_requested": "Gutangira byasabwe",
+      "starting": "Iratangira",
+      "stop_requested": "Guhagarara byasabwe"
     },
     "dash": {
       "revenue": "Amafaranga yinjiye n'ayishyuwe",
@@ -267,7 +272,67 @@
       "not_suspended": "Uyu mukiriya ntabwo yahagaritswe.",
       "email_taken": "Iyo imeri isanzwe ifite konti.",
       "forbidden": "Nta burenganzira ubifitiye.",
-      "insufficient_funds_detail": "Ikofi ryaba munsi ya zeru. Afatiwe: {{held}} RWF, ahari: {{available}} RWF."
+      "insufficient_funds_detail": "Ikofi ryaba munsi ya zeru. Afatiwe: {{held}} RWF, ahari: {{available}} RWF.",
+      "session_not_found": "Iyo gahunda ntiyabonetse.",
+      "not_startable": "Gahunda umukiriya yemeje kandi itaratangira ni yo yonyine ishobora gutangizwa.",
+      "not_reconciliation_pending": "Iyi gahunda ntigitegereje kugenzurwa.",
+      "no_hold": "Nta mafaranga yafatiwe iyi gahunda, ntishobora kurangizwa. Yirekure.",
+      "final_energy_required": "Icyuma nticyohereje igipimo cya nyuma. Andika umuriro wa nyuma.",
+      "final_energy_below_recorded": "Umuriro wa nyuma ntushobora kuba munsi y'uwamaze kwandikwa.",
+      "final_energy_mismatch": "Igipimo cy'icyuma kiratandukanye.",
+      "already_acknowledged": "Iyi mpuruza yamaze kwemezwa."
+    },
+    "viewAll": "Reba byose",
+    "session": {
+      "title": "Gahunda",
+      "details": "Ibisobanuro",
+      "paid": "Yishyujwe umukiriya",
+      "unbilled": "Atarishyuwe",
+      "stopped": "Yahagaze",
+      "stopReason": "Impamvu yahagaze",
+      "receipt": "Inyemezabwishyu",
+      "start": "Tangiza gahunda yemejwe",
+      "startTitle": "Gutangiza iyi gahunda yemejwe?",
+      "startDesc": "Umukiriya yamaze kwemeza iyi gahunda akoresheje PIN. Ibi byohereza itegeko ryo gutangira gusa; ntibishobora gutangiza ibyo umukiriya atemeje.",
+      "resolve": "Rangiza cyangwa urekure",
+      "resolveTitle": "Kurangiza iyi gahunda?",
+      "resolveDesc": "Icyuma cyaracecetse, bityo igipimo cya nyuma ntikizwi. Ibimaze kwandikwa: {{energy}}, {{cost}}.",
+      "action": "Icyo gukora",
+      "settle": "Rangiza: yishyuze umuriro wa nyuma",
+      "release": "Rekura: ntiwongere kwishyuza",
+      "releaseHint": "Ayamaze kwishyurwa agumaho. Asigaye yafatiwe asubizwa umukiriya.",
+      "finalKwh": "Umuriro wose wa gahunda (kWh)",
+      "finalHint": "Umuriro wose w'iyi gahunda, si umubare wa konteri. Siga ubusa niba ushaka gukoresha igipimo cy'icyuma, niba cyaracyohereje.",
+      "finalInvalid": "Andika kWh kuva kuri {{min}} kugeza 1000, n'imibare itarenze 3 nyuma y'akitso.",
+      "chargerReading": "Icyuma cyamaze kohereza igipimo cyacyo cya nyuma: {{energy}}. Ni cyo cyonyine gishobora gukoreshwa.",
+      "useReading": "Koresha igipimo cy'icyuma",
+      "settledEntered": "Byarangijwe kuri {{energy}}. Yose yishyujwe umukiriya: {{paid}}.",
+      "settledCharger": "Byarangijwe hakoreshejwe igipimo cy'icyuma, {{energy}}. Yose yishyujwe umukiriya: {{paid}}.",
+      "released": "Byarekuwe. Yose yishyujwe umukiriya: {{paid}}."
+    },
+    "alerts": {
+      "show": "Erekana",
+      "open": "Zifunguye",
+      "resolved": "Zemejwe",
+      "empty": "Nta mpuruza zihari.",
+      "acknowledge": "Emeza ko wayibonye",
+      "ackTitle": "Kwemeza iyi mpuruza?",
+      "ackDesc": "Iva ku rutonde rw'izifunguye. Ikibazo nigisubira, hafungurwa impuruza nshya.",
+      "acked": "Impuruza yemejwe.",
+      "view": "Fungura ikireba",
+      "severity": "Uburemere",
+      "what": "Icyabaye"
+    },
+    "alertCode": {
+      "orphan_transaction": "Gushyira umuriro nta gahunda yo kwishyuza",
+      "remote_stop_rejected": "Icyuma cyanze guhagarara",
+      "remote_stop_rejected_persistent": "Icyuma gikomeje kwanga guhagarara",
+      "remote_stop_unanswered": "Icyuma nticyasubije itegeko ryo guhagarara",
+      "stop_transaction_missing": "Icyuma nticyemeje guhagarara",
+      "reconciliation_pending": "Gahunda ikeneye kugenzurwa",
+      "lost_contact": "Gahunda yafunzwe nyuma yo kubura icyuma",
+      "late_stop_transaction": "Igipimo cy'icyuma cyatinze",
+      "unbilled_shortfall": "Gahunda itarishyuwe yose"
     }
   }
 }

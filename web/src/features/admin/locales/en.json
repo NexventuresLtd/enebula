@@ -63,7 +63,12 @@
       "interrupted": "Interrupted",
       "reconciliation_pending": "Needs reconciliation",
       "payment_pending": "Payment pending",
-      "stopping": "Stopping"
+      "stopping": "Stopping",
+      "created": "Created",
+      "authorized": "Authorized, not started",
+      "start_requested": "Start requested",
+      "starting": "Starting",
+      "stop_requested": "Stop requested"
     },
     "dash": {
       "revenue": "Revenue and payments",
@@ -267,7 +272,67 @@
       "not_suspended": "This customer is not suspended.",
       "email_taken": "That email already has an account.",
       "forbidden": "You do not have access to this.",
-      "insufficient_funds_detail": "The wallet would go below zero. Held: {{held}} RWF, available: {{available}} RWF."
+      "insufficient_funds_detail": "The wallet would go below zero. Held: {{held}} RWF, available: {{available}} RWF.",
+      "session_not_found": "That session was not found.",
+      "not_startable": "Only a session the customer authorized and that has not started can be started.",
+      "not_reconciliation_pending": "This session is no longer waiting for reconciliation.",
+      "no_hold": "No money is held for this session, so it cannot be settled. Release it instead.",
+      "final_energy_required": "The charger sent no final reading. Enter the final energy.",
+      "final_energy_below_recorded": "The final energy cannot be below what is already recorded.",
+      "final_energy_mismatch": "The charger's own reading is different.",
+      "already_acknowledged": "This alert was already acknowledged."
+    },
+    "viewAll": "View all",
+    "session": {
+      "title": "Session",
+      "details": "Details",
+      "paid": "Charged to the customer",
+      "unbilled": "Not collected",
+      "stopped": "Stopped",
+      "stopReason": "Stop reason",
+      "receipt": "Receipt",
+      "start": "Start authorized session",
+      "startTitle": "Start this authorized session?",
+      "startDesc": "The customer already authorized this session with their PIN. This only sends the start to the charger; it cannot start a charge the customer did not authorize.",
+      "resolve": "Settle or release",
+      "resolveTitle": "End this session?",
+      "resolveDesc": "The charger went silent, so the final reading is unknown. Recorded so far: {{energy}}, {{cost}}.",
+      "action": "What to do",
+      "settle": "Settle: charge for the final energy",
+      "release": "Release: charge nothing more",
+      "releaseHint": "What was already charged stays. The rest of the held money goes back to the customer.",
+      "finalKwh": "Final energy of the session (kWh)",
+      "finalHint": "Total energy of this session, not the meter register. Leave empty to use the charger's own final reading, if it sent one.",
+      "finalInvalid": "Enter kWh from {{min}} to 1000, with at most 3 decimals.",
+      "chargerReading": "The charger already reported its own final reading: {{energy}}. Only that figure can be settled.",
+      "useReading": "Use the charger's reading",
+      "settledEntered": "Settled at {{energy}}. Charged to the customer in total: {{paid}}.",
+      "settledCharger": "Settled with the charger's own reading, {{energy}}. Charged to the customer in total: {{paid}}.",
+      "released": "Released. Charged to the customer in total: {{paid}}."
+    },
+    "alerts": {
+      "show": "Show",
+      "open": "Open",
+      "resolved": "Acknowledged",
+      "empty": "No alerts here.",
+      "acknowledge": "Acknowledge",
+      "ackTitle": "Acknowledge this alert?",
+      "ackDesc": "It leaves the open list. If the problem happens again, a new alert opens.",
+      "acked": "Alert acknowledged.",
+      "view": "Open the item",
+      "severity": "Severity",
+      "what": "What happened"
+    },
+    "alertCode": {
+      "orphan_transaction": "Charging with no session to bill",
+      "remote_stop_rejected": "Charger refused to stop",
+      "remote_stop_rejected_persistent": "Charger keeps refusing to stop",
+      "remote_stop_unanswered": "Charger did not answer the stop",
+      "stop_transaction_missing": "Stop not confirmed by the charger",
+      "reconciliation_pending": "Session needs reconciliation",
+      "lost_contact": "Session closed after contact was lost",
+      "late_stop_transaction": "Late reading from the charger",
+      "unbilled_shortfall": "Session not fully collected"
     }
   }
 }

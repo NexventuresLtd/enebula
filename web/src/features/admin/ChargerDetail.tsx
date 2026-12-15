@@ -12,11 +12,13 @@ import { api } from '../../lib/api'
 import { formatDateTime } from '../../lib/format'
 import { OnlinePill, StatusPill } from './ChargerStatus'
 import { adminError, useTranslation } from './i18n'
+import { SessionActions } from './SessionActions'
+import { SessionState } from './SessionState'
 import type { AdminSession, FleetCharger } from './types'
-import { usePaged, useStationEvents } from './usePaged'
+import { getAll, useStationEvents } from './usePaged'
 import { BackLink, ReasonDialog, Row, SimulatedTag } from './ui'
 
-type Action = { kind: 'stop'; session?: AdminSession } | { kind: 'reset'; hard: boolean } | { kind: 'availability'; connectorNo: number; available: boolean }
+type Action = { kind: 'reset'; hard: boolean } | { kind: 'availability'; connectorNo: number; available: boolean }
 
 /** /admin/chargers/:id: health, connectors, live sessions and the staff commands (each confirmed with a reason). */
 export default function ChargerDetail() {
@@ -29,15 +31,14 @@ export default function ChargerDetail() {
   const key = ['admin', 'fleet', id] as const
   const q = useQuery({ queryKey: key, refetchInterval: 15_000, queryFn: ({ signal }) => api.get<FleetCharger>(`/admin/fleet/${encodeURIComponent(id)}`, { signal }) })
   useStationEvents(q.data?.station_id, key)
-  const active = usePaged<AdminSession>('charger-sessions', '/admin/sessions', { state: 'active' }, 10_000)
-  const mine = active.rows.filter((s) => s.charger_id === id)
+  const active = useQuery({ queryKey: ['admin', 'active-sessions'], refetchInterval: 10_000, queryFn: ({ signal }) => getAll<AdminSession>('/admin/sessions', { state: 'active' }, signal) })
+  const mine = (active.data ?? []).filter((s) => s.charger_id === id)
   const [action, setAction] = useState<Action | null>(null)
   const [note, setNote] = useState<string | null>(null)
 
   const run = useMutation({
     mutationFn: async ({ a, reason }: { a: Action; reason: string }) => {
       const base = `/admin/chargers/${encodeURIComponent(id)}`
-      if (a.kind === 'stop') return api.post<{ state: string }>(`${base}/remote-stop`, { reason, ...(a.session ? { session_id: a.session.id } : {}) })
       if (a.kind === 'reset') return api.post<{ status: string }>(`${base}/reset`, { reason, hard: a.hard })
       return api.post<{ status: string }>(`${base}/change-availability`, { reason, connector_no: a.connectorNo, available: a.available })
     },
@@ -55,7 +56,7 @@ export default function ChargerDetail() {
   const c = q.data
 
   const title =
-    action?.kind === 'stop' ? t('admin.charger.stopTitle') : action?.kind === 'reset' ? t('admin.charger.resetTitle') : action?.kind === 'availability' ? (action.available ? t('admin.charger.enableTitle') : t('admin.charger.disableTitle')) : ''
+    action?.kind === 'reset' ? t('admin.charger.resetTitle') : action?.kind === 'availability' ? (action.available ? t('admin.charger.enableTitle') : t('admin.charger.disableTitle')) : ''
 
   return (
     <>
@@ -126,11 +127,10 @@ export default function ChargerDetail() {
                   {t('admin.charger.connectorNo', { number: s.connector_no })} · {s.customer_phone}
                 </span>
                 {s.simulated && <SimulatedTag />}
-                {canControl && (
-                  <Button className="ml-auto" size="sm" variant="danger" onClick={() => setAction({ kind: 'stop', session: s })}>
-                    {t('admin.charger.stop')}
-                  </Button>
-                )}
+                <SessionState state={s.state} />
+                <span className="ml-auto">
+                  <SessionActions session={s} size="sm" />
+                </span>
               </Card>
             </li>
           ))}
@@ -140,9 +140,8 @@ export default function ChargerDetail() {
       <ReasonDialog
         open={action !== null}
         title={title}
-        description={action?.kind === 'stop' ? t('admin.charger.stopDesc') : action?.kind === 'reset' ? t('admin.charger.resetDesc') : t('admin.charger.availDesc')}
+        description={action?.kind === 'reset' ? t('admin.charger.resetDesc') : t('admin.charger.availDesc')}
         confirmLabel={t('common.confirm')}
-        tone={action?.kind === 'stop' ? 'danger' : 'primary'}
         busy={run.isPending}
         error={run.error}
         onCancel={() => {

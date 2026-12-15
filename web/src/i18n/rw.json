@@ -47,7 +47,10 @@
     "organizations": "Ibigo",
     "audit": "Igitabo cy'igenzura",
     "partner": "Umufatanyabikorwa",
-    "summary": "Incamake"
+    "summary": "Incamake",
+    "alerts": "Impuruza",
+    "tariffs": "Ibiciro",
+    "openCount": "{{count}} zifunguye"
   },
   "area": {
     "admin": "Ubuyobozi",
