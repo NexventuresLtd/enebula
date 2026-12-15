@@ -2,6 +2,8 @@ module github.com/enebula/charge
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/fasthttp/websocket v1.5.12

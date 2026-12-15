@@ -2,7 +2,7 @@
 #   docker build -f backend/Dockerfile -t enebula-charge-api backend
 # Contains the API and the migration tool only (not the seed, which creates
 # simulated chargers, and not the simulators).
-FROM golang:1.27 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
