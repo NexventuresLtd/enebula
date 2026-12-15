@@ -80,7 +80,7 @@ find_tool() {
   for h in "${homes[@]}"; do
     [[ -d "$h" ]] || continue
     dirs+=("$h/.local/bin" "$h/go/bin" "$h/.local/share/pnpm" "$h/.npm-global/bin")
-    while IFS= read -r p; do dirs+=("$p"); done < <(find "$h/.nvm/versions/node" "$h/.local/share/fnm" -maxdepth 4 -type d -name bin 2>/dev/null | sort -rV)
+    while IFS= read -r p; do dirs+=("$p"); done < <(find "$h/.nvm/versions/node" "$h/.local/share/fnm" -maxdepth 4 -type d -name bin 2>/dev/null | sort -rV || true)
   done
   for d in "${dirs[@]}"; do [[ -x "$d/$name" ]] && { echo "$d/$name"; return 0; }; done
   return 1
@@ -229,7 +229,7 @@ DB_PASS="$(urldecode "$DB_PASS")"
 pg_super() { sudo -u postgres psql -X -w -q -p "$DB_PORT" -v ON_ERROR_STOP=1 -v u="$DB_USER" -v pw="$DB_PASS" -v db="$DB_NAME" "$@"; }
 pg_try()   { PGPASSWORD="$DB_PASS" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$1" -w -tAc "select 1" >/dev/null 2>&1; }
 if ((LOCAL_HOST)); then
-  if ! command -v pg_lsclusters >/dev/null || [[ -z "$(pg_lsclusters -h 2>/dev/null)" ]]; then
+  install_pg18() {
     ((INSTALL_PKGS)) || die "PostgreSQL $PG_MAJOR with PostGIS is not installed — rerun with --install-packages"
     log "Installing PostgreSQL $PG_MAJOR and PostGIS"
     apt_install postgresql-common ca-certificates
@@ -239,10 +239,10 @@ if ((LOCAL_HOST)); then
     fi
     apt_install "postgresql-$PG_MAJOR" "postgresql-client-$PG_MAJOR" "postgresql-$PG_MAJOR-postgis-3"
     systemctl enable --now postgresql >/dev/null 2>&1 || true
+    pg_ctlcluster "$PG_MAJOR" main start >/dev/null 2>&1 || true
     sleep 3
-  fi
-  # peer login as the OS user postgres failed (another cluster, a different socket): if DATABASE_URL's own user is a
-  # superuser (e.g. postgres:password@127.0.0.1), administer through that login instead
+  }
+  if ! command -v pg_lsclusters >/dev/null || [[ -z "$(pg_lsclusters -h 2>/dev/null)" ]]; then install_pg18; fi
   if ! (cd / && pg_super -d postgres -tAc "select 1") >/dev/null 2>&1 \
      && [[ "$(PGPASSWORD="$DB_PASS" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d postgres -w -tAc "select rolsuper from pg_roles where rolname = current_user" 2>/dev/null)" == t ]]; then
     pg_super() { PGPASSWORD="$DB_PASS" psql -X -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -w -q -v ON_ERROR_STOP=1 -v u="$DB_USER" -v pw="$DB_PASS" -v db="$DB_NAME" "$@"; }
@@ -254,7 +254,25 @@ if ((LOCAL_HOST)); then
     die "cannot reach PostgreSQL on port $DB_PORT as the postgres superuser. Start the cluster (sudo pg_ctlcluster <ver> <name> start) or put the port shown above in DATABASE_URL"
   fi
   SERVER_NUM="$(pg_super -d postgres -tAc "show server_version_num")"
-  (( SERVER_NUM >= PG_MAJOR * 10000 )) || die "PostgreSQL on port $DB_PORT is version $SERVER_NUM; the schema needs PostgreSQL $PG_MAJOR (uuidv7()). Install postgresql-$PG_MAJOR (a second cluster listens on 5433: put that port in DATABASE_URL) or upgrade"
+  if (( SERVER_NUM < PG_MAJOR * 10000 )); then
+    # An older PostgreSQL (e.g. 16, shared with other services) listens on $DB_PORT and stays untouched: run PostgreSQL 18
+    # beside it (the packages give it the next free port, usually 5433) and point DATABASE_URL at that cluster.
+    warn "PostgreSQL on port $DB_PORT is version $SERVER_NUM; the schema needs $PG_MAJOR (uuidv7()) — using a PostgreSQL $PG_MAJOR cluster beside it"
+    NEW_PORT="$(pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v { print $3; exit }')"
+    if [[ -z "$NEW_PORT" ]]; then install_pg18; NEW_PORT="$(pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v { print $3; exit }')"; fi
+    [[ -n "$NEW_PORT" ]] || die "no PostgreSQL $PG_MAJOR cluster found (pg_lsclusters)"
+    pg_ctlcluster "$PG_MAJOR" main start >/dev/null 2>&1 || true
+    DB_PORT="$NEW_PORT"
+    pg_super() { sudo -u postgres psql -X -w -q -p "$DB_PORT" -v ON_ERROR_STOP=1 -v u="$DB_USER" -v pw="$DB_PASS" -v db="$DB_NAME" "$@"; }
+    ok "PostgreSQL $PG_MAJOR listens on port $DB_PORT"
+    envset DATABASE_URL "$(sed -E "s#(@[^/:?]+):[0-9]+/#\1:$DB_PORT/#" <<<"$DATABASE_URL")"; DATABASE_URL="$(envget DATABASE_URL)"
+    # the 18 cluster is ours: the login in DATABASE_URL gets its password here when the role already exists (postgres)
+    if [[ -n "$(cd / && pg_super -d postgres -tA <<<"SELECT 1 FROM pg_roles WHERE rolname = :'u'")" ]] && ! pg_try postgres; then
+      (cd / && pg_super -d postgres <<<"SELECT format('ALTER ROLE %I WITH PASSWORD %L', :'u', :'pw') \gexec") && ok "set the password of $DB_USER on the PostgreSQL $PG_MAJOR cluster"
+    fi
+    SERVER_NUM="$(cd / && pg_super -d postgres -tAc "show server_version_num")"
+  fi
+  (( SERVER_NUM >= PG_MAJOR * 10000 )) || die "PostgreSQL on port $DB_PORT is still version $SERVER_NUM; the schema needs $PG_MAJOR"
   if [[ -z "$(pg_super -d postgres -tA <<<"SELECT 1 FROM pg_available_extensions WHERE name = 'postgis'")" ]]; then
     apt_install "postgresql-$((SERVER_NUM / 10000))-postgis-3"
   fi
