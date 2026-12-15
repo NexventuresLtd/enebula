@@ -153,6 +153,21 @@ The watchdog interrupts every active session whose charger is marked `connected 
 mark the first instance's chargers disconnected and its watchdog would interrupt their sessions. Run exactly one API
 (gateway) process per database; horizontal scaling needs connection ownership per instance first.
 
+## 8a. Starting without a QR token (R111)
+
+`POST /api/v1/charging/sessions` takes `qr_token` as an optional field. A customer who taps a station pin in the app
+may start without scanning the sticker (the key missing, `null` or `""` all mean "no token"). When a token is sent it
+is checked exactly as before (`qr_invalid` for an unknown, malformed or revoked token, `qr_mismatch` for another
+connector or station). **The trade-off: without a token the proof that the customer is physically at the charger is
+dropped.** Nothing else is relaxed or reordered: the customer still needs the wallet PIN (wrong or locked PIN is
+refused as ever), a balance above `LOW_BALANCE_STOP_RWF`, an active account, a startable connector (available or
+preparing), an online charger, a tariff and no other open session on the connector. An authorized connector nobody
+plugs into is not left held: the session fails with `start_timeout` after `START_TIMEOUT` and its hold is released
+(`ExpireStalledStarts`). The audit row `session.authorize` records `start: "qr"` or
+`start: "app"` (never the token), and the idempotency fingerprint treats the two as different intents: the same
+`Idempotency-Key` with a token added or dropped is `idempotency_conflict`. A session authorized before this row
+existed replays as `qr`. (`TestAppStart_*` in `backend/internal/sessions/app_start_test.go`)
+
 ## 9. Open items
 
 - The session limits in the seed (720 min / 84,000 Wh) are placeholders for the owner to confirm (R50).
