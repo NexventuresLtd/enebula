@@ -72,6 +72,11 @@ func scanSession(r pgx.Row) (Session, error) {
 		x.CustomerPhone = phone.Mask(x.CustomerPhone)
 	}
 	x.CreatedAt = x.CreatedAt.UTC()
+	for _, t := range []*time.Time{x.StartedAt, x.StoppedAt} {
+		if t != nil {
+			*t = t.UTC()
+		}
+	}
 	return x, err
 }
 
