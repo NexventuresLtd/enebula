@@ -259,8 +259,16 @@ if ((LOCAL_HOST)); then
     # beside it (the packages give it the next free port, usually 5433) and point DATABASE_URL at that cluster.
     warn "PostgreSQL on port $DB_PORT is version $SERVER_NUM; the schema needs $PG_MAJOR (uuidv7()) — using a PostgreSQL $PG_MAJOR cluster beside it"
     NEW_PORT="$(pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v { print $3; exit }')"
-    if [[ -z "$NEW_PORT" ]]; then install_pg18; NEW_PORT="$(pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v { print $3; exit }')"; fi
-    [[ -n "$NEW_PORT" ]] || die "no PostgreSQL $PG_MAJOR cluster found (pg_lsclusters)"
+    if [[ -z "$NEW_PORT" ]]; then
+      [[ -x "/usr/lib/postgresql/$PG_MAJOR/bin/postgres" ]] || install_pg18
+      # the packages do not always create a cluster for a second major version: create it (the next free port, usually 5433)
+      if [[ -z "$(pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v')" ]]; then
+        pg_createcluster "$PG_MAJOR" main --start || die "pg_createcluster $PG_MAJOR main failed (see the output above)"
+        sleep 3
+      fi
+      NEW_PORT="$(pg_lsclusters -h 2>/dev/null | awk -v v="$PG_MAJOR" '$1 == v { print $3; exit }')"
+    fi
+    [[ -n "$NEW_PORT" ]] || { pg_lsclusters >&2 || true; die "no PostgreSQL $PG_MAJOR cluster found (pg_lsclusters above)"; }
     pg_ctlcluster "$PG_MAJOR" main start >/dev/null 2>&1 || true
     DB_PORT="$NEW_PORT"
     pg_super() { sudo -u postgres psql -X -w -q -p "$DB_PORT" -v ON_ERROR_STOP=1 -v u="$DB_USER" -v pw="$DB_PASS" -v db="$DB_NAME" "$@"; }
