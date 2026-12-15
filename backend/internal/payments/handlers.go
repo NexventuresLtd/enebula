@@ -75,6 +75,7 @@ func view(p Payment) paymentView {
 // first; webhooks are unauthenticated (the provider's signature is the proof).
 //
 //	POST /payments/topups  {amount, channel, phone} + Idempotency-Key -> 201 payment
+//	GET  /config                                                      -> {min_topup_rwf, currency} (public, cached 5 min)
 //	GET  /payments/:id                                                -> payment (owner only)
 //	POST /webhooks/nexpay, /webhooks/intouchpay                       -> {received[, duplicate]}
 func Mount(svc *Service) server.Mount {
@@ -85,6 +86,7 @@ func Mount(svc *Service) server.Mount {
 			p, _ := identity.PrincipalFrom(c)
 			return p.UserID.String()
 		})
+		r.Get("/config", publicConfig(svc.minTopup))
 		r.Post("/payments/topups", own, customer, limit, svc.handleTopup)
 		r.Get("/payments/:id", own, customer, svc.handleGet)
 		r.Post("/webhooks/nexpay", svc.webhookHandler(NexPayName))
@@ -95,7 +97,8 @@ func Mount(svc *Service) server.Mount {
 // MountUnavailable answers every payment route 503 payments_unavailable, for
 // a development process without a configured provider.
 func MountUnavailable() server.Mount {
-	return func(r fiber.Router, _ server.Deps) {
+	return func(r fiber.Router, d server.Deps) {
+		r.Get("/config", publicConfig(d.Cfg.MinTopupRWF))
 		// Rendered here: the error handler turns every 5xx error into internal_error.
 		h := func(c fiber.Ctx) error {
 			return httpx.Fail(c, http.StatusServiceUnavailable, "payments_unavailable",
@@ -105,6 +108,16 @@ func MountUnavailable() server.Mount {
 		r.Get("/payments/:id", h)
 		r.Post("/webhooks/nexpay", h)
 		r.Post("/webhooks/intouchpay", h)
+	}
+}
+
+// publicConfig answers GET /config, public and unauthenticated: the client
+// settings a signed-out or freshly signed-in app needs, today the smallest
+// top-up. Nothing secret. Cached for 5 minutes.
+func publicConfig(minTopup int64) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "public, max-age=300")
+		return httpx.OK(c, fiber.Map{"min_topup_rwf": minTopup, "currency": "RWF"})
 	}
 }
 
@@ -134,6 +147,14 @@ func (s *Service) handleTopup(c fiber.Ctx) error {
 	})
 	if errors.Is(err, ErrInvalidPhone) && Channel(req.Channel) == ChannelAirtelMoney {
 		return errInvalidAirtelPhone
+	}
+	if errors.Is(err, ErrAmountTooLow) {
+		// Like wrong_pin's attempts_left, the minimum rides beside the usual
+		// fields so a client can show it without parsing the message.
+		return c.Status(http.StatusUnprocessableEntity).JSON(fiber.Map{"error": fiber.Map{
+			"code": "amount_too_low", "message": fmt.Sprintf("The minimum top-up is %d RWF.", s.minTopup),
+			"request_id": httpx.RequestIDOf(c), "min_topup_rwf": s.minTopup,
+		}})
 	}
 	if err != nil {
 		return fail(s, err)

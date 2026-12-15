@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/enebula/charge/internal/audit"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/qr"
 	"github.com/enebula/charge/internal/stations"
@@ -30,9 +31,12 @@ var ErrIdempotencyKey = errors.New("sessions: an idempotency key of 1 to 128 cha
 // first that fails is the answer):
 //
 //  1. the user is a customer and not suspended (ErrAccountSuspended);
-//  2. the QR token is live (ErrQRInvalid) and bound to the connector: a
-//     connector token to that connector, a station token to any connector of
-//     its station (ErrQRMismatch);
+//  2. if a QR token is sent, it is live (ErrQRInvalid) and bound to the
+//     connector: a connector token to that connector, a station token to any
+//     connector of its station (ErrQRMismatch). Without one (R111: the
+//     customer tapped a station pin in the app) the check is skipped and
+//     nothing else changes: the PIN, the balance and every other check still
+//     decide, and the audit row says start "app" instead of "qr";
 //  3. organization, station and charger are enabled (ErrConnectorUnavail);
 //  4. the connector is enabled (ErrConnectorUnavail);
 //  5. it is startable: EffectiveStatus available or preparing (R101), with
@@ -55,9 +59,10 @@ var ErrIdempotencyKey = errors.New("sessions: an idempotency key of 1 to 128 cha
 // unique index on open sessions per connector is the final guard.
 //
 // Idempotency: the key is unique per user. Repeating it for the same
-// connector (with a token still bound to it) returns the existing session,
-// whatever its state, without checking the PIN again or placing anything
-// new; for another connector it is ErrIdempotencyConflict. The PIN is never
+// connector, the same way (with a token still bound to it, or again without
+// one) returns the existing session, whatever its state, without checking
+// the PIN again or placing anything new; for another connector, or for the
+// other way (token added or dropped), it is ErrIdempotencyConflict. The PIN is never
 // stored, hashed or compared for this.
 func (s *Service) Authorize(ctx context.Context, in AuthorizeInput) (Session, error) {
 	if in.IdempotencyKey == "" || len(in.IdempotencyKey) > MaxIdempotencyKeyLen {
@@ -69,8 +74,10 @@ func (s *Service) Authorize(ctx context.Context, in AuthorizeInput) (Session, er
 	if sess, found, err := s.replay(ctx, s.pool, in); found || err != nil {
 		return sess, err
 	}
-	if err := s.checkQR(ctx, in); err != nil { // 2
-		return Session{}, err
+	if in.byQR() {
+		if err := s.checkQR(ctx, in); err != nil { // 2
+			return Session{}, err
+		}
 	}
 	c, err := readConnector(ctx, s.pool, in.ConnectorID, false)
 	if err != nil {
@@ -196,6 +203,12 @@ func (s *Service) authorizeTx(ctx context.Context, tx pgx.Tx, in AuthorizeInput)
 		}
 		return uuid.Nil, err
 	}
+	// How the start was proven: replay reads it back as the request's intent.
+	// Never the token itself.
+	if err := audit.Write(ctx, tx, in.UserID, auditAuthorize, sessionSubject(id), map[string]string{
+		"start": string(in.startMode()), "connector_id": in.ConnectorID.String()}); err != nil {
+		return uuid.Nil, err
+	}
 	return id, nil
 }
 
@@ -257,11 +270,38 @@ func (s *Service) replay(ctx context.Context, q db.Querier, in AuthorizeInput) (
 	if connectorID != in.ConnectorID {
 		return Session{}, true, ErrIdempotencyConflict
 	}
-	if err := s.checkQR(ctx, in); err != nil {
+	// The request's intent (with or without a token) is part of its
+	// fingerprint: the other way round is a different request.
+	was, err := s.startModeOf(ctx, q, sessionID)
+	if err != nil {
+		return Session{}, true, err
+	}
+	if was != in.startMode() {
 		return Session{}, true, ErrIdempotencyConflict
+	}
+	if in.byQR() {
+		if err := s.checkQR(ctx, in); err != nil {
+			return Session{}, true, ErrIdempotencyConflict
+		}
 	}
 	sess, err := s.load(ctx, q, sessionID)
 	return sess, true, err
+}
+
+// startModeOf reads how a session's start was proven from its
+// session.authorize audit row. A session without one predates the row, when a
+// token was always required: "qr".
+func (s *Service) startModeOf(ctx context.Context, q db.Querier, sessionID uuid.UUID) (startMode, error) {
+	var mode *string
+	err := q.QueryRow(ctx, `SELECT detail ->> 'start' FROM audit_logs WHERE action = $1 AND target = $2
+		ORDER BY id LIMIT 1`, auditAuthorize, sessionSubject(sessionID)).Scan(&mode)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && mode == nil) {
+		return startByQR, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("sessions: reading start mode: %w", err)
+	}
+	return startMode(*mode), nil
 }
 
 // checkQR is check 2. Unknown, malformed and revoked tokens are one answer;
@@ -346,7 +386,10 @@ func readConnector(ctx context.Context, q db.Querier, id uuid.UUID, lock bool) (
 	err := q.QueryRow(ctx, sql, id).Scan(&c.chargerID, &c.siteEnabled, &c.chargerEnabled, &c.on, &c.ocppStatus,
 		&c.connected, &c.lastSeen, &c.simulated, &c.maintenance, &c.occupied)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return connector{}, ErrQRMismatch // unreachable after checkQR; never confirms an id
+		// Behind a QR token this is unreachable (checkQR matched it). Without
+		// one it is the answer for an id that is not a connector, the same as
+		// for a disabled one, so ids cannot be probed.
+		return connector{}, ErrConnectorUnavail
 	}
 	if err != nil {
 		return connector{}, fmt.Errorf("sessions: reading connector: %w", err)

@@ -35,7 +35,7 @@ var (
 // first). Every route acts for the signed-in customer only; staff roles,
 // super_admin included, are refused (RequireCustomer).
 //
-//	POST /charging/sessions           Idempotency-Key; {connector_id, qr_token, pin} -> 201 session
+//	POST /charging/sessions           Idempotency-Key; {connector_id, pin[, qr_token]} -> 201 session; qr_token optional (R111)
 //	GET  /charging/sessions?limit&offset                                         -> [session], meta {total,limit,offset}
 //	GET  /charging/sessions/:id                                                  -> session
 //	POST /charging/sessions/:id/stop                                             -> 202 session

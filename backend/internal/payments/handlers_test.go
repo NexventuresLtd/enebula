@@ -462,3 +462,36 @@ func TestPaymentsUnavailable503(t *testing.T) {
 		assert.Contains(t, string(b), "payments_unavailable")
 	}
 }
+
+func TestConfigHTTP_PublicMinTopup(t *testing.T) {
+	a := newAPI(t, withMinTopup(7000))
+	r := a.do(http.MethodGet, "/api/v1/config", "", "", nil) // no token: public
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.EqualValues(t, 7000, r.data()["min_topup_rwf"], "the payments service's own minimum")
+	assert.Equal(t, "RWF", r.data()["currency"])
+	assert.Equal(t, "public, max-age=300", r.header.Get("Cache-Control"))
+	assert.Len(t, r.data(), 2, "nothing else is exposed")
+}
+
+func TestConfigHTTP_UnavailablePaymentsStillAnswer(t *testing.T) {
+	quiet := zerolog.Nop()
+	app := server.New(server.Deps{Cfg: config.Config{Env: "development", MinTopupRWF: 5000}, Logger: &quiet},
+		payments.MountUnavailable())
+	res, err := app.Test(httptest.NewRequest(http.MethodGet, "/api/v1/config", nil))
+	require.NoError(t, err)
+	b, _ := io.ReadAll(res.Body)
+	assert.Equal(t, http.StatusOK, res.StatusCode, "%s", b)
+	assert.JSONEq(t, `{"data":{"min_topup_rwf":5000,"currency":"RWF"}}`, string(b))
+}
+
+func TestTopupHTTP_AmountTooLowCarriesMinimum(t *testing.T) {
+	a := newAPI(t, withMinTopup(7000))
+	tok, _ := a.signIn(randomPhone())
+	r := a.do(http.MethodPost, "/api/v1/payments/topups", tok, "k1", topupBody(100, phoneMTN))
+	require.Equal(t, 422, r.status, "%s", r.raw)
+	e := r.body["error"].(map[string]any)
+	assert.Equal(t, "amount_too_low", e["code"])
+	assert.Equal(t, "The minimum top-up is 7000 RWF.", e["message"], "message unchanged")
+	assert.EqualValues(t, 7000, e["min_topup_rwf"])
+	assert.NotEmpty(t, e["request_id"])
+}

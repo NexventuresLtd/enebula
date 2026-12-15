@@ -34,10 +34,33 @@ type Session struct {
 	ReceiptID            *uuid.UUID // set once a receipt exists (Task 17)
 }
 
-// AuthorizeInput is a customer's request to charge on a connector.
+// AuthorizeInput is a customer's request to charge on a connector. QRToken
+// is optional (R111): empty means the customer started from the app without
+// scanning a sticker.
 type AuthorizeInput struct {
 	UserID, ConnectorID          uuid.UUID
 	QRToken, PIN, IdempotencyKey string
+}
+
+// startMode says how a start was proven: by a scanned QR token, or from the
+// app alone. It is audited and is part of the idempotency fingerprint.
+type startMode string
+
+const (
+	startByQR  startMode = "qr"
+	startByApp startMode = "app"
+)
+
+// auditAuthorize is the audit action written when a session is authorized.
+const auditAuthorize = "session.authorize"
+
+func (in AuthorizeInput) byQR() bool { return in.QRToken != "" }
+
+func (in AuthorizeInput) startMode() startMode {
+	if in.byQR() {
+		return startByQR
+	}
+	return startByApp
 }
 
 // StopReason says why a session was asked to stop.
