@@ -1,6 +1,6 @@
 // Package server assembles the Fiber application: middleware, error handling
-// and the routes owned by the platform itself (health). Domain modules add
-// their routes through Mount functions passed to New.
+// and the routes owned by the platform itself (health, the OpenAPI contract).
+// Domain modules add their routes through Mount functions passed to New.
 package server
 
 import (
@@ -79,6 +79,7 @@ func New(d Deps, mounts ...Mount) *fiber.App {
 	}
 
 	app.Get(healthPath, health(l, dbPing(d), redisPing(d)))
+	app.Get(openAPIPath, openAPI)
 
 	if len(mounts) > 0 {
 		api := app.Group(APIPrefix)

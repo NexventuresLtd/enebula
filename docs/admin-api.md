@@ -36,7 +36,7 @@ Enebula staff only (`403` for those three roles).
 
 | Status | code | When |
 |---|---|---|
-| 400 | `bad_request`, `validation_error`, `invalid_pagination` | malformed JSON, unknown field, bad value or query parameter |
+| 400 | `bad_request`, `invalid_body`, `validation_error`, `invalid_pagination` | malformed JSON, unknown field, bad value or query parameter |
 | 401 | `unauthorized` | missing, expired or outdated token: refresh or sign in |
 | 403 | `forbidden`, `account_suspended`, `password_change_required` | missing permission; the signed-in account is suspended; it still has a temporary password (`POST /auth/password` first) |
 | 404 | `not_found` | unknown, malformed or out-of-scope id |
@@ -266,6 +266,8 @@ Not paged: at most 100, `meta: {"total", "limit"}` where `total` is the number r
   "customer": {
     "id": "uuid", "phone": "+25078*****01", "email": null, "full_name": "string", "suspended": false,
     "balance_rwf": 4568, "created_at": "time", "suspended_at": "time | null", "last_login_at": "time | null",
+    "phone_verified_at": "time | null", "has_password": true, "must_change_password": false,
+    "sign_in_locked_until": "time | null",
     "pin": {"has_pin": true, "locked": false}
   },
   "wallet": {"id": "uuid", "balance_rwf": 4568, "held_rwf": 0, "available_rwf": 4568},
@@ -449,8 +451,8 @@ Reply `201`:
 }}
 ```
 
-Show `initial_password` once with a copy button and never store it: it cannot be read again. Nothing yet forces its
-owner to change it. Error: `409 email_taken`.
+Show `initial_password` once with a copy button and never store it: it cannot be read again. Its
+owner must change it at the first sign-in (`403 password_change_required` until then). Error: `409 email_taken`.
 
 ### `PATCH /admin/users/:id/role`
 

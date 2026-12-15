@@ -13,6 +13,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -39,6 +40,7 @@ import (
 // publicRoutes answer without a bearer token.
 var publicRoutes = map[string]bool{
 	"GET /api/v1/health":               true,
+	"GET /api/v1/openapi.yaml":         true,
 	"POST /api/v1/auth/register":       true,
 	"POST /api/v1/auth/login":          true,
 	"POST /api/v1/auth/otp/request":    true,
@@ -64,12 +66,15 @@ var selfAuthenticated = map[string]bool{
 
 var routeParam = regexp.MustCompile(`:[a-zA-Z_]+`)
 
-// M4 / R116: every route of the API either is public, is one of the two that
-// authenticate themselves, or goes through identity.Require, which enforces
-// the token version (401 for a token issued before a bump) and the
-// must_change_password gate (403 password_change_required). A new route
-// that authenticates some other way fails this test.
-func TestEveryAuthenticatedRouteGoesThroughRequire(t *testing.T) {
+// testAPI is the whole API as cmd/api assembles it, on a test database.
+type testAPI struct {
+	app  *fiber.App
+	pool *pgxpool.Pool
+	ids  *identity.Service
+}
+
+func newTestAPI(t *testing.T) testAPI {
+	t.Helper()
 	ctx := context.Background()
 	pool := dbtest.New(t)
 	mr := miniredis.RunT(t)
@@ -113,6 +118,34 @@ func TestEveryAuthenticatedRouteGoesThroughRequire(t *testing.T) {
 		apiMounts(modules{identity: ids, wallet: ws, payments: pay, stations: st, tariff: tf,
 			geo: geo.Detect(ctx, pool), qr: qrs, sessions: ss, receipts: rc, admin: adm, partner: prt,
 			realtime: realtimeMount(cfg, hub, rdb, quiet)}, rdb)...)
+	return testAPI{app: app, pool: pool, ids: ids}
+}
+
+// routesOf lists the app's routes as "GET /api/v1/stations/:id", each once,
+// without the HEAD and OPTIONS ones the framework adds.
+func routesOf(app *fiber.App) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, r := range app.GetRoutes(true) {
+		key := r.Method + " " + r.Path
+		if r.Method == fiber.MethodHead || r.Method == fiber.MethodOptions || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, key)
+	}
+	return out
+}
+
+// M4 / R116: every route of the API either is public, is one of the two that
+// authenticate themselves, or goes through identity.Require, which enforces
+// the token version (401 for a token issued before a bump) and the
+// must_change_password gate (403 password_change_required). A new route
+// that authenticates some other way fails this test.
+func TestEveryAuthenticatedRouteGoesThroughRequire(t *testing.T) {
+	ctx := context.Background()
+	a := newTestAPI(t)
+	app, pool, ids := a.app, a.pool, a.ids
 
 	// A customer who must change their password, and one whose token is
 	// from before a revocation.
@@ -140,25 +173,18 @@ func TestEveryAuthenticatedRouteGoesThroughRequire(t *testing.T) {
 
 	seen := map[string]bool{}
 	probed := 0
-	for _, r := range app.GetRoutes(true) {
-		if r.Method == fiber.MethodHead || r.Method == fiber.MethodOptions {
-			continue
-		}
-		key := r.Method + " " + r.Path
-		if seen[key] {
-			continue
-		}
+	for _, key := range routesOf(app) {
 		seen[key] = true
 		if publicRoutes[key] {
 			continue
 		}
-		path := routeParam.ReplaceAllString(r.Path, uuid.NewString())
-		status, body := call(r.Method, path, stale.AccessToken)
+		method, path, _ := strings.Cut(routeParam.ReplaceAllString(key, uuid.NewString()), " ")
+		status, body := call(method, path, stale.AccessToken)
 		assert.Equal(t, http.StatusUnauthorized, status, "%s with a revoked token: %s", key, body)
 		if selfAuthenticated[key] {
 			continue
 		}
-		status, body = call(r.Method, path, gated.AccessToken)
+		status, body = call(method, path, gated.AccessToken)
 		assert.Equal(t, http.StatusForbidden, status, "%s must go through identity.Require: %s", key, body)
 		assert.Contains(t, body, `"password_change_required"`, key)
 		probed++

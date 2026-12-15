@@ -1,0 +1,4573 @@
+# The contract of the Enebula Charge HTTP API, served at GET /api/v1/openapi.yaml.
+# cmd/api/openapi_test.go compares it with the routes the API registers: a route
+# added, renamed or removed without a change here fails the build.
+openapi: '3.0.3'
+info:
+  title: Enebula Charge API
+  version: '1.0.0'
+  description: |-
+    REST API of Enebula Charge: EV charging paid from a prepaid wallet.
+
+    - **Success** is `{"data": ..., "meta": ...}`; `meta` is present on lists only. **Failure** is `{"error":
+      {"code", "message", "request_id"}}`.
+    - **Auth**: `Authorization: Bearer <access token>` unless an operation says otherwise. The refresh token is an
+      HttpOnly cookie.
+    - **Units**: money is whole RWF, energy whole Wh, rates are basis points (1800 is 18%), times are RFC 3339.
+    - **Nullable** fields are always present; fields that are not required can be left out of a reply.
+    - **Lists** take `limit` and `offset` and answer `meta.total`, unless an operation says it is not paged.
+    - **Scope**: roles of one organization (`station_manager`, `partner_admin`, `partner_staff`) see that
+      organization only; another organization's id answers 404 like an unknown one. "Whole network" operations
+      refuse them with 403.
+    - **Every reply** carries `X-Request-ID`. A client may send its own (up to 64 letters, digits, `.`, `_`, `-`).
+    - **Framework refusals** use the same error envelope on any path: 404 `not_found`, 405 `method_not_allowed`, 413
+      `request_entity_too_large` (bodies over 1 MiB).
+
+    Live updates use a WebSocket at `GET /api/v1/ws?ticket=...`, which OpenAPI cannot describe: see
+    `docs/realtime.md`.
+servers:
+  - {url: /}
+security:
+  - {bearerAuth: []}
+tags:
+  - {name: Platform, description: 'Health, client settings and this contract.'}
+  - {name: Auth, description: 'Accounts, sign-in and tokens.'}
+  - {name: Discovery, description: Public station search and QR codes.}
+  - {name: Wallet, description: The signed-in customer's wallet and PIN.}
+  - {name: Payments, description: Mobile-money top-ups.}
+  - {name: Charging, description: The signed-in customer's charging sessions.}
+  - {name: Receipts, description: The signed-in customer's receipts.}
+  - {name: Realtime, description: Tickets for the live-update WebSocket.}
+  - {name: Webhooks, description: Deliveries from the payment providers. Not for clients.}
+  - {name: Partner, description: The hotel dashboard (read only).}
+  - name: Admin console
+    description: Dashboard, fleet, sessions, customers, finance, alerts, audit and staff accounts.
+  - {name: Admin network, description: 'Organizations, stations, chargers, connectors and QR codes.'}
+  - {name: Admin tariffs, description: Prices and partner agreements.}
+paths:
+  /api/v1/health:
+    get:
+      tags: [Platform]
+      operationId: getHealth
+      summary: Health of the API
+      description: Checks the database and Redis.
+      security: []
+      responses:
+        '200':
+          description: Both answer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Health'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`status` is `degraded`: the database or Redis does not answer.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Health'}
+  /api/v1/openapi.yaml:
+    get:
+      tags: [Platform]
+      operationId: getOpenAPI
+      summary: This document
+      security: []
+      responses:
+        '200':
+          description: The contract.
+          content:
+            application/yaml: {schema: {type: string}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/config:
+    get:
+      tags: [Platform]
+      operationId: getConfig
+      summary: Client settings
+      description: What an app needs before sign-in. Cacheable for 5 minutes.
+      security: []
+      responses:
+        '200':
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/PublicConfig'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Create a customer account
+      description: |-
+        Creates the customer with an empty wallet and signs them in. The number stays unverified until a top-up is
+        paid from it or a one-time code is used.
+
+        Rate limits: 5 per hour per IP address (`AUTH_REGISTER_PER_IP`) and 3 per hour per phone number
+        (`AUTH_REGISTER_PER_PHONE`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, password]
+              properties:
+                phone:
+                  type: string
+                  description: Rwandan numbers in any spelling, others with the country code.
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: |-
+                    At least 8 characters and at most 72 bytes; not the phone number, not a common password.
+                full_name: {type: string, maxLength: 120}
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            Set-Cookie: {description: 'The refresh token (`ebc_rt`).', schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AuthSession'}
+        '400':
+          description: '`bad_request`: the body is not a JSON object. `invalid_phone`: not a valid phone number.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '409':
+          description: '`phone_taken`: the number already has an account.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: |-
+            `password_too_short`, `password_too_long`, `password_is_phone`, `password_too_common`: the password
+            policy. `invalid_full_name`: over 120 characters.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in with phone and password
+      description: |-
+        Five wrong passwords in a row lock the sign-in for 15 minutes, doubling up to 24 hours. A locked, suspended,
+        unknown or staff account gets the same 401 as a wrong password.
+
+        Rate limits: 20 per 15 minutes per IP address (`AUTH_LOGIN_PER_IP`) and 10 per 15 minutes per phone number
+        (`AUTH_LOGIN_PER_PHONE`).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, password]
+              properties:
+                phone:
+                  type: string
+                  description: Rwandan numbers in any spelling, others with the country code.
+                password: {type: string, format: password}
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            Set-Cookie: {description: 'The refresh token (`ebc_rt`).', schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AuthSession'}
+        '400':
+          description: '`bad_request`: the body is not a JSON object. `invalid_phone`: not a valid phone number.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: '`invalid_credentials`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/password:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      summary: Set or change the password
+      description: |-
+        Any signed-in user, also while a temporary password must be replaced. Signs out every other session of the
+        user.
+
+        Rate limit: 10 per 15 minutes per user.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_password]
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                  nullable: true
+                  description: 'Required when the account has a password (`has_password`).'
+                new_password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: |-
+                    At least 8 characters and at most 72 bytes; not the phone number, not a common password.
+      responses:
+        '200':
+          description: Changed; a new session.
+          headers:
+            Set-Cookie: {description: 'The refresh token (`ebc_rt`).', schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AuthSession'}
+        '400':
+          description: '`bad_request`: the body is not a JSON object. `current_password_required`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `invalid_current_password`: also while wrong passwords lock the account. `account_suspended`.
+            `forbidden`.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '409':
+          description: '`password_managed`: the operations account, whose password is server configuration.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: |-
+            `password_too_short`, `password_too_long`, `password_is_phone`, `password_too_common`: the password
+            policy. `password_unchanged`: the same as the current one.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/otp/request:
+    post:
+      tags: [Auth]
+      operationId: requestOTP
+      summary: Send a one-time code
+      description: |-
+        Available only when `auth.otp` in `GET /api/v1/config` is true. A new code cancels the previous one. The
+        reply never says whether the number has an account.
+
+        Rate limits: 5 per hour per phone number and 20 per hour per IP address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  description: Rwandan numbers in any spelling, others with the country code.
+      responses:
+        '200':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [sent, expires_in]
+                    properties:
+                      sent: {type: boolean}
+                      expires_in: {type: integer, description: Seconds the code is valid (300).}
+                      dev_code:
+                        type: string
+                        description: The code itself. Development only, never in production.
+        '400':
+          description: '`bad_request`: the body is not a JSON object. `invalid_phone`: not a valid phone number.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: |-
+            `otp_unavailable`: no SMS sender is configured. `temporarily_unavailable`: the code could not be sent
+            now.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/auth/otp/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyOTP
+      summary: Sign in with a one-time code
+      description: |-
+        Creates the customer on the first sign-in and marks the number verified.
+
+        Rate limit: 60 per hour per IP address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone:
+                  type: string
+                  description: Rwandan numbers in any spelling, others with the country code.
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            Set-Cookie: {description: 'The refresh token (`ebc_rt`).', schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AuthSession'}
+        '400':
+          description: '`bad_request`: the body is not a JSON object. `invalid_phone`: not a valid phone number.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: '`otp_invalid`: wrong code, or none is open. `otp_expired`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '403':
+          description: '`use_staff_login`: the number belongs to a staff account. `account_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '423':
+          description: '`otp_locked`: too many wrong codes; ask for a new one.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`otp_unavailable`: no SMS sender is configured.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/auth/staff/login:
+    post:
+      tags: [Auth]
+      operationId: staffLogin
+      summary: Sign in with email and password
+      description: |-
+        Enebula staff and hotel accounts.
+
+        Rate limit: 20 per 15 minutes per IP address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string}
+                password: {type: string, format: password}
+      responses:
+        '200':
+          description: Signed in.
+          headers:
+            Set-Cookie: {description: 'The refresh token (`ebc_rt`).', schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AuthSession'}
+        '400':
+          description: '`bad_request`: the body is not a JSON object.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: '`invalid_credentials`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '403':
+          description: '`account_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshSession
+      summary: Get a new access token
+      description: |-
+        Replaces the refresh token. Using one a second time signs out every session that descends from the same
+        sign-in. No body.
+      security:
+        - {refreshCookie: [], csrfHeader: []}
+      responses:
+        '200':
+          description: A new access token and cookie.
+          headers:
+            Set-Cookie: {description: 'The refresh token (`ebc_rt`).', schema: {type: string}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AuthSession'}
+        '401':
+          description: |-
+            `refresh_invalid`: no, unknown, expired or revoked token. `refresh_reuse_detected`: the token had
+            already been used. The cookie is cleared.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '403':
+          description: '`csrf_required`: the X-EBC-CSRF header is missing. `account_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out
+      description: |-
+        Revokes the refresh token and clears the cookie; without a valid cookie it succeeds all the same. The access
+        token works until it expires. No body.
+      security:
+        - {csrfHeader: []}
+        - {refreshCookie: [], csrfHeader: []}
+      responses:
+        '200':
+          description: Signed out.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [signed_out]
+                    properties:
+                      signed_out: {type: boolean}
+        '403':
+          description: '`csrf_required`: the X-EBC-CSRF header is missing.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: The signed-in user
+      description: Any signed-in user, also while a temporary password must be replaced.
+      responses:
+        '200':
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Profile'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`account_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/stations:
+    get:
+      tags: [Discovery]
+      operationId: searchStations
+      summary: Search stations
+      description: |-
+        With `lat` and `lng`: the stations within `radius_km`, nearest first. Without: by name. The connector
+        filters must all hold on one connector of a station. At most 500 stations are considered, so `meta.total`
+        never exceeds 500.
+
+        Rate limit: 120 per minute per IP address, shared with the station card.
+      security: []
+      parameters:
+        - name: lat
+          in: query
+          description: 'Together with `lng`.'
+          schema: {type: number, minimum: -90, maximum: 90}
+        - {name: lng, in: query, schema: {type: number, minimum: -180, maximum: 180}}
+        - name: radius_km
+          in: query
+          schema: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 200, default: 25}
+        - {name: connector_type, in: query, schema: {$ref: '#/components/schemas/ConnectorType'}}
+        - {name: min_kw, in: query, schema: {type: number, minimum: 0, maximum: 99999.99}}
+        - name: max_price
+          in: query
+          description: RWF per kWh, VAT included.
+          schema: {type: integer, format: int64, minimum: 0}
+        - {name: available_now, in: query, schema: {type: boolean, default: false}}
+        - {name: q, in: query, description: Part of the name or address., schema: {type: string, maxLength: 100}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of stations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/StationCard'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400':
+          description: |-
+            `invalid_location`, `invalid_radius`, `invalid_filter`, `invalid_pagination`: the query parameter that
+            is wrong.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/stations/{id}:
+    get:
+      tags: [Discovery]
+      operationId: getStation
+      summary: One station
+      description: 'Rate limit: 120 per minute per IP address, shared with the search.'
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The station.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/StationCard'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/qr/{token}:
+    get:
+      tags: [Discovery]
+      operationId: resolveQR
+      summary: What a scanned QR code points at
+      description: 'Rate limit: 60 per minute per IP address (`QR_RESOLVE_PER_MINUTE`).'
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: The token in the scanned link.
+          schema: {type: string}
+      responses:
+        '200':
+          description: The connector or the station.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/QRTarget'}
+        '404':
+          description: '`not_found`: unknown, malformed or revoked token, or a target that is no longer public.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/wallet:
+    get:
+      tags: [Wallet]
+      operationId: getWallet
+      summary: Balance and PIN state
+      description: 'Customers only. Permission: `sessions:read_own`.'
+      responses:
+        '200':
+          description: The wallet.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Wallet'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`wallet_not_found`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/wallet/ledger:
+    get:
+      tags: [Wallet]
+      operationId: listWalletEntries
+      summary: Wallet history
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        Newest first.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/WalletEntry'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`wallet_not_found`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/wallet/pin:
+    post:
+      tags: [Wallet]
+      operationId: setWalletPin
+      summary: Set or change the wallet PIN
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        The first PIN needs only `pin`; changing one needs `current_pin` too. A wrong current PIN counts as an
+        attempt.
+
+        Rate limit: 10 per 15 minutes per customer, shared with the PIN check.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: {type: string, pattern: '^[0-9]{4}$'}
+                current_pin: {type: string, nullable: true, pattern: '^[0-9]{4}$'}
+      responses:
+        '200':
+          description: The wallet, now with a PIN.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Wallet'}
+        '400':
+          description: |-
+            `bad_request`: the body is not a JSON object. `invalid_pin`: not 4 digits (not counted as an attempt).
+            `current_pin_required`: a PIN is already set. `no_pin`: `current_pin` was sent but none is set.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: |-
+            `wrong_pin`, with `attempts_left`: the session is still valid, do not refresh it. `unauthorized`: as
+            everywhere.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/WrongPinError'}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`wallet_not_found`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '423':
+          description: '`pin_locked`: 3 wrong PINs; a top-up unlocks the wallet.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/wallet/pin/verify:
+    post:
+      tags: [Wallet]
+      operationId: verifyWalletPin
+      summary: Check the wallet PIN
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        Rate limit: 10 per 15 minutes per customer, shared with setting the PIN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                pin: {type: string, pattern: '^[0-9]{4}$'}
+      responses:
+        '200':
+          description: Correct.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [verified, attempts_left]
+                    properties:
+                      verified: {type: boolean}
+                      attempts_left: {type: integer}
+        '400':
+          description: |-
+            `bad_request`: the body is not a JSON object. `invalid_pin`: not 4 digits (not counted as an attempt).
+            `no_pin`: none is set.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: |-
+            `wrong_pin`, with `attempts_left`: the session is still valid, do not refresh it. `unauthorized`: as
+            everywhere.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/WrongPinError'}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '423':
+          description: '`pin_locked`: 3 wrong PINs; a top-up unlocks the wallet.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/payments/topups:
+    post:
+      tags: [Payments]
+      operationId: createTopup
+      summary: Top up the wallet
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        Asks the provider to collect the amount; the customer approves on their phone. Poll `GET
+        /api/v1/payments/{id}` or follow the realtime topic until `status` is final. The reply can already be
+        `failed`. Repeating the same key and body answers the same payment, also with 201.
+
+        Rate limit: 10 per 10 minutes per customer.
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, channel, phone]
+              additionalProperties: false
+              properties:
+                amount:
+                  type: integer
+                  format: int64
+                  description: 'Whole RWF, at least `min_topup_rwf` of `GET /api/v1/config`.'
+                channel: {$ref: '#/components/schemas/PaymentChannel'}
+                phone:
+                  type: string
+                  description: 'The number that pays: MTN (078, 079) or Airtel (072, 073), matching the channel.'
+      responses:
+        '201':
+          description: The payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Payment'}
+        '400':
+          description: |-
+            `idempotency_key_required`, `invalid_idempotency_key`: the Idempotency-Key header. `invalid_body`: the
+            body is not one JSON object with only the documented fields.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: '`idempotency_conflict`: the key was already used for a different top-up.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: |-
+            `amount_too_low`, with `min_topup_rwf`. `invalid_phone`: not a number of the channel. `invalid_channel`.
+            `channel_unavailable`: no provider collects this channel.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/AmountTooLowError'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`payments_unavailable`: no payment provider is configured (development only).'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/payments/{id}:
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      summary: One top-up
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        While it is pending this may re-read the provider's status, at most once every 20 seconds or so.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The payment.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Payment'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`payments_unavailable`: no payment provider is configured (development only).'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/charging/sessions:
+    post:
+      tags: [Charging]
+      operationId: startChargingSession
+      summary: Start charging
+      description: |-
+        Customers only. Permission: `sessions:start`.
+
+        Checks the PIN, holds the available balance and sends the start to the charger. The reply is usually
+        `start_requested`: poll the session or follow the realtime topic until it is `charging`. Repeating the same
+        key for the same connector answers the same session, also with 201.
+
+        Rate limit: 10 per 10 minutes per customer.
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connector_id, pin]
+              additionalProperties: false
+              properties:
+                connector_id: {type: string, format: uuid}
+                pin: {type: string, pattern: '^[0-9]{4}$'}
+                qr_token:
+                  type: string
+                  nullable: true
+                  description: 'The token of the scanned sticker. Optional: leave it out to start from the app.'
+      responses:
+        '201':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargingSession'}
+        '400':
+          description: |-
+            `idempotency_key_required`, `invalid_idempotency_key`: the Idempotency-Key header. `invalid_body`.
+            `invalid_pin`: not 4 digits. `no_pin`: none is set.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: |-
+            `wrong_pin`, with `attempts_left`: the sign-in is still valid, do not refresh it. `unauthorized`: as
+            everywhere.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/WrongPinError'}}
+        '402':
+          description: '`balance_too_low`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '403':
+          description: |-
+            `phone_unverified`: top up from the phone number first. `forbidden`, `account_suspended`,
+            `password_change_required`: as everywhere.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404':
+          description: '`qr_invalid`: unknown or revoked QR token.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '409':
+          description: |-
+            `connector_unavailable`, `connector_busy`, `charger_offline`, `connector_reserved`,
+            `tariff_unavailable`: the connector cannot be used now. `qr_mismatch`: the QR code belongs to another
+            charger. `idempotency_conflict`: the key was used for a different request.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '423':
+          description: '`pin_locked`: 3 wrong PINs; a top-up unlocks the wallet.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`charging_unavailable`: no charger gateway is running.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    get:
+      tags: [Charging]
+      operationId: listChargingSessions
+      summary: My sessions
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        Newest first.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/ChargingSession'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/charging/sessions/{id}:
+    get:
+      tags: [Charging]
+      operationId: getChargingSession
+      summary: One session
+      description: 'Customers only. Permission: `sessions:read_own`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargingSession'}
+        '400':
+          description: '`invalid_session_id`: the id is not a UUID.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`session_not_found`: unknown, or another customer''s.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/charging/sessions/{id}/stop:
+    post:
+      tags: [Charging]
+      operationId: stopChargingSession
+      summary: Stop charging
+      description: |-
+        Customers only. Permission: `sessions:start`.
+
+        Asks the charger to stop. The session is `completed`, and charged, only when the charger confirms. Asking
+        again while a stop is under way is accepted. No body.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '202':
+          description: Asked to stop.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargingSession'}
+        '400':
+          description: '`invalid_session_id`: the id is not a UUID.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`session_not_found`: unknown, or another customer''s.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '409':
+          description: '`not_stoppable`: the session is not charging.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`charging_unavailable`: no charger gateway is running.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/receipts:
+    get:
+      tags: [Receipts]
+      operationId: listReceipts
+      summary: My receipts
+      description: |-
+        Customers only. Permission: `sessions:read_own`.
+
+        Newest first.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of receipts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Receipt'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/receipts/{id}:
+    get:
+      tags: [Receipts]
+      operationId: getReceipt
+      summary: One receipt
+      description: 'Customers only. Permission: `sessions:read_own`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Receipt'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`receipt_not_found`: unknown, malformed or another customer''s id.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/receipts/{id}/pdf:
+    get:
+      tags: [Receipts]
+      operationId: getReceiptPDF
+      summary: One receipt as a PDF
+      description: 'Customers only. Permission: `sessions:read_own`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: 'An attachment named `receipt-<number>.pdf`.'
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`receipt_not_found`: unknown, malformed or another customer''s id.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/ws/ticket:
+    post:
+      tags: [Realtime]
+      operationId: createSocketTicket
+      summary: A ticket for the live-update WebSocket
+      description: |-
+        Any signed-in user.
+
+        Single use, valid for 30 seconds (`WS_TICKET_TTL`). Open `GET /api/v1/ws?ticket=<ticket>` with it. No body.
+
+        Rate limit: 30 per minute per user.
+      responses:
+        '200':
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [ticket]
+                    properties:
+                      ticket: {type: string}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: '`account_suspended`, `password_change_required`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`realtime_unavailable`: Redis is not configured; poll instead.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/webhooks/nexpay:
+    post:
+      tags: [Webhooks]
+      operationId: nexpayWebhook
+      summary: NexPay event
+      description: |-
+        The raw body is verified before it is parsed. A redelivered event id is acknowledged and not applied again.
+        Events other than the four payment ones, and payments that are not collections, are acknowledged and
+        ignored. A 5xx asks NexPay to deliver again.
+      security:
+        - {nexpaySignature: []}
+      parameters:
+        - name: X-NexPay-Timestamp
+          in: header
+          required: true
+          description: Unix seconds, within 300 s of the server clock.
+          schema: {type: string}
+        - name: X-NexPay-Event-Id
+          in: header
+          required: true
+          description: 'Must equal `id` in the body.'
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: {type: string, minLength: 1, maxLength: 200}
+                type:
+                  type: string
+                  description: |-
+                    Acted on: `payment.succeeded`, `payment.failed`, `payment.expired`, `payment.refunded`.
+                data:
+                  type: object
+                  description: 'The transaction. `id` and `reference` are required for the four payment events.'
+                  properties:
+                    id: {type: string, description: NexPay's transaction id.}
+                    type: {type: string, nullable: true, description: 'Only `collection` (or none) is acted on.'}
+                    reference: {type: string, description: Our payment reference.}
+                    status: {type: string}
+                    amount: {type: integer, format: int64, minimum: 0}
+                    failure_code: {type: string, nullable: true}
+      responses:
+        '200':
+          description: Acknowledged.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: {type: boolean, enum: [true]}
+                  duplicate: {type: boolean, description: 'Only, and true, for a redelivery.'}
+        '400':
+          description: '`bad_request`: malformed, or the body is content-encoded.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: '`unauthorized`: the delivery could not be verified.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404':
+          description: '`not_found`: this provider is not configured.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '413':
+          description: '`payload_too_large`: over 64 KiB.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`payments_unavailable`: no payment provider is configured (development only).'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/webhooks/intouchpay:
+    post:
+      tags: [Webhooks]
+      operationId: intouchpayWebhook
+      summary: IntouchPay callback
+      description: |-
+        Authenticated by the `key` in the URL, but not signed: a claimed success or failure is applied only after
+        IntouchPay's own status read confirms it.
+      security:
+        - {intouchpayKey: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              description: 'The fields, at the top level or inside `jsonpayload`.'
+              anyOf:
+                - type: object
+                  required: [jsonpayload]
+                  properties:
+                    jsonpayload: {$ref: '#/components/schemas/IntouchPayOutcome'}
+                - {$ref: '#/components/schemas/IntouchPayOutcome'}
+      responses:
+        '200':
+          description: Acknowledged, in the form IntouchPay expects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, success, request_id]
+                properties:
+                  message: {type: string, enum: [success]}
+                  success: {type: boolean, enum: [true]}
+                  request_id:
+                    type: string
+                    description: The payment reference of the callback, not a request id.
+        '400':
+          description: '`bad_request`: malformed, or the body is content-encoded.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401':
+          description: '`unauthorized`: the delivery could not be verified.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404':
+          description: '`not_found`: this provider is not configured.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '413':
+          description: '`payload_too_large`: over 64 KiB.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`payments_unavailable`: no payment provider is configured (development only).'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/partner/summary:
+    get:
+      tags: [Partner]
+      operationId: getPartnerSummary
+      summary: What the hotel is owed
+      description: |-
+        Permission: `partner:read`.
+
+        Completed sessions by the Kigali day, week, month and year they stopped in. The figures include simulated
+        sessions; `simulated` is that part of them. `docs/partner-api.md` has the formula.
+      responses:
+        '200':
+          description: The totals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/PartnerSummary'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/partner/chargers:
+    get:
+      tags: [Partner]
+      operationId: listPartnerChargers
+      summary: Chargers with live state
+      description: |-
+        Permission: `partner:read`.
+
+        By identity.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of chargers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/PartnerCharger'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/partner/sessions:
+    get:
+      tags: [Partner]
+      operationId: listPartnerSessions
+      summary: Sessions at the hotel's chargers
+      description: |-
+        Permission: `partner:read`.
+
+        Newest first.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/PartnerSession'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/dashboard:
+    get:
+      tags: [Admin console]
+      operationId: getDashboard
+      summary: The network today
+      description: |-
+        Permission: `chargers:read`. Whole network.
+
+        Days and months are Kigali periods. Revenue is what completed sessions charged, never top-up volume.
+      responses:
+        '200':
+          description: The figures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Dashboard'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/fleet:
+    get:
+      tags: [Admin console]
+      operationId: listFleet
+      summary: Chargers with health
+      description: |-
+        Permission: `chargers:read`.
+
+        By identity.
+      parameters:
+        - {name: station_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of chargers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/FleetCharger'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/fleet/{id}:
+    get:
+      tags: [Admin console]
+      operationId: getFleetCharger
+      summary: One charger with health
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The charger.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/FleetCharger'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/sessions:
+    get:
+      tags: [Admin console]
+      operationId: listAdminSessions
+      summary: Charging sessions
+      description: |-
+        Permission: `chargers:read`.
+
+        Newest first. The CSV ignores `limit` and holds up to 10,000 rows from `offset`.
+      parameters:
+        - name: state
+          in: query
+          description: '`active` is every state but `completed` and `failed`.'
+          schema:
+            type: string
+            enum:
+              [active, created, payment_pending, authorized, start_requested, starting, charging, stop_requested,
+              stopping, completed, failed, interrupted, reconciliation_pending]
+        - {$ref: '#/components/parameters/Format'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of sessions.
+          headers:
+            X-Truncated:
+              description: 'CSV only. `true` when rows are missing; the last row then says which.'
+              schema: {type: string, enum: ['true', 'false']}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/AdminSession'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+            text/csv: {schema: {type: string}}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/sessions/{id}:
+    get:
+      tags: [Admin console]
+      operationId: getAdminSession
+      summary: One session
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AdminSession'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/sessions/{id}/resolve:
+    post:
+      tags: [Admin console]
+      operationId: resolveSession
+      summary: Settle or release a session awaiting reconciliation
+      description: |-
+        Permission: `wallet:adjust`.
+
+        `settle` charges up to `final_energy_wh`, never more than the session's hold; `release` charges nothing
+        more.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, action]
+              additionalProperties: false
+              properties:
+                reason: {$ref: '#/components/schemas/Reason'}
+                action: {type: string, enum: [settle, release]}
+                final_energy_wh:
+                  type: integer
+                  format: int64
+                  nullable: true
+                  minimum: 0
+                  maximum: 1000000
+                  description: |-
+                    The session's total energy. Needed to settle, unless the charger's own final reading is stored.
+      responses:
+        '200':
+          description: 'The session, now `completed`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/AdminSession'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`session_not_found`: unknown or out of scope. `not_found`: the id is not a UUID.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '409':
+          description: |-
+            `final_energy_mismatch`, with `charger_energy_wh`: the charger's stored reading differs.
+            `not_reconciliation_pending`. `no_hold`: release it instead.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/FinalEnergyMismatchError'}}
+        '422':
+          description: |-
+            `reason_required`. `invalid_action`. `final_energy_required`: missing or not 0 to 1,000,000.
+            `final_energy_below_recorded`.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/receipts/{id}:
+    get:
+      tags: [Admin console]
+      operationId: getAdminReceipt
+      summary: One receipt
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Receipt'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/chargers/{id}/remote-start:
+    post:
+      tags: [Admin console]
+      operationId: remoteStart
+      summary: Send the start of an authorized session
+      description: |-
+        Permission: `chargers:control`.
+
+        Only for a session the customer has already authorized on this charger.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, session_id]
+              additionalProperties: false
+              properties:
+                reason: {$ref: '#/components/schemas/Reason'}
+                session_id: {type: string, format: uuid}
+      responses:
+        '202':
+          description: Start requested.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SessionCommandResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: '`not_found`: the charger. `session_not_found`: the session, on this charger.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '409':
+          description: '`not_startable`: not an authorized session that was never started. `customer_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: '`reason_required`. `session_required`: no valid `session_id`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`charging_unavailable`: no charger gateway is running.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/admin/chargers/{id}/remote-stop:
+    post:
+      tags: [Admin console]
+      operationId: remoteStop
+      summary: Stop a charging session
+      description: |-
+        Permission: `chargers:control`.
+
+        Give `session_id` or `connector_no` when several sessions are charging. The session is `completed` only when
+        the charger confirms.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: {$ref: '#/components/schemas/Reason'}
+                session_id: {type: string, format: uuid}
+                connector_no: {type: integer, minimum: 0, description: '0 is any connector.'}
+      responses:
+        '202':
+          description: Stop requested.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SessionCommandResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`no_active_session`. `session_required`: several are charging. `not_stoppable`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: '`reason_required`. `validation_error`: a bad `session_id` or `connector_no`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503':
+          description: '`charging_unavailable`: no charger gateway is running.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/admin/chargers/{id}/reset:
+    post:
+      tags: [Admin console]
+      operationId: resetCharger
+      summary: Restart a charger
+      description: 'Permission: `chargers:control`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: {$ref: '#/components/schemas/Reason'}
+                hard: {type: boolean, default: false}
+      responses:
+        '200':
+          description: The charger accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargerCommandResult'}
+        '202':
+          description: '`outcome_unknown`: no answer in time; the charger may still obey.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargerCommandResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`charger_rejected`. `charger_offline`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502':
+          description: '`command_failed`: the command could not be sent.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '503':
+          description: '`controller_unavailable`: no charger gateway is running.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/admin/chargers/{id}/change-availability:
+    post:
+      tags: [Admin console]
+      operationId: changeChargerAvailability
+      summary: Take a charger or connector in or out of service
+      description: 'Permission: `chargers:control`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, available]
+              additionalProperties: false
+              properties:
+                reason: {$ref: '#/components/schemas/Reason'}
+                connector_no: {type: integer, minimum: 0, default: 0, description: '0 is the whole charger.'}
+                available: {type: boolean}
+      responses:
+        '200':
+          description: The charger accepted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargerCommandResult'}
+        '202':
+          description: '`outcome_unknown`: no answer in time; the charger may still obey.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargerCommandResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`charger_rejected`. `charger_offline`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: |-
+            `reason_required`. `validation_error`: `available` is missing, or `connector_no` is not on this charger.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502':
+          description: '`command_failed`: the command could not be sent.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '503':
+          description: '`controller_unavailable`: no charger gateway is running.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  /api/v1/admin/alerts:
+    get:
+      tags: [Admin console]
+      operationId: listAlerts
+      summary: Alerts
+      description: |-
+        Permission: `chargers:read`.
+
+        Newest first.
+      parameters:
+        - name: resolved
+          in: query
+          description: True lists acknowledged alerts, false open ones.
+          schema: {type: boolean, default: false}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of alerts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Alert'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/alerts/{id}/acknowledge:
+    post:
+      tags: [Admin console]
+      operationId: acknowledgeAlert
+      summary: Close an alert
+      description: |-
+        Permission: `chargers:control`.
+
+        If the problem happens again a new alert opens.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: The alert, resolved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Alert'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`already_acknowledged`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers:
+    get:
+      tags: [Admin console]
+      operationId: searchCustomers
+      summary: Find customers
+      description: |-
+        Permission: `customers:read`.
+
+        Not paged: at most 100, newest first. An empty `q` lists the newest.
+      parameters:
+        - name: q
+          in: query
+          description: A phone number in any spelling or its first digits, or part of a name or email.
+          schema: {type: string, maxLength: 100}
+      responses:
+        '200':
+          description: The matches.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/CustomerSummary'}}
+                  meta:
+                    type: object
+                    required: [total, limit]
+                    properties:
+                      total: {type: integer, description: 'The number of rows returned, not of all matches.'}
+                      limit: {type: integer}
+        '400':
+          description: '`validation_error`: `q` is over 100 characters.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers/{id}:
+    get:
+      tags: [Admin console]
+      operationId: getCustomer
+      summary: One customer
+      description: 'Permission: `customers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The customer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CustomerDetail'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers/{id}/wallet/adjust:
+    post:
+      tags: [Admin console]
+      operationId: adjustWallet
+      summary: Correct a wallet balance
+      description: |-
+        Permission: `wallet:adjust`. Whole network.
+
+        The customer sees the entry as "Adjustment by Enebula support", never the reason. A debit takes at most the
+        available balance.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, reason]
+              additionalProperties: false
+              properties:
+                amount: {type: integer, format: int64, description: 'Whole RWF, not 0; negative takes money out.'}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '200':
+          description: 'Already applied under this key: the original entry, `replayed` true.'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/WalletAdjustment'}
+        '201':
+          description: Applied.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/WalletAdjustment'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: |-
+            `insufficient_funds`, with `held_rwf` and `available_rwf`. `idempotency_conflict`: the key was used with
+            another amount or reason.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/InsufficientFundsError'}}
+        '422':
+          description: |-
+            `reason_required`. `idempotency_key_required`: the header is missing or not valid. `validation_error`:
+            the amount.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers/{id}/suspend:
+    post:
+      tags: [Admin console]
+      operationId: suspendCustomer
+      summary: Suspend a customer
+      description: |-
+        Permission: `wallet:adjust`. Whole network.
+
+        Signs the customer out everywhere.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: Suspended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SuspensionResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`already_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers/{id}/unsuspend:
+    post:
+      tags: [Admin console]
+      operationId: unsuspendCustomer
+      summary: Lift a suspension
+      description: 'Permission: `wallet:adjust`. Whole network.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: Active again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SuspensionResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`not_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers/{id}/pin/reset:
+    post:
+      tags: [Admin console]
+      operationId: resetCustomerPin
+      summary: Clear the wallet PIN
+      description: |-
+        Permission: `customers:read` and `wallet:adjust`. Whole network.
+
+        Clears the PIN and its lock; the customer sets a new one in the app.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: Cleared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, pin]
+                    properties:
+                      id: {type: string, format: uuid}
+                      pin: {$ref: '#/components/schemas/PinStatus'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/customers/{id}/password/reset:
+    post:
+      tags: [Admin console]
+      operationId: resetCustomerPassword
+      summary: Give a customer a temporary password
+      description: |-
+        Permission: `customers:read` and `wallet:adjust`. Whole network.
+
+        Lifts a sign-in lock and signs the customer out everywhere.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: The password, this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/TemporaryPassword'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `cannot_reset_own_password`. `forbidden`, `account_suspended`, `password_change_required`: as
+            everywhere.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/finance/summary:
+    get:
+      tags: [Admin console]
+      operationId: getFinanceSummary
+      summary: Money in, money out and what is owed to wallets
+      description: 'Permission: `finance:read`. Whole network.'
+      parameters:
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Format'}
+      responses:
+        '200':
+          description: |-
+            The figures. The CSV has one `metric,value` row per figure, simulated ones prefixed `simulated_`.
+          headers:
+            X-Truncated:
+              description: 'CSV only. `true` when rows are missing; the last row then says which.'
+              schema: {type: string, enum: ['true', 'false']}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/FinanceSummary'}
+            text/csv: {schema: {type: string}}
+        '400':
+          description: '`validation_error`: a bad `from`, `to` or `format`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/finance/reconciliation:
+    get:
+      tags: [Admin console]
+      operationId: getReconciliation
+      summary: Differences between payments and wallets
+      description: |-
+        Permission: `finance:read`. Whole network.
+
+        Not paged: at most `limit_per_reason` per reason. An empty list means the books agree.
+      parameters:
+        - {$ref: '#/components/parameters/Format'}
+      responses:
+        '200':
+          description: The differences.
+          headers:
+            X-Truncated:
+              description: 'CSV only. `true` when rows are missing; the last row then says which.'
+              schema: {type: string, enum: ['true', 'false']}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Discrepancy'}}
+                  meta:
+                    type: object
+                    required: [total, checked_at, truncated, limit_per_reason]
+                    properties:
+                      total: {type: integer}
+                      checked_at: {type: string, format: date-time}
+                      truncated: {type: boolean, description: A reason has more than is listed.}
+                      limit_per_reason: {type: integer}
+            text/csv: {schema: {type: string}}
+        '400':
+          description: '`validation_error`: a bad `format`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/audit-logs:
+    get:
+      tags: [Admin console]
+      operationId: listAuditLogs
+      summary: Audit trail
+      description: |-
+        Permission: `audit:read`.
+
+        Newest first. The filters are exact.
+      parameters:
+        - {name: actor_id, in: query, schema: {type: string, format: uuid}}
+        - {name: action, in: query, schema: {type: string, maxLength: 200}}
+        - name: target
+          in: query
+          description: 'For example `session:` and an id.'
+          schema: {type: string, maxLength: 200}
+        - {$ref: '#/components/parameters/From'}
+        - {$ref: '#/components/parameters/To'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of audit rows.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/AuditLog'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/organizations/{id}/members:
+    get:
+      tags: [Admin console]
+      operationId: listMembers
+      summary: Staff accounts of an organization
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        Oldest first.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of accounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Member'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin console]
+      operationId: createMember
+      summary: Create a hotel account
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        The password must be replaced at the first sign-in.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, full_name, role, reason]
+              additionalProperties: false
+              properties:
+                email: {type: string, maxLength: 254}
+                full_name: {type: string, minLength: 1, maxLength: 120}
+                role: {type: string, enum: [partner_admin, partner_staff, station_manager]}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user, initial_password]
+                    properties:
+                      user: {$ref: '#/components/schemas/Member'}
+                      initial_password: {type: string, description: Shown this once.}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`email_taken`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/users/{id}/role:
+    patch:
+      tags: [Admin console]
+      operationId: changeUserRole
+      summary: Change a role
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        Signs the user out everywhere.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, reason]
+              additionalProperties: false
+              properties:
+                role: {$ref: '#/components/schemas/Role'}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '200':
+          description: The change.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/RoleChange'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `cannot_change_own_role`. `forbidden`, `account_suspended`, `password_change_required`: as everywhere;
+            `forbidden` also when the old or new role is super_admin and the caller is not one.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: |-
+            `last_super_admin`. `customer_not_settled`: the customer has a balance, a pending top-up, a hold or an
+            unfinished session.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/users/{id}/suspend:
+    post:
+      tags: [Admin console]
+      operationId: suspendStaff
+      summary: Suspend a staff account
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        Signs the user out everywhere. Staff accounts only: a customer is 404 here.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: Suspended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SuspensionResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `cannot_suspend_self`. `forbidden`, `account_suspended`, `password_change_required`: as everywhere;
+            `forbidden` also when the target is a super_admin and the caller is not.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`already_suspended`. `last_super_admin`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/users/{id}/unsuspend:
+    post:
+      tags: [Admin console]
+      operationId: unsuspendStaff
+      summary: Lift the suspension of a staff account
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        Staff accounts only: a customer is 404 here.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: Active again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SuspensionResult'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `cannot_suspend_self`: the target is the caller. `forbidden`, `account_suspended`,
+            `password_change_required`: as everywhere; `forbidden` also when the target is a super_admin and the
+            caller is not.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`not_suspended`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/users/{id}/password/reset:
+    post:
+      tags: [Admin console]
+      operationId: resetStaffPassword
+      summary: Give a staff account a temporary password
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        Signs the user out everywhere. Staff accounts only: a customer is 404 here.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}
+      responses:
+        '200':
+          description: The password, this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/TemporaryPassword'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `cannot_reset_own_password`. `forbidden`, `account_suspended`, `password_change_required`: as
+            everywhere; `forbidden` also when the target is a super_admin and the caller is not.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`password_managed`: the operations account, whose password is server configuration.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/organizations:
+    get:
+      tags: [Admin network]
+      operationId: listOrganizations
+      summary: Organizations
+      description: |-
+        Permission: `chargers:read`.
+
+        By name.
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of organizations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Organization'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin network]
+      operationId: createOrganization
+      summary: Register an organization
+      description: |-
+        Permission: `orgs:write`.
+
+        Optionally with its first partner agreement.
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/OrganizationCreate'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Organization'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: '`conflict`: that already exists.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/organizations/{id}:
+    get:
+      tags: [Admin network]
+      operationId: getOrganization
+      summary: One organization
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Organization'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      tags: [Admin network]
+      operationId: updateOrganization
+      summary: Change an organization
+      description: |-
+        Permission: `orgs:write`.
+
+        There is no delete: send `enabled` false.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/OrganizationUpdate'}}
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Organization'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`conflict`: that already exists.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/stations:
+    get:
+      tags: [Admin network]
+      operationId: listAdminStations
+      summary: Stations
+      description: |-
+        Permission: `chargers:read`.
+
+        By name.
+      parameters:
+        - {name: organization_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of stations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Station'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin network]
+      operationId: createStation
+      summary: Register a station
+      description: 'Permission: `stations:write`.'
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/StationCreate'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Station'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: '`conflict`: that already exists.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/stations/{id}:
+    get:
+      tags: [Admin network]
+      operationId: getAdminStation
+      summary: One station
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The station.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Station'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      tags: [Admin network]
+      operationId: updateStation
+      summary: Change a station
+      description: |-
+        Permission: `stations:write`.
+
+        There is no delete: send `enabled` false.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/StationUpdate'}}
+      responses:
+        '200':
+          description: The station.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Station'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`conflict`: that already exists.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/chargers:
+    get:
+      tags: [Admin network]
+      operationId: listAdminChargers
+      summary: Chargers
+      description: |-
+        Permission: `chargers:read`.
+
+        By identity. `GET /api/v1/admin/fleet` adds health.
+      parameters:
+        - {name: station_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of chargers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Charger'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin network]
+      operationId: createCharger
+      summary: Register a charger
+      description: 'Permission: `stations:write`.'
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ChargerCreate'}}
+      responses:
+        '201':
+          description: Created, with its OCPP password.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargerRegistration'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: '`conflict`: that already exists.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/chargers/{id}:
+    get:
+      tags: [Admin network]
+      operationId: getAdminCharger
+      summary: One charger
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The charger.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Charger'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      tags: [Admin network]
+      operationId: updateCharger
+      summary: Change a charger
+      description: |-
+        Permission: `stations:write`.
+
+        There is no delete: send `enabled` false.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ChargerUpdate'}}
+      responses:
+        '200':
+          description: The charger.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Charger'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/chargers/{id}/credentials/rotate:
+    post:
+      tags: [Admin network]
+      operationId: rotateChargerCredentials
+      summary: Replace the OCPP password of a charger
+      description: |-
+        Permission: `stations:write`.
+
+        The old password stops working at once and the charger is disconnected. No body.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The new password, this once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ChargerCredentials'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/connectors:
+    get:
+      tags: [Admin network]
+      operationId: listConnectors
+      summary: Connectors
+      description: |-
+        Permission: `chargers:read`.
+
+        By charger identity, then number.
+      parameters:
+        - {name: charger_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of connectors.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Connector'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin network]
+      operationId: createConnector
+      summary: Register a connector
+      description: 'Permission: `stations:write`.'
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ConnectorCreate'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Connector'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: '`conflict`: that already exists.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/connectors/{id}:
+    get:
+      tags: [Admin network]
+      operationId: getConnector
+      summary: One connector
+      description: 'Permission: `chargers:read`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The connector.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Connector'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      tags: [Admin network]
+      operationId: updateConnector
+      summary: Change a connector
+      description: |-
+        Permission: `stations:write`.
+
+        There is no delete: send `enabled` false.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/ConnectorUpdate'}}
+      responses:
+        '200':
+          description: The connector.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Connector'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/stations/{id}/qr:
+    post:
+      tags: [Admin network]
+      operationId: issueStationQR
+      summary: Issue a new QR code for a station
+      description: |-
+        Permission: `stations:write`.
+
+        Cancels the previous code: printed stickers stop working. No body.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/QRFormat'}
+      responses:
+        '200':
+          description: The sticker, or the link and the token.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/IssuedQR'}
+        '400':
+          description: '`invalid_format`: `format` is not `png` or `json`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/connectors/{id}/qr:
+    post:
+      tags: [Admin network]
+      operationId: issueConnectorQR
+      summary: Issue a new QR code for a connector
+      description: |-
+        Permission: `stations:write`.
+
+        Cancels the previous code: printed stickers stop working. No body.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {$ref: '#/components/parameters/QRFormat'}
+      responses:
+        '200':
+          description: The sticker, or the link and the token.
+          content:
+            image/png: {schema: {type: string, format: binary}}
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/IssuedQR'}
+        '400':
+          description: '`invalid_format`: `format` is not `png` or `json`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/tariffs:
+    get:
+      tags: [Admin tariffs]
+      operationId: listTariffs
+      summary: Tariffs
+      description: |-
+        Permission: `tariffs:write`.
+
+        Newest first, without their versions.
+      parameters:
+        - {name: scope, in: query, schema: {$ref: '#/components/schemas/TariffScope'}}
+        - {name: target_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of tariffs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Tariff'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidQuery'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin tariffs]
+      operationId: createTariff
+      summary: Create a tariff
+      description: |-
+        Permission: `tariffs:write`.
+
+        It has no price until a version is added. The most specific tariff wins: connector, then station, then
+        organization.
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/TariffCreate'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Tariff'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409':
+          description: '`conflict`: the target already has a tariff.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/tariffs/{id}:
+    get:
+      tags: [Admin tariffs]
+      operationId: getTariff
+      summary: One tariff with its versions
+      description: 'Permission: `tariffs:write`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The tariff.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Tariff'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    patch:
+      tags: [Admin tariffs]
+      operationId: updateTariff
+      summary: Rename, enable or disable a tariff
+      description: |-
+        Permission: `tariffs:write`.
+
+        The reply has no versions.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/TariffUpdate'}}
+      responses:
+        '200':
+          description: The tariff.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Tariff'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/tariffs/{id}/versions:
+    post:
+      tags: [Admin tariffs]
+      operationId: addTariffVersion
+      summary: Add a price version
+      description: |-
+        Permission: `tariffs:write`.
+
+        The price of a version never changes: add a new one instead.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/TariffVersionCreate'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/TariffVersion'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/tariffs/{id}/versions/{versionId}:
+    patch:
+      tags: [Admin tariffs]
+      operationId: closeTariffVersion
+      summary: End a price version
+      description: |-
+        Permission: `tariffs:write`.
+
+        The only change a version allows, once.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+        - {name: versionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [valid_to]
+              additionalProperties: false
+              properties:
+                valid_to:
+                  type: string
+                  format: date-time
+                  description: 'After `valid_from` and not in the past.'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/TariffVersion'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`version_closed`: it already has an end.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/organizations/{id}/agreements:
+    get:
+      tags: [Admin tariffs]
+      operationId: listAgreements
+      summary: Partner agreements of an organization
+      description: |-
+        Permission: `tariffs:write`.
+
+        Not paged, no `meta`. Newest `valid_from` first.
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      responses:
+        '200':
+          description: The agreements.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/Agreement'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin tariffs]
+      operationId: addAgreement
+      summary: Add a partner agreement
+      description: 'Permission: `tariffs:write`.'
+      parameters:
+        - {$ref: '#/components/parameters/ID'}
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {$ref: '#/components/schemas/AgreementRequest'}}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Agreement'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The access token of any sign-in reply; valid for 15 minutes.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: ebc_rt
+      description: |-
+        The refresh token: HttpOnly, SameSite=Strict, path `/api/v1/auth`, 30 days, replaced at every use.
+    csrfHeader: {type: apiKey, in: header, name: X-EBC-CSRF, description: 'Must be `1`.'}
+    nexpaySignature:
+      type: apiKey
+      in: header
+      name: X-NexPay-Signature
+      description: 'Base64 Ed25519 signature over `<X-NexPay-Timestamp>.<raw body>`.'
+    intouchpayKey:
+      type: apiKey
+      in: query
+      name: key
+      description: The secret in the callback URL registered with IntouchPay.
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Page size. A value above 100 is treated as 100.
+      schema: {type: integer, minimum: 1, default: 20}
+    Offset: {name: offset, in: query, description: Rows to skip., schema: {type: integer, minimum: 0, default: 0}}
+    ID: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    From:
+      name: from
+      in: query
+      description: 'Start of the period: `YYYY-MM-DD` (the start of that Kigali day) or an RFC 3339 time.'
+      schema: {type: string}
+    To:
+      name: to
+      in: query
+      description: |-
+        End of the period: `YYYY-MM-DD` (that Kigali day included) or an RFC 3339 time (excluded). Must be after
+        `from`.
+      schema: {type: string}
+    Format:
+      name: format
+      in: query
+      description: '`csv` downloads the same data as an attachment.'
+      schema: {type: string, enum: [json, csv], default: json}
+    QRFormat:
+      name: format
+      in: query
+      description: '`png` answers the sticker, `json` the link and the token.'
+      schema: {type: string, enum: [png, json], default: png}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: '1 to 128 visible ASCII characters. Make one per form and keep it when retrying.'
+      schema: {type: string, minLength: 1, maxLength: 128}
+  responses:
+    InvalidBody:
+      description: '`invalid_body`: the body is not one JSON object with only the documented fields.'
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    InvalidPage:
+      description: '`invalid_pagination`: a bad `limit` or `offset`.'
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    InvalidInput:
+      description: |-
+        `invalid_body`: the body is not one JSON object with only the documented fields. `validation_error`: a value
+        is not acceptable.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    InvalidQuery:
+      description: '`validation_error`: a bad query parameter. `invalid_pagination`: a bad `limit` or `offset`.'
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    Unauthorized:
+      description: |-
+        `unauthorized`: the access token is missing, expired, revoked or issued for another role. Refresh it or sign
+        in.
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    Forbidden:
+      description: |-
+        `forbidden`: the role may not do this. `account_suspended`: the caller is suspended.
+        `password_change_required`: the caller must replace a temporary password first (`POST
+        /api/v1/auth/password`).
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    NotFound:
+      description: '`not_found`: unknown, malformed or out-of-scope id.'
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    ReasonRequired:
+      description: '`reason_required`: the reason is missing or not 3 to 200 characters.'
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    RateLimited:
+      description: '`rate_limited`: too many requests.'
+      headers:
+        Retry-After: {description: Seconds to wait., schema: {type: integer, minimum: 1}}
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+    InternalError:
+      description: '`internal_error`: our fault. Quote the `request_id`.'
+      content:
+        application/json: {schema: {$ref: '#/components/schemas/Error'}}
+  schemas:
+    Error:
+      type: object
+      description: The body of every failure.
+      required: [error]
+      properties:
+        error: {$ref: '#/components/schemas/ErrorDetail'}
+    ErrorDetail:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: {type: string, description: 'Stable snake_case code. Branch on this, never on the message.'}
+        message: {type: string, description: Safe to show to the user.}
+        request_id: {type: string, description: Equal to the X-Request-ID response header.}
+    WrongPinError:
+      type: object
+      description: An error that can carry the PIN attempts left.
+      required: [error]
+      properties:
+        error:
+          allOf:
+            - {$ref: '#/components/schemas/ErrorDetail'}
+            - type: object
+              properties:
+                attempts_left:
+                  type: integer
+                  description: 'Set on `wrong_pin` only: tries left before the wallet locks.'
+    AmountTooLowError:
+      type: object
+      description: An error that can carry the minimum top-up.
+      required: [error]
+      properties:
+        error:
+          allOf:
+            - {$ref: '#/components/schemas/ErrorDetail'}
+            - type: object
+              properties:
+                min_topup_rwf:
+                  type: integer
+                  format: int64
+                  description: 'Set on `amount_too_low` only: the smallest top-up.'
+    InsufficientFundsError:
+      type: object
+      description: An error that can carry the wallet's amounts.
+      required: [error]
+      properties:
+        error:
+          allOf:
+            - {$ref: '#/components/schemas/ErrorDetail'}
+            - type: object
+              properties:
+                held_rwf:
+                  type: integer
+                  format: int64
+                  description: 'Set on `insufficient_funds` only: money held for a charging session.'
+                available_rwf:
+                  type: integer
+                  format: int64
+                  description: 'Set on `insufficient_funds` only: the most that can be taken.'
+    FinalEnergyMismatchError:
+      type: object
+      description: An error that can carry the charger's reading.
+      required: [error]
+      properties:
+        error:
+          allOf:
+            - {$ref: '#/components/schemas/ErrorDetail'}
+            - type: object
+              properties:
+                charger_energy_wh:
+                  type: integer
+                  format: int64
+                  description: |-
+                    Set on `final_energy_mismatch` only: the session energy the charger's own final reading gives.
+    PageMeta:
+      type: object
+      required: [total, limit, offset]
+      properties:
+        total: {type: integer, description: 'Rows matching the filters, over all pages.'}
+        limit: {type: integer, description: The limit applied (after clamping to 100).}
+        offset: {type: integer}
+    Role:
+      type: string
+      enum:
+        [super_admin, enebula_admin, operations_manager, station_manager, partner_admin, partner_staff, customer,
+        support_agent]
+    Permission:
+      type: string
+      enum:
+        ['stations:write', 'chargers:read', 'chargers:control', 'tariffs:write', 'customers:read', 'wallet:adjust',
+        'finance:read', 'orgs:write', 'audit:read', 'partner:read', 'sessions:start', 'sessions:read_own']
+    ConnectorType: {type: string, enum: [GBT_AC, GBT_DC, CCS2, TYPE2, CHADEMO]}
+    ConnectorStatus:
+      type: string
+      enum: [available, occupied, reserved, preparing, charging, finishing, offline, faulted, unavailable]
+      description: |-
+        What a customer is told about a connector: derived from the OCPP status, the charger link, maintenance and
+        the enabled flags.
+    SessionState:
+      type: string
+      enum:
+        [created, payment_pending, authorized, start_requested, starting, charging, stop_requested, stopping,
+        completed, failed, interrupted, reconciliation_pending]
+    PaymentChannel: {type: string, enum: [mtn_momo, airtel_money]}
+    PaymentStatus:
+      type: string
+      enum: [pending, successful, failed, cancelled, expired, reversed, refunded]
+      description: 'Only `successful` means paid.'
+    LedgerEntryType: {type: string, enum: [deposit, charge, refund, reversal, adjustment]}
+    Health:
+      type: object
+      required: [status, db, redis]
+      properties:
+        status: {type: string, enum: [ok, degraded]}
+        db: {type: boolean}
+        redis: {type: boolean}
+    PublicConfig:
+      type: object
+      required: [min_topup_rwf, currency, auth]
+      properties:
+        min_topup_rwf: {type: integer, format: int64}
+        currency: {type: string, enum: [RWF]}
+        auth:
+          type: object
+          required: [password, otp]
+          properties:
+            password: {type: boolean}
+            otp: {type: boolean, description: 'False while no SMS sender is configured: hide sign-in by code.'}
+    Profile:
+      type: object
+      required:
+        [id, role, org_id, phone, email, full_name, permissions, phone_verified, must_change_password, has_password]
+      properties:
+        id: {type: string, format: uuid}
+        role: {$ref: '#/components/schemas/Role'}
+        org_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The user's organization; null when none.
+        phone: {type: string, nullable: true, description: E.164.}
+        email: {type: string, nullable: true}
+        full_name: {type: string, description: Empty when not given.}
+        permissions: {type: array, items: {$ref: '#/components/schemas/Permission'}}
+        phone_verified:
+          type: boolean
+          description: |-
+            Proved by a one-time code or a top-up paid from the number. Until then no charging session starts.
+        must_change_password:
+          type: boolean
+          description: 'While true every route that needs a permission answers 403 `password_change_required`.'
+        has_password: {type: boolean}
+    AuthSession:
+      type: object
+      description: 'The refresh token is not in the body: it travels only in the `ebc_rt` cookie.'
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token: {type: string}
+        token_type: {type: string, enum: [Bearer]}
+        expires_in: {type: integer, description: Lifetime of the access token in seconds (900).}
+        user: {$ref: '#/components/schemas/Profile'}
+    DayHours:
+      oneOf:
+        - {type: string, enum: [closed]}
+        - type: object
+          required: [open, close]
+          additionalProperties: false
+          properties:
+            open: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+            close: {type: string, pattern: '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'}
+    OpeningHours:
+      type: object
+      description: |-
+        Either `{"24h": true}` alone, or one entry per day (Africa/Kigali). A day left out is closed. Hours that run
+        past midnight are written as two days.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        '24h': {type: boolean, enum: [true]}
+        mon: {$ref: '#/components/schemas/DayHours'}
+        tue: {$ref: '#/components/schemas/DayHours'}
+        wed: {$ref: '#/components/schemas/DayHours'}
+        thu: {$ref: '#/components/schemas/DayHours'}
+        fri: {$ref: '#/components/schemas/DayHours'}
+        sat: {$ref: '#/components/schemas/DayHours'}
+        sun: {$ref: '#/components/schemas/DayHours'}
+      example: {mon: {open: '08:00', close: '22:00'}, sun: closed}
+    ConnectorCard:
+      type: object
+      required: [id, number, type, max_power_kw, status, price_per_kwh, simulated]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: integer}
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        max_power_kw: {type: number}
+        status: {$ref: '#/components/schemas/ConnectorStatus'}
+        price_per_kwh:
+          type: integer
+          format: int64
+          nullable: true
+          description: RWF per kWh, VAT included; null when no tariff applies.
+        simulated: {type: boolean}
+    StationCard:
+      type: object
+      required:
+        [id, name, address, lat, lng, operator, opening_hours, is_open_now, amenities, photos, connectors,
+        available_connectors, max_power_kw, connector_types, reservation_available, status_verified]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        lat: {type: number}
+        lng: {type: number}
+        distance_m: {type: integer, format: int64, description: Only in a search by location.}
+        operator: {type: string}
+        opening_hours: {type: object, nullable: true, allOf: [{$ref: '#/components/schemas/OpeningHours'}]}
+        is_open_now: {type: boolean, nullable: true, description: Null when the hours are unknown.}
+        amenities: {type: array, items: {type: string}}
+        photos: {type: array, items: {type: string}}
+        connectors: {type: array, items: {$ref: '#/components/schemas/ConnectorCard'}}
+        available_connectors: {type: integer}
+        max_power_kw: {type: number}
+        connector_types: {type: array, items: {$ref: '#/components/schemas/ConnectorType'}}
+        reservation_available: {type: boolean}
+        status_verified:
+          type: boolean
+          description: A charger of the station is connected and was heard from recently.
+    QRTarget:
+      type: object
+      required: [kind, station]
+      properties:
+        kind: {type: string, enum: [connector, station]}
+        connector:
+          allOf:
+            - {$ref: '#/components/schemas/ConnectorCard'}
+          description: 'Only when `kind` is `connector`.'
+        station: {$ref: '#/components/schemas/StationCard'}
+    Wallet:
+      type: object
+      required: [balance, currency, has_pin, pin_locked]
+      properties:
+        balance:
+          type: object
+          required: [total, held, available]
+          properties:
+            total: {type: integer, format: int64}
+            held: {type: integer, format: int64, description: Held for a charging session.}
+            available: {type: integer, format: int64}
+        currency: {type: string, enum: [RWF]}
+        has_pin: {type: boolean}
+        pin_locked: {type: boolean, description: Locked after 3 wrong PINs; a top-up unlocks it.}
+    WalletEntry:
+      type: object
+      required: [id, type, amount, balance_after, note, created_at]
+      properties:
+        id: {type: integer, format: int64}
+        type: {$ref: '#/components/schemas/LedgerEntryType'}
+        amount: {type: integer, format: int64, description: 'Signed: negative takes money out.'}
+        balance_after: {type: integer, format: int64}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
+    Payment:
+      type: object
+      required: [id, reference, amount, currency, channel, status, phone_masked, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        reference: {type: string, example: EBC-AB12CD34EF}
+        amount: {type: integer, format: int64}
+        currency: {type: string, enum: [RWF]}
+        channel: {$ref: '#/components/schemas/PaymentChannel'}
+        status: {$ref: '#/components/schemas/PaymentStatus'}
+        failure_code: {type: string, description: Left out when there is none.}
+        phone_masked: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ChargingSession:
+      type: object
+      required:
+        [id, state, connector, station, started_at, stopped_at, duration_s, energy_wh, cost_rwf, power_w,
+        price_per_kwh_rwf, wallet, stop_reason, stoppable, receipt_id, simulated]
+      properties:
+        id: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/SessionState'}
+        connector:
+          type: object
+          required: [id, number, type]
+          properties:
+            id: {type: string, format: uuid}
+            number: {type: integer}
+            type: {$ref: '#/components/schemas/ConnectorType'}
+        station:
+          type: object
+          required: [id, name]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+        started_at: {type: string, format: date-time, nullable: true}
+        stopped_at: {type: string, format: date-time, nullable: true}
+        duration_s: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        cost_rwf: {type: integer, format: int64}
+        power_w: {type: integer, format: int64}
+        price_per_kwh_rwf: {type: integer, format: int64}
+        wallet:
+          type: object
+          required: [available_rwf]
+          properties:
+            available_rwf: {type: integer, format: int64}
+        stop_reason:
+          type: string
+          nullable: true
+          description: |-
+            For example `guest_request`, `low_balance`, `charger_offline` or a reason the charger gave.
+        stoppable: {type: boolean}
+        receipt_id: {type: string, format: uuid, nullable: true, description: Set once the receipt exists.}
+        simulated: {type: boolean}
+    Receipt:
+      type: object
+      required:
+        [id, number, session_id, customer, station, connector, started_at, ended_at, duration_s, energy_wh,
+        unit_price_rwf_kwh, subtotal_rwf, vat_rwf, vat_bps, total_rwf, payment_reference, payment_method,
+        fiscal_status, simulated]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string, example: ENB-2026-000001}
+        session_id: {type: string, format: uuid}
+        customer:
+          type: object
+          required: [phone_masked]
+          properties:
+            phone_masked: {type: string}
+        station:
+          type: object
+          required: [name, address]
+          properties:
+            name: {type: string}
+            address: {type: string}
+        connector:
+          type: object
+          required: [number]
+          properties:
+            number: {type: integer}
+        started_at: {type: string, format: date-time}
+        ended_at: {type: string, format: date-time}
+        duration_s: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        unit_price_rwf_kwh: {type: integer, format: int64}
+        subtotal_rwf: {type: integer, format: int64}
+        vat_rwf: {type: integer, format: int64}
+        vat_bps: {type: integer}
+        total_rwf: {type: integer, format: int64, description: What the wallet was charged.}
+        payment_reference: {type: string}
+        payment_method: {type: string}
+        fiscal_status:
+          type: string
+          enum: [not_ebm]
+          description: A payment receipt, not an EBM fiscal invoice.
+        simulated: {type: boolean}
+    PartnerAmounts:
+      type: object
+      description: What Enebula owes the hotel.
+      required: [utility_rwf, host_fee_rwf, revenue_share_rwf, total_rwf]
+      properties:
+        utility_rwf: {type: integer, format: int64}
+        host_fee_rwf: {type: integer, format: int64}
+        revenue_share_rwf: {type: integer, format: int64}
+        total_rwf: {type: integer, format: int64}
+    PartnerTotals:
+      type: object
+      required: [sessions, energy_wh, utility_rwf, host_fee_rwf, revenue_share_rwf, total_rwf]
+      properties:
+        sessions: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        utility_rwf: {type: integer, format: int64}
+        host_fee_rwf: {type: integer, format: int64}
+        revenue_share_rwf: {type: integer, format: int64}
+        total_rwf: {type: integer, format: int64}
+    PartnerPeriod:
+      type: object
+      required: [from, sessions, energy_wh, utility_rwf, host_fee_rwf, revenue_share_rwf, total_rwf, simulated]
+      properties:
+        from: {type: string, format: date-time}
+        sessions: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        utility_rwf: {type: integer, format: int64}
+        host_fee_rwf: {type: integer, format: int64}
+        revenue_share_rwf: {type: integer, format: int64}
+        total_rwf: {type: integer, format: int64}
+        simulated:
+          allOf:
+            - {$ref: '#/components/schemas/PartnerTotals'}
+          description: 'The part of the figures beside it that came from simulated chargers: not money owed.'
+    PartnerSummary:
+      type: object
+      required: [as_of, timezone, today, week, month, year]
+      properties:
+        as_of: {type: string, format: date-time}
+        timezone: {type: string, example: Africa/Kigali}
+        today: {$ref: '#/components/schemas/PartnerPeriod'}
+        week: {allOf: [{$ref: '#/components/schemas/PartnerPeriod'}], description: From Monday.}
+        month: {$ref: '#/components/schemas/PartnerPeriod'}
+        year: {$ref: '#/components/schemas/PartnerPeriod'}
+    PartnerActiveSession:
+      type: object
+      required: [id, state, customer_phone, energy_wh, started_at]
+      properties:
+        id: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/SessionState'}
+        customer_phone: {type: string, description: Masked; empty when the customer has none.}
+        energy_wh: {type: integer, format: int64}
+        started_at: {type: string, format: date-time, nullable: true}
+    PartnerConnector:
+      type: object
+      required: [id, connector_no, type, status, active_session]
+      properties:
+        id: {type: string, format: uuid}
+        connector_no: {type: integer}
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        status: {$ref: '#/components/schemas/ConnectorStatus'}
+        active_session:
+          type: object
+          nullable: true
+          allOf:
+            - {$ref: '#/components/schemas/PartnerActiveSession'}
+          description: The unfinished session on the connector, if any.
+    PartnerCharger:
+      type: object
+      required:
+        [id, identity, name, station_id, station_name, rated_kw, simulated, online, last_seen_at, connectors]
+      properties:
+        id: {type: string, format: uuid}
+        identity: {type: string}
+        name: {type: string}
+        station_id: {type: string, format: uuid}
+        station_name: {type: string}
+        rated_kw: {type: number}
+        simulated: {type: boolean}
+        online: {type: boolean}
+        last_seen_at: {type: string, format: date-time, nullable: true}
+        connectors: {type: array, items: {$ref: '#/components/schemas/PartnerConnector'}}
+    PartnerSession:
+      type: object
+      required:
+        [id, state, station_name, charger_identity, charger_name, connector_no, customer_phone, energy_wh, billing,
+        simulated, stop_reason, started_at, stopped_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/SessionState'}
+        station_name: {type: string}
+        charger_identity: {type: string}
+        charger_name: {type: string}
+        connector_no: {type: integer}
+        customer_phone: {type: string, description: Masked; empty when the customer has none.}
+        energy_wh: {type: integer, format: int64}
+        billing:
+          type: object
+          nullable: true
+          allOf:
+            - {$ref: '#/components/schemas/PartnerAmounts'}
+          description: 'Null unless `state` is `completed`.'
+        simulated: {type: boolean}
+        stop_reason: {type: string, nullable: true}
+        started_at: {type: string, format: date-time, nullable: true}
+        stopped_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+    ReasonRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: {$ref: '#/components/schemas/Reason'}
+    Reason:
+      type: string
+      minLength: 3
+      maxLength: 200
+      description: Why, after trimming. Kept in the audit trail; phone numbers in it are blanked.
+    Alert:
+      type: object
+      required:
+        [id, code, severity, message, subject_id, session_id, charger_id, organization_id, created_at, resolved_at,
+        resolved_by]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        severity: {type: string, enum: [info, warning, critical]}
+        message: {type: string}
+        subject_id:
+          type: string
+          example: 'session:uuid'
+          description: 'What the alert is about: a kind, a colon and the id. Can be empty.'
+        session_id: {type: string, format: uuid, nullable: true}
+        charger_id: {type: string, format: uuid, nullable: true}
+        organization_id: {type: string, format: uuid, nullable: true}
+        created_at: {type: string, format: date-time}
+        resolved_at: {type: string, format: date-time, nullable: true}
+        resolved_by: {type: string, format: uuid, nullable: true}
+    DashboardDay:
+      type: object
+      required: [date, sessions, energy_wh, revenue_rwf, simulated]
+      properties:
+        date: {type: string, format: date, description: A Kigali day.}
+        sessions: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        revenue_rwf: {type: integer, format: int64, nullable: true, description: 'Null without `finance:read`.'}
+        simulated:
+          type: object
+          required: [sessions, energy_wh, revenue_rwf]
+          properties:
+            sessions: {type: integer, format: int64}
+            energy_wh: {type: integer, format: int64}
+            revenue_rwf:
+              type: integer
+              format: int64
+              nullable: true
+              description: 'Null without `finance:read`.'
+    Dashboard:
+      type: object
+      required:
+        [as_of, timezone, day_start, month_start, stations, chargers, connectors, active_sessions, energy_today_wh,
+        revenue_today_rwf, revenue_month_rwf, customers, failed_payments_today, simulated, alerts, daily]
+      properties:
+        as_of: {type: string, format: date-time}
+        timezone: {type: string, example: Africa/Kigali}
+        day_start: {type: string, format: date-time}
+        month_start: {type: string, format: date-time}
+        stations: {type: integer, format: int64}
+        chargers:
+          type: object
+          required: [total, online, offline]
+          properties:
+            total: {type: integer, format: int64}
+            online: {type: integer, format: int64}
+            offline: {type: integer, format: int64}
+        connectors:
+          type: object
+          required: [total, available]
+          properties:
+            total: {type: integer, format: int64}
+            available: {type: integer, format: int64}
+        active_sessions: {type: integer, format: int64}
+        energy_today_wh: {type: integer, format: int64}
+        revenue_today_rwf:
+          type: integer
+          format: int64
+          nullable: true
+          description: 'Null without `finance:read`.'
+        revenue_month_rwf:
+          type: integer
+          format: int64
+          nullable: true
+          description: 'Null without `finance:read`.'
+        customers: {type: integer, format: int64}
+        failed_payments_today: {type: integer, format: int64}
+        simulated:
+          type: object
+          description: Simulated chargers and the payment simulator, left out of every other figure.
+          required:
+            [active_sessions, energy_today_wh, revenue_today_rwf, revenue_month_rwf, failed_payments_today]
+          properties:
+            active_sessions: {type: integer, format: int64}
+            energy_today_wh: {type: integer, format: int64}
+            revenue_today_rwf:
+              type: integer
+              format: int64
+              nullable: true
+              description: 'Null without `finance:read`.'
+            revenue_month_rwf:
+              type: integer
+              format: int64
+              nullable: true
+              description: 'Null without `finance:read`.'
+            failed_payments_today: {type: integer, format: int64}
+        alerts:
+          type: object
+          required: [open, latest]
+          properties:
+            open: {type: integer}
+            latest: {type: array, items: {$ref: '#/components/schemas/Alert'}, maxItems: 5}
+        daily:
+          type: array
+          items: {$ref: '#/components/schemas/DashboardDay'}
+          description: The last 14 Kigali days, oldest first, today last.
+          minItems: 14
+          maxItems: 14
+    Connector:
+      type: object
+      required:
+        [id, charger_id, connector_no, type, max_power_kw, enabled, ocpp_status, ocpp_error, status_updated_at,
+        created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        charger_id: {type: string, format: uuid}
+        connector_no: {type: integer}
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        max_power_kw: {type: number, nullable: true}
+        enabled: {type: boolean}
+        ocpp_status: {type: string, nullable: true, description: The raw status the charger last sent.}
+        ocpp_error: {type: string, nullable: true}
+        status_updated_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ChargerProtocol: {type: string, enum: [ocpp1.6, ocpp2.0.1, simulator]}
+    Charger:
+      type: object
+      required:
+        [id, station_id, identity, name, protocol, is_simulated, rated_kw, enabled, vendor, model, serial_number,
+        firmware_version, last_boot_at, last_seen_at, connected, created_at, updated_at, connectors]
+      properties:
+        id: {type: string, format: uuid}
+        station_id: {type: string, format: uuid}
+        identity: {type: string, description: The OCPP id configured on the charger.}
+        name: {type: string}
+        protocol: {$ref: '#/components/schemas/ChargerProtocol'}
+        is_simulated: {type: boolean}
+        rated_kw: {type: number}
+        enabled: {type: boolean}
+        vendor: {type: string, nullable: true}
+        model: {type: string, nullable: true}
+        serial_number: {type: string, nullable: true}
+        firmware_version: {type: string, nullable: true}
+        last_boot_at: {type: string, format: date-time, nullable: true}
+        last_seen_at: {type: string, format: date-time, nullable: true}
+        connected:
+          type: boolean
+          description: 'An open OCPP connection. `online` in the fleet is the figure to show.'
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        connectors: {type: array, items: {$ref: '#/components/schemas/Connector'}}
+    FleetConnector:
+      type: object
+      required:
+        [id, charger_id, connector_no, type, max_power_kw, enabled, ocpp_status, ocpp_error, status_updated_at,
+        created_at, updated_at, effective_status]
+      properties:
+        id: {type: string, format: uuid}
+        charger_id: {type: string, format: uuid}
+        connector_no: {type: integer}
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        max_power_kw: {type: number, nullable: true}
+        enabled: {type: boolean}
+        ocpp_status: {type: string, nullable: true, description: The raw status the charger last sent.}
+        ocpp_error: {type: string, nullable: true}
+        status_updated_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        effective_status: {$ref: '#/components/schemas/ConnectorStatus'}
+    FleetCharger:
+      type: object
+      required:
+        [id, station_id, identity, name, protocol, is_simulated, rated_kw, enabled, vendor, model, serial_number,
+        firmware_version, last_boot_at, last_seen_at, connected, created_at, updated_at, station_name,
+        organization_id, online, active_sessions, connectors]
+      properties:
+        id: {type: string, format: uuid}
+        station_id: {type: string, format: uuid}
+        identity: {type: string, description: The OCPP id configured on the charger.}
+        name: {type: string}
+        protocol: {$ref: '#/components/schemas/ChargerProtocol'}
+        is_simulated: {type: boolean}
+        rated_kw: {type: number}
+        enabled: {type: boolean}
+        vendor: {type: string, nullable: true}
+        model: {type: string, nullable: true}
+        serial_number: {type: string, nullable: true}
+        firmware_version: {type: string, nullable: true}
+        last_boot_at: {type: string, format: date-time, nullable: true}
+        last_seen_at: {type: string, format: date-time, nullable: true}
+        connected:
+          type: boolean
+          description: 'An open OCPP connection. `online` in the fleet is the figure to show.'
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        station_name: {type: string}
+        organization_id: {type: string, format: uuid}
+        online: {type: boolean, description: Connected and heard from recently.}
+        active_sessions: {type: integer}
+        connectors: {type: array, items: {$ref: '#/components/schemas/FleetConnector'}}
+    AdminSession:
+      type: object
+      required:
+        [id, state, user_id, customer_phone, station_id, station_name, charger_id, charger_identity, connector_id,
+        connector_no, ocpp_tx_id, energy_wh, cost_rwf, unbilled_rwf, stop_reason, receipt_id, receipt_number,
+        simulated, started_at, stopped_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/SessionState'}
+        user_id: {type: string, format: uuid}
+        customer_phone: {type: string, description: Masked.}
+        station_id: {type: string, format: uuid}
+        station_name: {type: string}
+        charger_id: {type: string, format: uuid}
+        charger_identity: {type: string}
+        connector_id: {type: string, format: uuid}
+        connector_no: {type: integer}
+        ocpp_tx_id: {type: integer, nullable: true}
+        energy_wh: {type: integer, format: int64}
+        cost_rwf: {type: integer, format: int64}
+        unbilled_rwf:
+          type: integer
+          format: int64
+          description: 'The part of `cost_rwf` that could not be collected.'
+        stop_reason: {type: string, nullable: true}
+        receipt_id: {type: string, format: uuid, nullable: true}
+        receipt_number: {type: string, nullable: true}
+        simulated: {type: boolean}
+        started_at: {type: string, format: date-time, nullable: true}
+        stopped_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+    SessionCommandResult:
+      type: object
+      required: [charger_id, session_id, state]
+      properties:
+        charger_id: {type: string, format: uuid}
+        session_id: {type: string, format: uuid}
+        state: {$ref: '#/components/schemas/SessionState'}
+    ChargerCommandResult:
+      type: object
+      required: [charger_id, status]
+      properties:
+        charger_id: {type: string, format: uuid}
+        status: {type: string, enum: [accepted, outcome_unknown]}
+    CustomerSummary:
+      type: object
+      required: [id, phone, email, full_name, suspended, balance_rwf, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        phone: {type: string, description: Masked; empty when there is none.}
+        email: {type: string, nullable: true}
+        full_name: {type: string}
+        suspended: {type: boolean}
+        balance_rwf:
+          type: integer
+          format: int64
+          nullable: true
+          description: Null for a caller limited to one organization.
+        created_at: {type: string, format: date-time}
+    Customer:
+      type: object
+      required:
+        [id, phone, email, full_name, suspended, balance_rwf, created_at, suspended_at, last_login_at,
+        phone_verified_at, has_password, must_change_password, sign_in_locked_until, pin]
+      properties:
+        id: {type: string, format: uuid}
+        phone: {type: string, description: Masked; empty when there is none.}
+        email: {type: string, nullable: true}
+        full_name: {type: string}
+        suspended: {type: boolean}
+        balance_rwf:
+          type: integer
+          format: int64
+          nullable: true
+          description: Null for a caller limited to one organization.
+        created_at: {type: string, format: date-time}
+        suspended_at: {type: string, format: date-time, nullable: true}
+        last_login_at: {type: string, format: date-time, nullable: true}
+        phone_verified_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Null until the number is proved; until then no charging session starts.
+        has_password: {type: boolean}
+        must_change_password: {type: boolean}
+        sign_in_locked_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set while wrong passwords lock the sign-in.
+        pin: {$ref: '#/components/schemas/PinStatus'}
+    PinStatus:
+      type: object
+      required: [has_pin, locked]
+      properties:
+        has_pin: {type: boolean}
+        locked: {type: boolean}
+    AdminLedgerEntry:
+      type: object
+      required:
+        [id, type, amount_rwf, balance_after_rwf, note, payment_id, session_id, reverses_entry_id, created_by,
+        created_at]
+      properties:
+        id: {type: integer, format: int64}
+        type: {$ref: '#/components/schemas/LedgerEntryType'}
+        amount_rwf: {type: integer, format: int64, description: 'Signed: negative takes money out.'}
+        balance_after_rwf: {type: integer, format: int64}
+        note: {type: string}
+        payment_id: {type: string, format: uuid, nullable: true}
+        session_id: {type: string, format: uuid, nullable: true}
+        reverses_entry_id: {type: integer, format: int64, nullable: true}
+        created_by: {type: string, format: uuid, nullable: true}
+        created_at: {type: string, format: date-time}
+    AdminPayment:
+      type: object
+      required:
+        [id, reference, provider, channel, amount_rwf, credited_rwf, status, failure_code, phone, created_at,
+        status_changed_at]
+      properties:
+        id: {type: string, format: uuid}
+        reference: {type: string}
+        provider: {type: string, example: nexpay}
+        channel: {$ref: '#/components/schemas/PaymentChannel'}
+        amount_rwf: {type: integer, format: int64}
+        credited_rwf: {type: integer, format: int64, nullable: true}
+        status: {$ref: '#/components/schemas/PaymentStatus'}
+        failure_code: {type: string, nullable: true}
+        phone: {type: string, description: Masked.}
+        created_at: {type: string, format: date-time}
+        status_changed_at: {type: string, format: date-time}
+    CustomerDetail:
+      type: object
+      description: |-
+        The latest 20 of each list. For a caller limited to one organization `wallet` is null, `ledger` and
+        `payments` are empty, and `sessions` holds only those at its stations.
+      required: [customer, wallet, ledger, sessions, payments]
+      properties:
+        customer: {$ref: '#/components/schemas/Customer'}
+        wallet: {type: object, nullable: true, allOf: [{$ref: '#/components/schemas/AdminWallet'}]}
+        ledger: {type: array, items: {$ref: '#/components/schemas/AdminLedgerEntry'}, maxItems: 20}
+        sessions: {type: array, items: {$ref: '#/components/schemas/AdminSession'}, maxItems: 20}
+        payments: {type: array, items: {$ref: '#/components/schemas/AdminPayment'}, maxItems: 20}
+    AdminWallet:
+      type: object
+      required: [id, balance_rwf, held_rwf, available_rwf]
+      properties:
+        id: {type: string, format: uuid}
+        balance_rwf: {type: integer, format: int64}
+        held_rwf: {type: integer, format: int64}
+        available_rwf: {type: integer, format: int64}
+    WalletAdjustment:
+      type: object
+      required: [entry, balance_rwf, replayed]
+      properties:
+        entry: {$ref: '#/components/schemas/AdminLedgerEntry'}
+        balance_rwf: {type: integer, format: int64}
+        replayed: {type: boolean, description: True when this Idempotency-Key had already been applied.}
+    SuspensionResult:
+      type: object
+      required: [id, suspended]
+      properties:
+        id: {type: string, format: uuid}
+        suspended: {type: boolean}
+    TemporaryPassword:
+      type: object
+      required: [id, temporary_password]
+      properties:
+        id: {type: string, format: uuid}
+        temporary_password: {type: string, description: Shown this once. It must be replaced at the next sign-in.}
+    SimulatedFinanceFlows:
+      type: object
+      required:
+        [payment_volume_rwf, successful_payments, refunds_rwf, refunded_payments, refunds_not_reversed_rwf,
+        recognized_revenue_rwf, completed_sessions, energy_wh, unbilled_rwf, billed_unfinished_rwf,
+        opening_billed_unfinished_rwf, net_wallet_rwf]
+      properties:
+        payment_volume_rwf: {type: integer, format: int64, description: Top-ups credited to wallets. Not revenue.}
+        successful_payments: {type: integer, format: int64}
+        refunds_rwf: {type: integer, format: int64}
+        refunded_payments: {type: integer, format: int64}
+        refunds_not_reversed_rwf:
+          type: integer
+          format: int64
+          description: Refunded by the provider but not taken back from the wallet.
+        recognized_revenue_rwf: {type: integer, format: int64}
+        completed_sessions: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        unbilled_rwf: {type: integer, format: int64}
+        billed_unfinished_rwf:
+          type: integer
+          format: int64
+          description: Already taken for sessions not settled at the end of the period.
+        opening_billed_unfinished_rwf: {type: integer, format: int64}
+        net_wallet_rwf:
+          type: integer
+          format: int64
+          description: 'Signed: what simulated activity left in the wallets.'
+    FinanceSummary:
+      type: object
+      description: '`docs/admin-api.md` explains each figure and how they add up.'
+      required:
+        [from, to, payment_volume_rwf, successful_payments, refunds_rwf, refunded_payments,
+        refunds_not_reversed_rwf, recognized_revenue_rwf, completed_sessions, energy_wh, unbilled_rwf,
+        billed_unfinished_rwf, opening_billed_unfinished_rwf, adjustment_credits_rwf, adjustment_debits_rwf,
+        other_movements_rwf, opening_liability_rwf, closing_liability_rwf, wallet_liabilities_rwf, wallets,
+        simulated]
+      properties:
+        from: {type: string, format: date-time, nullable: true}
+        to: {type: string, format: date-time, nullable: true}
+        payment_volume_rwf: {type: integer, format: int64, description: Top-ups credited to wallets. Not revenue.}
+        successful_payments: {type: integer, format: int64}
+        refunds_rwf: {type: integer, format: int64}
+        refunded_payments: {type: integer, format: int64}
+        refunds_not_reversed_rwf:
+          type: integer
+          format: int64
+          description: Refunded by the provider but not taken back from the wallet.
+        recognized_revenue_rwf: {type: integer, format: int64}
+        completed_sessions: {type: integer, format: int64}
+        energy_wh: {type: integer, format: int64}
+        unbilled_rwf: {type: integer, format: int64}
+        billed_unfinished_rwf:
+          type: integer
+          format: int64
+          description: Already taken for sessions not settled at the end of the period.
+        opening_billed_unfinished_rwf: {type: integer, format: int64}
+        adjustment_credits_rwf: {type: integer, format: int64}
+        adjustment_debits_rwf: {type: integer, format: int64}
+        other_movements_rwf: {type: integer, format: int64, description: Signed; normally 0.}
+        opening_liability_rwf: {type: integer, format: int64}
+        closing_liability_rwf: {type: integer, format: int64}
+        wallet_liabilities_rwf:
+          type: integer
+          format: int64
+          description: What all wallets hold now, whatever the period.
+        wallets: {type: integer, format: int64}
+        simulated: {$ref: '#/components/schemas/SimulatedFinanceFlows'}
+    Discrepancy:
+      type: object
+      required: [reason, payment_id, reference, wallet_id, expected_rwf, actual_rwf]
+      properties:
+        reason:
+          type: string
+          enum:
+            [payment_without_credit, credit_without_successful_payment, credited_amount_mismatch,
+            refund_not_reversed, ledger_balance_mismatch]
+        payment_id: {type: string, format: uuid, nullable: true}
+        reference: {type: string, nullable: true}
+        wallet_id: {type: string, format: uuid, nullable: true}
+        expected_rwf: {type: integer, format: int64}
+        actual_rwf: {type: integer, format: int64}
+    AuditLog:
+      type: object
+      required: [id, actor_id, actor_role, action, target, detail, created_at]
+      properties:
+        id: {type: integer, format: int64}
+        actor_id: {type: string, format: uuid, nullable: true, description: Null for the system.}
+        actor_role: {type: string, nullable: true, description: The actor's role at that moment.}
+        action: {type: string, example: wallet.adjust}
+        target: {type: string, example: 'user:uuid'}
+        detail: {type: object, additionalProperties: true, description: Varies by action.}
+        created_at: {type: string, format: date-time}
+    Member:
+      type: object
+      required: [id, email, full_name, role, organization_id, suspended, last_login_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, nullable: true}
+        full_name: {type: string}
+        role: {$ref: '#/components/schemas/Role'}
+        organization_id: {type: string, format: uuid}
+        suspended: {type: boolean}
+        last_login_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+    RoleChange:
+      type: object
+      required: [id, from, role, changed]
+      properties:
+        id: {type: string, format: uuid}
+        from: {$ref: '#/components/schemas/Role'}
+        role: {$ref: '#/components/schemas/Role'}
+        changed: {type: boolean, description: False when the user already had the role.}
+    AgreementModel: {type: string, enum: [revenue_share, host_fee, hybrid]}
+    AgreementRequest:
+      type: object
+      required: [model]
+      additionalProperties: false
+      properties:
+        model: {$ref: '#/components/schemas/AgreementModel'}
+        revenue_share_bps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+          description: 'Basis points: 3000 is 30%.'
+        energy_buy_price_rwf_kwh: {type: integer, format: int64, minimum: 0, default: 0}
+        host_fee_per_session_rwf: {type: integer, format: int64, minimum: 0, default: 0}
+        vat_bps:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 10000
+          description: The database default applies when left out.
+        station_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Limits the agreement to one station of the organization.
+        valid_from: {type: string, format: date-time, nullable: true, description: Default now; not in the past.}
+        valid_to: {type: string, format: date-time, nullable: true}
+    Agreement:
+      type: object
+      required:
+        [id, organization_id, station_id, model, revenue_share_bps, energy_buy_price_rwf_kwh,
+        host_fee_per_session_rwf, vat_bps, valid_from, valid_to, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        organization_id: {type: string, format: uuid}
+        station_id: {type: string, format: uuid, nullable: true}
+        model: {$ref: '#/components/schemas/AgreementModel'}
+        revenue_share_bps: {type: integer}
+        energy_buy_price_rwf_kwh: {type: integer, format: int64}
+        host_fee_per_session_rwf: {type: integer, format: int64}
+        vat_bps: {type: integer}
+        valid_from: {type: string, format: date-time}
+        valid_to: {type: string, format: date-time, nullable: true}
+        created_by: {type: string, format: uuid, nullable: true}
+        created_at: {type: string, format: date-time}
+    Organization:
+      type: object
+      required: [id, name, kind, city, enabled, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {$ref: '#/components/schemas/OrganizationKind'}
+        city: {type: string}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        agreement:
+          allOf:
+            - {$ref: '#/components/schemas/Agreement'}
+          description: Only in the reply to a registration that included one.
+    OrganizationKind: {type: string, enum: [operator, partner]}
+    OrganizationCreate:
+      type: object
+      required: [name, kind]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        kind: {$ref: '#/components/schemas/OrganizationKind'}
+        city: {type: string, maxLength: 120}
+        agreement: {type: object, nullable: true, allOf: [{$ref: '#/components/schemas/AgreementRequest'}]}
+    OrganizationUpdate:
+      type: object
+      description: Fields left out do not change.
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        city: {type: string, maxLength: 120}
+        enabled: {type: boolean}
+    Station:
+      type: object
+      required:
+        [id, organization_id, name, address, description, lat, lng, opening_hours, amenities, enabled, created_at,
+        updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        organization_id: {type: string, format: uuid}
+        name: {type: string}
+        address: {type: string}
+        description: {type: string}
+        lat: {type: number}
+        lng: {type: number}
+        opening_hours: {type: object, nullable: true, allOf: [{$ref: '#/components/schemas/OpeningHours'}]}
+        amenities: {type: array, items: {type: string}}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    StationCreate:
+      type: object
+      required: [organization_id, name, lat, lng]
+      additionalProperties: false
+      properties:
+        organization_id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 120}
+        address: {type: string, maxLength: 1000}
+        description: {type: string, maxLength: 1000}
+        lat: {type: number, minimum: -90, maximum: 90}
+        lng: {type: number, minimum: -180, maximum: 180}
+        opening_hours: {type: object, nullable: true, allOf: [{$ref: '#/components/schemas/OpeningHours'}]}
+        amenities: {type: array, maxItems: 30, items: {type: string, minLength: 1, maxLength: 60}}
+        enabled: {type: boolean, default: true}
+    StationUpdate:
+      type: object
+      description: Fields left out do not change. The organization cannot change.
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        address: {type: string, maxLength: 1000}
+        description: {type: string, maxLength: 1000}
+        lat: {type: number, minimum: -90, maximum: 90}
+        lng: {type: number, minimum: -180, maximum: 180}
+        opening_hours:
+          type: object
+          nullable: true
+          allOf:
+            - {$ref: '#/components/schemas/OpeningHours'}
+          description: Null clears the hours.
+        amenities: {type: array, maxItems: 30, items: {type: string, minLength: 1, maxLength: 60}}
+        enabled: {type: boolean}
+    ConnectorInput:
+      type: object
+      required: [connector_no, type]
+      additionalProperties: false
+      properties:
+        connector_no: {type: integer, minimum: 1, maximum: 99}
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        max_power_kw: {type: number, nullable: true, minimum: 0.01, maximum: 99999.99}
+    ConnectorCreate:
+      type: object
+      required: [charger_id, connector_no, type]
+      additionalProperties: false
+      properties:
+        charger_id: {type: string, format: uuid}
+        connector_no: {type: integer, minimum: 1, maximum: 99}
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        max_power_kw: {type: number, nullable: true, minimum: 0.01, maximum: 99999.99}
+    ConnectorUpdate:
+      type: object
+      description: Fields left out do not change.
+      additionalProperties: false
+      properties:
+        type: {$ref: '#/components/schemas/ConnectorType'}
+        max_power_kw: {type: number, minimum: 0.01, maximum: 99999.99}
+        enabled: {type: boolean}
+    ChargerCreate:
+      type: object
+      required: [station_id, identity, rated_kw]
+      additionalProperties: false
+      properties:
+        station_id: {type: string, format: uuid}
+        identity: {type: string, pattern: '^[A-Za-z0-9._-]{3,40}$', description: The OCPP id. Never changes.}
+        name: {type: string, maxLength: 120}
+        protocol: {type: string, enum: [ocpp1.6, ocpp2.0.1, simulator], default: ocpp1.6}
+        is_simulated: {type: boolean, default: false}
+        rated_kw: {type: number, minimum: 0.01, maximum: 99999.99}
+        enabled: {type: boolean, default: true}
+        connectors: {type: array, items: {$ref: '#/components/schemas/ConnectorInput'}, maxItems: 16}
+    ChargerUpdate:
+      type: object
+      description: Fields left out do not change. The identity and the station cannot change.
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 120}
+        protocol: {$ref: '#/components/schemas/ChargerProtocol'}
+        is_simulated: {type: boolean}
+        rated_kw: {type: number, minimum: 0.01, maximum: 99999.99}
+        enabled: {type: boolean}
+    ChargerRegistration:
+      type: object
+      required: [charger, ocpp_password]
+      properties:
+        charger: {$ref: '#/components/schemas/Charger'}
+        ocpp_password: {type: string, description: Shown this once.}
+    ChargerCredentials:
+      type: object
+      required: [charger_id, ocpp_password]
+      properties:
+        charger_id: {type: string, format: uuid}
+        ocpp_password: {type: string, description: Shown this once.}
+    IssuedQR:
+      type: object
+      required: [url, token]
+      properties:
+        url: {type: string, description: The link the sticker encodes.}
+        token: {type: string, description: 'Shown this once: only its hash is stored.'}
+    TariffScope: {type: string, enum: [connector, station, organization]}
+    TariffVersion:
+      type: object
+      required:
+        [id, tariff_id, sell_per_kwh, vat_bps, tax_inclusive, max_session_minutes, max_session_wh, valid_from,
+        valid_to, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        tariff_id: {type: string, format: uuid}
+        sell_per_kwh: {type: integer, format: int64, description: RWF per kWh.}
+        vat_bps: {type: integer}
+        tax_inclusive: {type: boolean}
+        max_session_minutes: {type: integer}
+        max_session_wh: {type: integer, format: int64}
+        valid_from: {type: string, format: date-time}
+        valid_to: {type: string, format: date-time, nullable: true}
+        created_by: {type: string, format: uuid, nullable: true}
+        created_at: {type: string, format: date-time}
+    Tariff:
+      type: object
+      required: [id, name, scope, target_id, enabled, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        scope: {$ref: '#/components/schemas/TariffScope'}
+        target_id: {type: string, format: uuid, description: 'The connector, station or organization.'}
+        enabled: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        versions:
+          type: array
+          items: {$ref: '#/components/schemas/TariffVersion'}
+          description: |-
+            Newest `valid_from` first. Only from `GET /admin/tariffs/{id}`, and left out there too when there are
+            none.
+    TariffCreate:
+      type: object
+      required: [name, scope, target_id]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        scope: {$ref: '#/components/schemas/TariffScope'}
+        target_id: {type: string, format: uuid}
+    TariffUpdate:
+      type: object
+      description: Fields left out do not change.
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        enabled: {type: boolean}
+    TariffVersionCreate:
+      type: object
+      required: [sell_per_kwh, vat_bps, max_session_minutes, max_session_wh]
+      additionalProperties: false
+      properties:
+        sell_per_kwh: {type: integer, format: int64, minimum: 0, description: RWF per kWh.}
+        vat_bps: {type: integer, minimum: 0, maximum: 10000}
+        tax_inclusive: {type: boolean, nullable: true, default: true}
+        max_session_minutes: {type: integer, minimum: 1}
+        max_session_wh: {type: integer, format: int64, minimum: 1}
+        valid_from: {type: string, format: date-time, nullable: true, description: Default now; not in the past.}
+        valid_to: {type: string, format: date-time, nullable: true, description: 'After `valid_from`.'}
+    IntouchPayOutcome:
+      type: object
+      required: [requesttransactionid]
+      properties:
+        requesttransactionid: {type: string, maxLength: 64, description: Our payment reference.}
+        responsecode: {oneOf: [{type: string}, {type: integer}], description: The outcome.}
+        transactionid: {oneOf: [{type: string}, {type: integer}], description: IntouchPay's id; not used.}
