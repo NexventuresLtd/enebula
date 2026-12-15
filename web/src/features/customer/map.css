@@ -1,0 +1,34 @@
+/*
+ * Leaflet's own controls, brought up to the app's touch-target size
+ * (docs/ui-checklist.md, "Touch targets"): its zoom buttons are 30 px (34 on
+ * touch screens) and its credit is 12 px text. Scoped by .ebc-map so nothing else is touched.
+ */
+
+/* Zoom buttons: 44 x 44. */
+.ebc-map .leaflet-bar a,
+.ebc-map .leaflet-touch .leaflet-bar a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  font-size: 22px;
+}
+
+/*
+ * Attribution links: the bar keeps its small size; each link gets an invisible
+ * 44 px-tall hit area that grows upward from the link (the bar sits on the
+ * map's bottom edge, which clips anything below it).
+ */
+.ebc-map .leaflet-control-attribution a {
+  position: relative;
+}
+.ebc-map .leaflet-control-attribution a::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max(100%, 44px);
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+}

@@ -1,0 +1,139 @@
+import { lazy, Suspense, type ReactNode } from 'react'
+import { createBrowserRouter, type RouteObject } from 'react-router'
+import { AdminShell } from '../components/AdminShell'
+import { ComingSoon } from '../components/ComingSoon'
+import { CustomerShell } from '../components/CustomerShell'
+import { PartnerShell } from '../components/PartnerShell'
+import { LoadingBlock } from '../components/Skeleton'
+import SignIn from '../features/auth/SignIn'
+import StaffSignIn from '../features/auth/StaffSignIn'
+import { LegalLayout } from '../legal/LegalLayout'
+import { AppRoot } from './AppRoot'
+import { PublicOnly, RequireArea, RequirePermission } from './guards'
+import { NotFound } from './NotFound'
+
+const Terms = lazy(() => import('../legal/Terms'))
+const Privacy = lazy(() => import('../legal/Privacy'))
+// The map pulls in Leaflet: loaded only when the customer opens it.
+const MapPage = lazy(() => import('../features/customer/MapPage'))
+const StationDetail = lazy(() => import('../features/customer/StationDetail'))
+const QrLanding = lazy(() => import('../features/customer/QrLanding'))
+const Wallet = lazy(() => import('../features/customer/Wallet'))
+const PinSettings = lazy(() => import('../features/customer/PinSettings'))
+const TopUp = lazy(() => import('../features/customer/TopUp'))
+const Charge = lazy(() => import('../features/customer/Charge'))
+const StationCharge = lazy(() => import('../features/customer/StationCharge'))
+// The live session and the receipt are their own chunks, fetched when a session or receipt is opened.
+const LiveSession = lazy(() => import('../features/customer/LiveSession'))
+const Account = lazy(() => import('../features/customer/Account'))
+const Receipt = lazy(() => import('../features/customer/Receipt'))
+const History = lazy(() => import('../features/customer/History'))
+
+const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
+const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
+const perm = (permission: string, node: ReactNode) => <RequirePermission permission={permission}>{node}</RequirePermission>
+
+/**
+ * The complete route table. Pages owned by later tasks are "coming in a
+ * later step" placeholders; those tasks replace the element, not the route:
+ *   Task 23 — `/c/:token`, `/wallet`, `/wallet/topup`, `/charge/:connectorId`,
+ *             `/session/:id`, `/receipts/:id`, `/history`, `/scan`, `/account`
+ *   Task 24 — `/admin/**`
+ *   Task 25 — `/partner/**`
+ */
+export const routes: RouteObject[] = [
+  {
+    element: <AppRoot />,
+    children: [
+      // Public legal pages (no sign-in).
+      {
+        element: <LegalLayout />,
+        children: [
+          { path: 'terms', element: page(<Terms />) },
+          { path: 'privacy', element: page(<Privacy />) },
+        ],
+      },
+
+      // Sign-in pages.
+      {
+        element: <PublicOnly />,
+        children: [
+          { path: 'signin', element: <SignIn /> },
+          { path: 'staff/signin', element: <StaffSignIn /> },
+        ],
+      },
+
+      // Customer app.
+      {
+        element: <CustomerShell />,
+        children: [
+          // Public: discovery and QR landing.
+          // The map fills the screen (the shell drops its column and padding for it).
+          { index: true, element: page(<MapPage />), handle: { fullBleed: true } },
+          { path: 'stations/:id', element: page(<StationDetail />) },
+          { path: 'c/:token', element: page(<QrLanding />) },
+          { path: 'scan', element: soon('pages.scan', 'pages.scanHint') },
+          // Signed-in customers only.
+          {
+            element: <RequireArea area="customer" />,
+            children: [
+              { path: 'wallet', element: page(<Wallet />) },
+              { path: 'wallet/topup', element: page(<TopUp />) },
+              { path: 'wallet/pin', element: page(<PinSettings />) },
+              { path: 'charge/:connectorId', element: page(<Charge />) },
+              { path: 'stations/:id/charge', element: page(<StationCharge />) },
+              { path: 'session/:id', element: page(<LiveSession />) },
+              { path: 'receipts/:id', element: page(<Receipt />) },
+              { path: 'history', element: page(<History />) },
+              { path: 'account', element: page(<Account />) },
+            ],
+          },
+        ],
+      },
+
+      // Admin console (Enebula staff roles).
+      {
+        path: 'admin',
+        element: <RequireArea area="admin" />,
+        children: [
+          {
+            element: <AdminShell />,
+            children: [
+              { index: true, element: soon('pages.adminDashboard') },
+              { path: 'stations', element: perm('chargers:read', soon('pages.adminStations')) },
+              { path: 'chargers', element: perm('chargers:read', soon('pages.adminChargers')) },
+              { path: 'chargers/:id', element: perm('chargers:read', soon('pages.adminCharger')) },
+              { path: 'sessions', element: perm('chargers:read', soon('pages.adminSessions')) },
+              { path: 'payments', element: perm('finance:read', soon('pages.adminPayments')) },
+              { path: 'customers', element: perm('customers:read', soon('pages.adminCustomers')) },
+              { path: 'organizations', element: perm('orgs:write', soon('pages.adminOrganizations')) },
+              { path: 'audit', element: perm('audit:read', soon('pages.adminAudit')) },
+            ],
+          },
+        ],
+      },
+
+      // Partner portal (partner_admin, partner_staff).
+      {
+        path: 'partner',
+        element: <RequireArea area="partner" />,
+        children: [
+          {
+            element: <PartnerShell />,
+            children: [
+              { index: true, element: soon('pages.partnerSummary') },
+              { path: 'chargers', element: soon('pages.partnerChargers') },
+              { path: 'sessions', element: soon('pages.partnerSessions') },
+            ],
+          },
+        ],
+      },
+
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]
+
+export function createAppRouter() {
+  return createBrowserRouter(routes)
+}

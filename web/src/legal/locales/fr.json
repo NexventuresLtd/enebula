@@ -1,0 +1,206 @@
+{
+  "legal": {
+    "terms": {
+      "title": "Conditions générales",
+      "intro": "Ces conditions s'appliquent lorsque vous utilisez Enebula Charge : l'application web et les bornes du réseau Enebula au Rwanda. En créant un compte ou en démarrant une session de recharge, vous les acceptez.",
+      "sections": {
+        "service": {
+          "title": "1. Le service",
+          "body": [
+            "Enebula Charge vous permet de trouver des bornes, de scanner le code QR d'une borne, de payer depuis un portefeuille prépayé et de recharger un véhicule électrique. Enebula exploite les bornes ; certaines sont hébergées par des sites partenaires comme des hôtels.",
+            "La disponibilité affichée dans l'application est une information, pas une réservation."
+          ]
+        },
+        "account": {
+          "title": "2. Votre compte",
+          "body": [
+            "Vous vous connectez avec votre numéro de téléphone et un code à usage unique envoyé par SMS. Protégez votre téléphone et le code PIN de votre portefeuille : vous êtes responsable de l'utilisation de votre compte.",
+            "Prévenez-nous immédiatement si vous pensez que quelqu'un d'autre a utilisé votre compte. Nous pouvons suspendre un compte qui enfreint ces conditions."
+          ]
+        },
+        "wallet": {
+          "title": "3. Portefeuille prépayé",
+          "body": [
+            "La recharge est prépayée. Vous alimentez un portefeuille en francs rwandais (RWF) par mobile money, et chaque session est payée depuis ce portefeuille.",
+            "Le montant minimum de recharge est fixé par Enebula et affiché dans l'application avant le paiement.",
+            "Une recharge n'est créditée qu'après confirmation du paiement par le prestataire de paiement.",
+            "Le solde du portefeuille n'est pas un dépôt bancaire, ne produit pas d'intérêts et ne peut pas être transféré à une autre personne.",
+            "Un code PIN à 4 chiffres protège la recharge. Après 3 codes PIN erronés, le portefeuille est bloqué jusqu'à votre prochaine recharge."
+          ]
+        },
+        "charging": {
+          "title": "4. Recharge et sécurité",
+          "body": [
+            "Le prix par kWh est affiché avant le démarrage et inclut la TVA. Vous payez l'énergie fournie, telle que mesurée par la borne.",
+            "Pendant la recharge, un montant peut être réservé dans votre portefeuille ; la partie non utilisée est libérée à la fin de la session.",
+            "Une session s'arrête lorsque vous l'arrêtez, lorsque le véhicule ou le câble y met fin, ou automatiquement lorsque le solde de votre portefeuille devient trop faible.",
+            "Respectez les consignes de sécurité de la station, n'utilisez que du matériel en bon état et le bon connecteur, et signalez tout dommage ou danger au personnel du site et à nous. En cas d'urgence, arrêtez la recharge et éloignez-vous de l'équipement.",
+            "Vous êtes responsable de votre véhicule et de sa compatibilité avec la borne."
+          ]
+        },
+        "refunds": {
+          "title": "5. Remboursements et litiges",
+          "body": [
+            "Si une session a été mal facturée, ou si un paiement a été prélevé sans être crédité sur votre portefeuille, contactez-nous avec le numéro du reçu ou la référence du paiement. Nous examinons chaque demande et corrigeons les erreurs confirmées dans votre portefeuille.",
+            "Vous pouvez demander le remboursement d'un solde non utilisé. Enebula fixe les modalités de remboursement, conformément à la loi."
+          ]
+        },
+        "acceptableUse": {
+          "title": "6. Utilisation acceptable",
+          "body": [
+            "N'altérez pas les bornes, n'essayez pas d'accéder aux comptes d'autres personnes, ne perturbez pas le service et n'effectuez pas de paiements frauduleux.",
+            "Déplacez votre véhicule à la fin de votre session pour que d'autres puissent recharger."
+          ]
+        },
+        "liability": {
+          "title": "7. Responsabilité",
+          "body": [
+            "Nous faisons en sorte que les bornes et l'application restent disponibles, sans pouvoir garantir un service ininterrompu.",
+            "Dans la mesure permise par la loi, Enebula n'est pas responsable des pertes indirectes, ni des dommages causés par une mauvaise utilisation, des véhicules incompatibles ou des événements indépendants de notre volonté. Rien dans ces conditions ne limite les droits que vous tenez du droit rwandais de la consommation."
+          ]
+        },
+        "law": {
+          "title": "8. Droit applicable",
+          "body": [
+            "Ces conditions sont régies par les lois de la République du Rwanda. Nous chercherons d'abord à régler tout litige à l'amiable ; à défaut, il sera porté devant les juridictions compétentes du Rwanda."
+          ]
+        },
+        "changes": {
+          "title": "9. Modifications de ces conditions",
+          "body": [
+            "Nous pouvons modifier ces conditions. La date en haut de page indique la version en vigueur, et les changements importants sont annoncés dans l'application avant de s'appliquer."
+          ]
+        },
+        "contact": {
+          "title": "10. Contact",
+          "body": [
+            "Questions sur ces conditions : info@enebularw.com."
+          ]
+        }
+      }
+    },
+    "privacy": {
+      "title": "Politique de confidentialité",
+      "intro": "Cette politique explique quelles données personnelles Enebula Charge conserve, pourquoi, qui peut les voir, combien de temps nous les gardons et quels sont vos droits au titre de la Loi N° 058/2021 du 13/10/2021 relative à la protection des données à caractère personnel et de la vie privée (Rwanda).",
+      "sections": {
+        "controller": {
+          "title": "1. Qui sommes-nous",
+          "body": [
+            "Enebula exploite le réseau de bornes de recharge Enebula Charge au Rwanda et est le responsable du traitement des données personnelles décrites ici. Contact : info@enebularw.com."
+          ]
+        },
+        "data": {
+          "title": "2. Données personnelles conservées",
+          "body": [
+            "Nous ne conservons que ce qui est nécessaire pour gérer votre compte, votre portefeuille et vos sessions de recharge :"
+          ],
+          "items": [
+            "Votre numéro de téléphone : il identifie votre compte et reçoit vos codes de connexion. Lorsque d'autres personnes le voient dans nos outils, par exemple les sites partenaires, il est masqué (comme +25078*****56).",
+            "Votre nom, si vous choisissez de le donner (facultatif).",
+            "Votre adresse e-mail, uniquement si vous en donnez une (facultatif). Les comptes du personnel se connectent par e-mail.",
+            "Votre portefeuille et son grand livre : solde, chaque crédit et débit, et une empreinte (hachage) de votre code PIN (jamais le code PIN lui-même).",
+            "Les données de paiement de vos recharges : montant, canal (MTN MoMo ou Airtel Money), statut, notre référence, la référence du prestataire de paiement et le numéro de téléphone utilisé pour le paiement mobile money.",
+            "Les données des prestataires de paiement : les réponses brutes des prestataires et les notifications (webhooks) qu'ils nous envoient au sujet de vos paiements, conservées avec le paiement pour le rapprochement et l'audit.",
+            "Votre historique de recharge : station et connecteur, heures de début et de fin, énergie fournie, coût et reçus.",
+            "Les notifications que nous vous envoyons dans l'application, par exemple au sujet d'une session de recharge ou d'un paiement.",
+            "L'état du compte : la date de votre dernière connexion et le fait que le compte soit suspendu ou non.",
+            "L'adresse IP de votre appareil : elle sert à limiter les tentatives répétées (par exemple les demandes de code) et n'est conservée que dans des compteurs de limitation de courte durée ; elle n'est pas inscrite dans nos journaux d'audit. Les journaux d'audit enregistrent les actions privilégiées du personnel : qui a agi, ce qui a changé et quand.",
+            "Les codes de connexion, conservés uniquement sous forme d'empreintes avec le numéro de téléphone auquel ils ont été envoyés (même si la connexion n'est jamais terminée), et les jetons de session (rafraîchissement), conservés uniquement sous forme d'empreintes. Les codes expirent après quelques minutes et les jetons de session après quelques jours ; les enregistrements expirés, y compris le numéro auquel un code a été envoyé, sont supprimés automatiquement peu après (en général sous un jour pour les codes et environ un mois pour les jetons)."
+          ]
+        },
+        "notStored": {
+          "title": "3. Ce que nous ne conservons pas",
+          "body": [
+            "Votre position. Si vous l'autorisez, la position de votre appareil sert uniquement à trouver les stations proches : elle est envoyée avec cette recherche et n'est jamais conservée ni rattachée à votre compte.",
+            "Votre code PIN mobile money ou les données de votre carte bancaire.",
+            "Vos choix de langue et de fond de carte : ils restent sur votre appareil et ne nous sont pas envoyés."
+          ]
+        },
+        "purposes": {
+          "title": "4. Pourquoi nous les utilisons",
+          "items": [
+            "Créer et protéger votre compte et vous connecter par code à usage unique.",
+            "Gérer votre portefeuille prépayé et traiter les recharges avec nos prestataires de paiement.",
+            "Démarrer, suivre, arrêter et facturer les sessions de recharge et émettre les reçus.",
+            "Comptabiliser et rémunérer les sites partenaires qui hébergent nos bornes.",
+            "Assurer la sécurité du service : prévenir la fraude et les abus, enquêter sur les incidents, tenir des journaux d'audit.",
+            "Respecter nos obligations légales, comptables et fiscales.",
+            "Répondre à vos questions et réclamations."
+          ]
+        },
+        "legalBasis": {
+          "title": "5. Base légale",
+          "body": [
+            "Nous traitons vos données pour exécuter notre contrat avec vous (compte, portefeuille et recharge), pour respecter nos obligations légales (registres financiers et fiscaux) et pour notre intérêt légitime à sécuriser le service, comme le permet la Loi N° 058/2021. Lorsque nous nous fondons sur votre consentement, par exemple pour la position de votre appareil, vous pouvez le retirer à tout moment."
+          ]
+        },
+        "recipients": {
+          "title": "6. Qui voit vos données",
+          "items": [
+            "Le personnel d'Enebula, uniquement selon les besoins de son rôle : l'assistance et les opérations voient les données de compte, de portefeuille et de session pour vous aider ; la finance voit les paiements ; les administrateurs gèrent le système. Les actions privilégiées sont consignées dans un journal d'audit.",
+            "Les sites partenaires (par exemple des hôtels) qui hébergent des bornes voient les sessions sur leurs propres bornes, avec l'énergie et les montants facturés et votre numéro masqué. Ils ne voient ni votre portefeuille ni vos paiements.",
+            "Les prestataires de paiement (NexPay, IntouchPay et les opérateurs de mobile money) reçoivent le numéro, le montant et la référence nécessaires pour encaisser une recharge.",
+            "Notre prestataire SMS reçoit votre numéro et le code qu'il transmet.",
+            "Nos hébergeurs conservent les données pour notre compte, sous contrat.",
+            "Les fournisseurs de cartes : la requête des images de la carte (tuiles) est envoyée au fournisseur de la couche que vous consultez : OpenStreetMap (le plan standard, affiché par défaut) ou, uniquement si vous choisissez la couche satellite, Esri. Ils fournissent les images depuis leurs propres serveurs : comme toute requête web, elle contient l'adresse IP de votre appareil, la zone de carte que vous regardez et les en-têtes habituels du navigateur (comme le type de navigateur et d'appareil et la page d'où provient la requête). Nous ne leur transmettons aucune donnée de compte : ni nom, ni numéro de téléphone, ni information de portefeuille.",
+            "Les autorités publiques, lorsque la loi l'exige."
+          ],
+          "body": [
+            "Nous ne vendons pas vos données personnelles. Lorsqu'un prestataire traite des données hors du Rwanda, nous ne le faisons que dans les conditions prévues par la Loi N° 058/2021, y compris toute autorisation requise de l'Autorité nationale de cybersécurité (NCSA)."
+          ]
+        },
+        "retention": {
+          "title": "7. Durée de conservation",
+          "body": [
+            "Données de compte : tant que votre compte est ouvert.",
+            "Registres financiers (grand livre du portefeuille, paiements et reçus) : aussi longtemps que la loi rwandaise l'exige pour les registres comptables et fiscaux.",
+            "Journaux de sécurité et d'audit : pendant la durée limitée nécessaire à la protection du service.",
+            "Codes de connexion et jetons de session : les codes expirent après quelques minutes et les jetons après quelques jours ; les enregistrements expirés, y compris le numéro auquel un code a été envoyé, sont supprimés automatiquement peu après (en général sous un jour pour les codes et environ un mois pour les jetons).",
+            "Les durées exactes de conservation restent à confirmer par un conseil juridique et seront publiées ici."
+          ]
+        },
+        "security": {
+          "title": "8. Comment nous les protégeons",
+          "items": [
+            "Connexions chiffrées (HTTPS) entre votre appareil et notre service.",
+            "Connexion par code à usage unique, jetons d'accès de courte durée gardés uniquement dans la mémoire de l'application, et jeton de rafraîchissement dans un cookie sécurisé HttpOnly.",
+            "Les codes PIN, mots de passe, codes et jetons ne sont conservés que sous forme d'empreintes à sens unique.",
+            "Accès selon le rôle : le personnel ne voit que ce dont son rôle a besoin ; les partenaires ne voient que leurs propres sites, avec des numéros masqués.",
+            "Journaux d'audit des actions privilégiées et limites sur les tentatives répétées."
+          ]
+        },
+        "rights": {
+          "title": "9. Vos droits",
+          "body": [
+            "En vertu de la Loi N° 058/2021, vous avez le droit :"
+          ],
+          "items": [
+            "d'accéder aux données personnelles que nous détenons sur vous ;",
+            "de faire corriger des données inexactes (rectification) ;",
+            "de faire effacer vos données, sauf celles que la loi nous oblige à conserver, comme les registres financiers ;",
+            "de vous opposer au traitement de vos données ou de demander sa limitation ;",
+            "de recevoir vos données dans un format portable (portabilité) ;",
+            "de retirer votre consentement lorsque nous nous fondons sur celui-ci ;",
+            "de ne pas faire l'objet d'une décision fondée exclusivement sur un traitement automatisé qui produit des effets importants à votre égard ;",
+            "d'introduire une réclamation auprès de l'Autorité nationale de cybersécurité (NCSA), autorité de contrôle de la protection des données personnelles au Rwanda."
+          ],
+          "footer": [
+            "Pour exercer ces droits, écrivez à info@enebularw.com depuis le numéro de téléphone ou l'e-mail de votre compte."
+          ]
+        },
+        "changes": {
+          "title": "10. Modifications de cette politique",
+          "body": [
+            "Nous pouvons mettre à jour cette politique. La date en haut de page indique la version en vigueur, et les changements importants sont annoncés dans l'application."
+          ]
+        },
+        "contact": {
+          "title": "11. Contact",
+          "body": [
+            "Questions ou demandes : info@enebularw.com. Autorité de contrôle : Autorité nationale de cybersécurité (NCSA), Kigali, Rwanda."
+          ]
+        }
+      }
+    }
+  }
+}
