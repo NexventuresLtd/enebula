@@ -14,6 +14,8 @@ export interface SidebarItem {
   to: string
   labelKey: string
   end?: boolean
+  /** A count of open items beside the label; nothing when 0 or unknown. */
+  badge?: number
 }
 
 /** Sidebar frame shared by the admin console and the partner portal. */
@@ -53,6 +55,15 @@ export function SidebarShell({ home, areaLabel, navLabel, items, children }: { h
               }
             >
               {t(it.labelKey)}
+              {!!it.badge && (
+                <>
+                  {' '}
+                  <span className="tabular ml-auto rounded-full bg-danger-700 px-2 py-0.5 text-xs font-semibold text-white">
+                    <span aria-hidden="true">{it.badge > 99 ? '99+' : it.badge}</span>
+                    <span className="sr-only">{t('nav.openCount', { count: it.badge })}</span>
+                  </span>
+                </>
+              )}
             </NavLink>
           </li>
         ))}

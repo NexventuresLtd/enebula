@@ -29,6 +29,8 @@ export const defaultHandlers = [
   http.get('*/api/v1/config', () => apiOk(configReply())),
   // The map asks for stations as soon as it opens; tests that care override this.
   http.get('*/api/v1/stations', () => apiOk([], { total: 0, limit: 50, offset: 0 })),
+  // The admin navigation counts open alerts on every admin page.
+  http.get('*/api/v1/admin/alerts', () => apiOk([], { total: 0, limit: 20, offset: 0 })),
   http.post('*/api/v1/auth/refresh', () => apiError(401, 'refresh_invalid', 'Your session has ended. Please sign in again.')),
   http.post('*/api/v1/auth/logout', () => apiOk({ signed_out: true })),
   // No live socket unless a test installs a fake one: the ticket is refused, so screens fall back to polling.

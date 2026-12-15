@@ -42,6 +42,8 @@ export interface RequestOptions {
   headers?: Record<string, string>
   /** `blob`: a successful answer is returned as a Blob (a file), not parsed as JSON. Errors are always JSON. */
   responseType?: 'json' | 'blob'
+  /** Sees the successful answer before its body is read, for a header beside a file. */
+  onResponse?: (res: Response) => void
 }
 
 /**
@@ -123,6 +125,7 @@ async function send(method: string, path: string, body: unknown, token: string |
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'network_error', 'Could not reach the server.')
   }
+  if (res.ok) opts.onResponse?.(res)
   if (res.ok && opts.responseType === 'blob') return await res.blob()
   const parsed = await parseBody(res)
   if (!res.ok) throw toError(res.status, parsed, retryAfterSeconds(res))
@@ -248,6 +251,10 @@ export const api = {
   /** A file (for example a PDF) fetched with the signed-in person's token: never a bare link. */
   async blob(path: string, opts?: RequestOptions): Promise<Blob> {
     return (await request('GET', path, undefined, { ...opts, responseType: 'blob', headers: { Accept: '*/*', ...opts?.headers } })) as Blob
+  },
+  /** A POST whose answer is a file (a QR sticker PNG). */
+  async postBlob(path: string, body?: unknown, opts?: RequestOptions): Promise<Blob> {
+    return (await request('POST', path, body, { ...opts, responseType: 'blob', headers: { Accept: '*/*', ...opts?.headers } })) as Blob
   },
   async post<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
     return envelope(await request('POST', path, body, opts))?.data as T

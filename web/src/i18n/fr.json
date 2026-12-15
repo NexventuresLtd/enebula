@@ -47,7 +47,10 @@
     "organizations": "Organisations",
     "audit": "Journal d'audit",
     "partner": "Partenaire",
-    "summary": "Synthèse"
+    "summary": "Synthèse",
+    "alerts": "Alertes",
+    "tariffs": "Tarifs",
+    "openCount": "{{count}} ouvertes"
   },
   "area": {
     "admin": "Console d'administration",

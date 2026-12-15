@@ -1,17 +1,18 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { AdminShell } from '../components/AdminShell'
 import { ComingSoon } from '../components/ComingSoon'
 import { CustomerShell } from '../components/CustomerShell'
-import { PartnerShell } from '../components/PartnerShell'
 import { LoadingBlock } from '../components/Skeleton'
 import SignIn from '../features/auth/SignIn'
-import StaffSignIn from '../features/auth/StaffSignIn'
 import { LegalLayout } from '../legal/LegalLayout'
 import { AppRoot } from './AppRoot'
 import { PublicOnly, RequireArea, RequirePermission } from './guards'
 import { NotFound } from './NotFound'
 
+// Staff and partner frames stay out of the customer's first download.
+const AdminShell = lazy(() => import('../components/AdminShell').then((m) => ({ default: m.AdminShell })))
+const PartnerShell = lazy(() => import('../components/PartnerShell').then((m) => ({ default: m.PartnerShell })))
+const StaffSignIn = lazy(() => import('../features/auth/StaffSignIn'))
 const ChangePasswordRequired = lazy(() => import('../features/auth/ChangePasswordRequired'))
 const Terms = lazy(() => import('../legal/Terms'))
 const Privacy = lazy(() => import('../legal/Privacy'))
@@ -29,6 +30,22 @@ const LiveSession = lazy(() => import('../features/customer/LiveSession'))
 const Account = lazy(() => import('../features/customer/Account'))
 const Receipt = lazy(() => import('../features/customer/Receipt'))
 const History = lazy(() => import('../features/customer/History'))
+
+// Admin and partner screens are their own chunks (recharts is only in the dashboard's).
+const AdminDashboard = lazy(() => import('../features/admin/Dashboard'))
+const AdminChargers = lazy(() => import('../features/admin/Chargers'))
+const AdminStations = lazy(() => import('../features/admin/Stations'))
+const AdminSessions = lazy(() => import('../features/admin/Sessions'))
+const AdminAlerts = lazy(() => import('../features/admin/Alerts'))
+const AdminPayments = lazy(() => import('../features/admin/Payments'))
+const AdminCustomers = lazy(() => import('../features/admin/Customers'))
+const AdminOrganizations = lazy(() => import('../features/admin/Organizations'))
+const AdminTariffs = lazy(() => import('../features/admin/Tariffs'))
+const AdminAudit = lazy(() => import('../features/admin/AuditLog'))
+const PartnerSummary = lazy(() => import('../features/partner/Summary'))
+const PartnerChargers = lazy(() => import('../features/partner/Chargers'))
+const PartnerSessions = lazy(() => import('../features/partner/Sessions'))
+const AdminChargerDetail = lazy(() => import('../features/admin/ChargerDetail'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
 const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
@@ -60,7 +77,7 @@ export const routes: RouteObject[] = [
         element: <PublicOnly />,
         children: [
           { path: 'signin', element: <SignIn /> },
-          { path: 'staff/signin', element: <StaffSignIn /> },
+          { path: 'staff/signin', element: page(<StaffSignIn />) },
         ],
       },
 
@@ -101,17 +118,19 @@ export const routes: RouteObject[] = [
         element: <RequireArea area="admin" />,
         children: [
           {
-            element: <AdminShell />,
+            element: page(<AdminShell />),
             children: [
-              { index: true, element: soon('pages.adminDashboard') },
-              { path: 'stations', element: perm('chargers:read', soon('pages.adminStations')) },
-              { path: 'chargers', element: perm('chargers:read', soon('pages.adminChargers')) },
-              { path: 'chargers/:id', element: perm('chargers:read', soon('pages.adminCharger')) },
-              { path: 'sessions', element: perm('chargers:read', soon('pages.adminSessions')) },
-              { path: 'payments', element: perm('finance:read', soon('pages.adminPayments')) },
-              { path: 'customers', element: perm('customers:read', soon('pages.adminCustomers')) },
-              { path: 'organizations', element: perm('orgs:write', soon('pages.adminOrganizations')) },
-              { path: 'audit', element: perm('audit:read', soon('pages.adminAudit')) },
+              { index: true, element: page(<AdminDashboard />) },
+              { path: 'stations', element: perm('chargers:read', page(<AdminStations />)) },
+              { path: 'chargers', element: perm('chargers:read', page(<AdminChargers />)) },
+              { path: 'chargers/:id', element: perm('chargers:read', page(<AdminChargerDetail />)) },
+              { path: 'sessions', element: perm('chargers:read', page(<AdminSessions />)) },
+              { path: 'alerts', element: perm('chargers:read', page(<AdminAlerts />)) },
+              { path: 'payments', element: perm('finance:read', page(<AdminPayments />)) },
+              { path: 'customers', element: perm('customers:read', page(<AdminCustomers />)) },
+              { path: 'organizations', element: perm('tariffs:write', page(<AdminOrganizations />)) },
+              { path: 'tariffs', element: perm('tariffs:write', page(<AdminTariffs />)) },
+              { path: 'audit', element: perm('audit:read', page(<AdminAudit />)) },
             ],
           },
         ],
@@ -123,11 +142,11 @@ export const routes: RouteObject[] = [
         element: <RequireArea area="partner" />,
         children: [
           {
-            element: <PartnerShell />,
+            element: page(<PartnerShell />),
             children: [
-              { index: true, element: soon('pages.partnerSummary') },
-              { path: 'chargers', element: soon('pages.partnerChargers') },
-              { path: 'sessions', element: soon('pages.partnerSessions') },
+              { index: true, element: page(<PartnerSummary />) },
+              { path: 'chargers', element: page(<PartnerChargers />) },
+              { path: 'sessions', element: page(<PartnerSessions />) },
             ],
           },
         ],
