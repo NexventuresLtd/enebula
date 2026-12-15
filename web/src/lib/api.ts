@@ -16,14 +16,17 @@ export class ApiError extends Error {
   readonly code: string
   readonly requestId: string | null
   readonly details: Record<string, unknown>
+  /** Whole seconds from a Retry-After header (429), or null. */
+  readonly retryAfter: number | null
 
-  constructor(status: number, code: string, message: string, requestId: string | null = null, details: Record<string, unknown> = {}) {
+  constructor(status: number, code: string, message: string, requestId: string | null = null, details: Record<string, unknown> = {}, retryAfter: number | null = null) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.requestId = requestId
     this.details = details
+    this.retryAfter = retryAfter
   }
 }
 
@@ -46,10 +49,13 @@ export interface RequestOptions {
  * other 401 — wrong_pin, otp_invalid, otp_expired, invalid_credentials — is a
  * normal answer for the caller to show.
  */
+/** Any customer endpoint answers 403 with this while the account holds a temporary password. */
+export const PASSWORD_CHANGE_REQUIRED = 'password_change_required'
+
 const SESSION_CODES = new Set(['unauthorized', 'token_expired'])
 
 /** Sign-in and cookie routes: a 401 there is never answered by a refresh. */
-const CREDENTIAL_ROUTE = /^\/auth\/(otp|staff|refresh|logout)(\/|$)/
+const CREDENTIAL_ROUTE = /^\/auth\/(otp|staff|login|register|refresh|logout)(\/|$)/
 
 type SessionExpiredHandler = (info: { role: Role | null }) => void
 let onSessionExpired: SessionExpiredHandler = () => {}
@@ -73,7 +79,13 @@ async function parseBody(res: Response): Promise<unknown> {
   }
 }
 
-function toError(status: number, body: unknown): ApiError {
+/** Retry-After as whole seconds (the API sends seconds, not a date); null when absent or not a positive number. */
+function retryAfterSeconds(res: Response): number | null {
+  const n = Number(res.headers.get('Retry-After')?.trim())
+  return Number.isFinite(n) && n > 0 ? Math.ceil(n) : null
+}
+
+function toError(status: number, body: unknown, retryAfter: number | null = null): ApiError {
   const err = (body as { error?: Record<string, unknown> } | undefined)?.error
   if (err && typeof err === 'object' && typeof err.code === 'string') {
     const { code, message, request_id, ...details } = err
@@ -83,9 +95,10 @@ function toError(status: number, body: unknown): ApiError {
       typeof message === 'string' ? message : code,
       typeof request_id === 'string' ? request_id : null,
       details,
+      retryAfter,
     )
   }
-  return new ApiError(status, `http_${status}`, `Request failed (${status}).`)
+  return new ApiError(status, `http_${status}`, `Request failed (${status}).`, null, {}, retryAfter)
 }
 
 type Envelope = { data: unknown; meta?: Record<string, unknown> } | undefined
@@ -112,7 +125,7 @@ async function send(method: string, path: string, body: unknown, token: string |
   }
   if (res.ok && opts.responseType === 'blob') return await res.blob()
   const parsed = await parseBody(res)
-  if (!res.ok) throw toError(res.status, parsed)
+  if (!res.ok) throw toError(res.status, parsed, retryAfterSeconds(res))
   return parsed as Envelope
 }
 
@@ -192,6 +205,10 @@ async function request(method: string, path: string, body: unknown, opts: Reques
   try {
     return await send(method, path, body, token, opts, isAuthRoute)
   } catch (e) {
+    // The account must choose a new password first: the whole app routes there (guards.tsx).
+    if (e instanceof ApiError && e.status === 403 && e.code === PASSWORD_CHANGE_REQUIRED && token && sameSession()) {
+      useAuth.getState().requirePasswordChange()
+    }
     if (!(e instanceof ApiError) || e.status !== 401 || !SESSION_CODES.has(e.code) || CREDENTIAL_ROUTE.test(path)) throw e
     // Late 401 after sign-out: the caller gets the error; nothing else happens.
     if (!sameSession() || useAuth.getState().accessToken === null) throw e

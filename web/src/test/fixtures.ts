@@ -9,6 +9,9 @@ export function makeUser(role: User['role'], over: Partial<User> = {}): User {
     email: role === 'customer' ? null : 'staff@enebularw.com',
     full_name: role === 'customer' ? 'Amina K.' : 'Staff Person',
     permissions: [],
+    phone_verified: true,
+    has_password: true,
+    must_change_password: false,
     ...over,
   }
 }

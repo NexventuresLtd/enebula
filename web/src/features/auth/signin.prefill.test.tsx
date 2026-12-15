@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { renderApp, signedOut } from '../../test/render'
-import { server, apiOk } from '../../test/server'
+import { server, apiOk, serveConfig } from '../../test/server'
 
 afterEach(() => vi.useRealTimers())
+beforeEach(() => serveConfig({ auth: { otp: true } }))
 
 describe('customer sign-in: prefilled +250 and resend cooldown', () => {
   it('typing 0788… after the prefilled +250 sends +250788… (trunk 0 dropped)', async () => {
@@ -19,6 +20,7 @@ describe('customer sign-in: prefilled +250 and resend cooldown', () => {
     )
     const user = userEvent.setup()
     renderApp('/signin')
+    await user.click(await screen.findByRole('button', { name: 'Sign in with an SMS code instead' }))
     const input = await screen.findByLabelText('Mobile number')
     expect(input).toHaveValue('+250')
     await user.type(input, '0788 123 456') // no clear: the prefilled path
@@ -39,6 +41,7 @@ describe('customer sign-in: prefilled +250 and resend cooldown', () => {
     )
     const user = userEvent.setup()
     renderApp('/signin')
+    await user.click(await screen.findByRole('button', { name: 'Sign in with an SMS code instead' }))
     await user.type(await screen.findByLabelText('Mobile number'), '788123456')
     await user.click(screen.getByRole('button', { name: 'Send code' }))
     await screen.findByRole('heading', { level: 1, name: 'Enter the code' })

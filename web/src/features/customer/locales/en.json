@@ -154,11 +154,11 @@
     "invalid_filter": "One of the filters is not valid. Clear the filters and try again.",
     "invalid_pagination": "Could not load more stations.",
     "not_found": "We could not find that.",
-    "pin_locked": "Your wallet is locked after 3 wrong PINs. Top up to unlock it.",
+    "pin_locked": "Your wallet is locked after 3 wrong PINs. Try again later, or contact support at info@enebularw.com.",
     "invalid_pin": "Your PIN must be exactly 4 digits.",
     "wrong_pin_one": "That PIN is not correct. {{count}} attempt left.",
     "wrong_pin_other": "That PIN is not correct. {{count}} attempts left.",
-    "wrong_pin_locked": "That PIN is not correct. Your wallet is now locked. Top up to unlock it.",
+    "wrong_pin_locked": "That PIN is not correct. Your wallet is now locked. Try again later, or contact support at info@enebularw.com.",
     "wrong_pin_unknown": "That PIN is not correct.",
     "no_pin": "You have not set a wallet PIN yet. Set one in your wallet first.",
     "current_pin_required": "Enter your current PIN to change it.",
@@ -179,7 +179,8 @@
     "balance_too_low": "Your balance is too low to charge. Please top up first.",
     "charging_unavailable": "Charging is not available right now. Please try again later.",
     "session_not_found": "We could not find this charging session.",
-    "not_stoppable": "This session is already stopping."
+    "not_stoppable": "This session is already stopping.",
+    "phone_unverified": "Top up from your phone number to verify it before you can charge."
   },
   "qr": {
     "notFoundTitle": "This QR code is not active",
@@ -302,7 +303,9 @@
     "loadFailed": "Could not load this payment.",
     "stillWaitingTitle": "Still waiting.",
     "stillWaiting": "You can leave this page; your balance updates when the payment is confirmed.",
-    "checkAgain": "Check again"
+    "checkAgain": "Check again",
+    "verifyExplain": "Pay from your own number ({{phone}}) to verify it. A payment from another number tops up your wallet but does not verify your number.",
+    "verifiedNow": "Your phone number is now verified. You can start charging."
   },
   "charge": {
     "vatIncluded": "Price includes VAT.",
@@ -404,6 +407,23 @@
     "shortcuts": "Wallet and charging",
     "walletLink": "Wallet and top-up",
     "pinLink": "Wallet PIN",
-    "historyLink": "Charging history and receipts"
+    "historyLink": "Charging history and receipts",
+    "phoneStatus": "Phone number status",
+    "passwordSetTitle": "Set a password",
+    "passwordSetBody": "Your account has no password yet. Set one so you can sign in with your number and password.",
+    "passwordSetButton": "Set a password",
+    "passwordPromptShort": "Set a password to sign in with your number and password.",
+    "dismiss": "Not now",
+    "passwordSection": "Password",
+    "passwordChangeTitle": "Change password",
+    "passwordSaved": "Password saved. Your other devices were signed out.",
+    "passwordHasOne": "Your account has a password."
+  },
+  "verify": {
+    "banner": "Top up from your phone number to verify it before you can charge.",
+    "bannerHint": "Your number is verified when a top-up is paid from it. A top-up from another number does not verify it.",
+    "topUpNow": "Top up now",
+    "verified": "Verified",
+    "notVerified": "Not verified yet"
   }
 }

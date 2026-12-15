@@ -1,4 +1,4 @@
-import { useAuth, type SessionReply } from '../app/auth.store'
+import { useAuth, type SessionReply, type User } from '../app/auth.store'
 import { api } from './api'
 
 export interface OtpRequestReply {
@@ -18,6 +18,36 @@ export async function verifyOtp(phone: string, code: string): Promise<SessionRep
   const s = await api.post<SessionReply>('/auth/otp/verify', { phone, code })
   useAuth.getState().setSession(s)
   return s
+}
+
+/** POST /auth/login: phone + password; stores the session on success. The password goes in the body only. */
+export async function passwordLogin(phone: string, password: string): Promise<SessionReply> {
+  const s = await api.post<SessionReply>('/auth/login', { phone, password })
+  useAuth.getState().setSession(s)
+  return s
+}
+
+/** POST /auth/register: a new customer account (the phone stays unverified until a top-up from it); stores the session. */
+export async function registerAccount(phone: string, password: string, fullName: string): Promise<SessionReply> {
+  const s = await api.post<SessionReply>('/auth/register', { phone, password, ...(fullName ? { full_name: fullName } : {}) })
+  useAuth.getState().setSession(s)
+  return s
+}
+
+/**
+ * POST /auth/password: sets (no `current`) or changes the password. The API ends every other
+ * session and answers with a fresh one, which replaces this one.
+ */
+export async function changePassword(newPassword: string, current?: string): Promise<SessionReply> {
+  const s = await api.post<SessionReply>('/auth/password', { ...(current ? { current_password: current } : {}), new_password: newPassword })
+  useAuth.getState().setSession(s)
+  return s
+}
+
+/** GET /auth/me: re-reads the signed-in user (for example after a top-up verified the phone). */
+export async function reloadUser(): Promise<void> {
+  const user = await api.get<User>('/auth/me')
+  useAuth.getState().setUser(user)
 }
 
 /** POST /auth/staff/login; stores the session on success. */

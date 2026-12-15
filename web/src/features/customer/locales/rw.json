@@ -154,11 +154,11 @@
     "invalid_filter": "Rumwe mu muyunguruzi ntiruzuye neza. Siba byose ugerageze nanone.",
     "invalid_pagination": "Ntibyashobotse kubona izindi sitasiyo.",
     "not_found": "Ntitwabibonye.",
-    "pin_locked": "Ikofi yawe yafunzwe nyuma y’aho PIN itari yo inshuro 3. Shyiramo amafaranga kugira ngo ifungurwe.",
+    "pin_locked": "Ikofi yawe yafunzwe nyuma y’aho PIN itari yo inshuro 3. Ongera ugerageze nyuma, cyangwa wandikire ubufasha kuri info@enebularw.com.",
     "invalid_pin": "PIN yawe igomba kuba imibare 4 neza.",
     "wrong_pin_one": "PIN si yo. Ufite igerageza {{count}} gisigaye.",
     "wrong_pin_other": "PIN si yo. Ufite ibigerageza {{count}} bisigaye.",
-    "wrong_pin_locked": "PIN si yo. Ikofi yawe ubu irafunze. Shyiramo amafaranga kugira ngo ifungurwe.",
+    "wrong_pin_locked": "PIN si yo. Ikofi yawe ubu irafunze. Ongera ugerageze nyuma, cyangwa wandikire ubufasha kuri info@enebularw.com.",
     "wrong_pin_unknown": "PIN si yo.",
     "no_pin": "Ntabwo uragira PIN y’ikofi. Banza uyishyireho mu ikofi yawe.",
     "current_pin_required": "Andika PIN yawe isanzwe kugira ngo uyihindure.",
@@ -179,7 +179,8 @@
     "balance_too_low": "Amafaranga yawe ni make ku buryo utashyiramo umuriro. Banza ushyiremo amafaranga.",
     "charging_unavailable": "Gushyiramo umuriro ntibishoboka ubu. Ongera ugerageze nyuma.",
     "session_not_found": "Ntitwabonye iki gikorwa cyo gushyiramo umuriro.",
-    "not_stoppable": "Iki gikorwa cyamaze guhagarikwa."
+    "not_stoppable": "Iki gikorwa cyamaze guhagarikwa.",
+    "phone_unverified": "Shyiramo amafaranga ukoresheje nimero ya telefoni yawe kugira ngo uyemeze mbere yo gutangira gushyiramo umuriro."
   },
   "qr": {
     "notFoundTitle": "Iyi QR code ntikora",
@@ -302,7 +303,9 @@
     "loadFailed": "Ntibyashobotse gufungura ubu bwishyu.",
     "stillWaitingTitle": "Turacyategereje.",
     "stillWaiting": "Ushobora kuva kuri uru rupapuro; amafaranga yawe azavugururwa ubwishyu bumaze kwemezwa.",
-    "checkAgain": "Ongera urebe"
+    "checkAgain": "Ongera urebe",
+    "verifyExplain": "Ishyure ukoresheje nimero yawe ({{phone}}) kugira ngo uyemeze. Kwishyura ukoresheje indi nimero bishyira amafaranga mu ikofi ariko ntibyemeza nimero yawe.",
+    "verifiedNow": "Nimero ya telefoni yawe yemejwe. Ushobora gutangira gushyiramo umuriro."
   },
   "charge": {
     "vatIncluded": "Igiciro kirimo TVA.",
@@ -404,6 +407,23 @@
     "shortcuts": "Ikofi no gushyiramo umuriro",
     "walletLink": "Ikofi no gushyiramo amafaranga",
     "pinLink": "PIN y’ikofi",
-    "historyLink": "Amateka n’inyemezabwishyu"
+    "historyLink": "Amateka n’inyemezabwishyu",
+    "phoneStatus": "Uko nimero ya telefoni ihagaze",
+    "passwordSetTitle": "Shyiraho ijambo ry'ibanga",
+    "passwordSetBody": "Konti yawe nta jambo ry'ibanga iragira. Rishyireho kugira ngo ujye winjira ukoresheje nimero n'ijambo ry'ibanga.",
+    "passwordSetButton": "Shyiraho ijambo ry'ibanga",
+    "passwordPromptShort": "Shyiraho ijambo ry'ibanga kugira ngo ujye winjira ukoresheje nimero n'ijambo ry'ibanga.",
+    "dismiss": "Si ubu",
+    "passwordSection": "Ijambo ry'ibanga",
+    "passwordChangeTitle": "Hindura ijambo ry'ibanga",
+    "passwordSaved": "Ijambo ry'ibanga ryabitswe. Ibindi bikoresho byawe byavanywe muri konti.",
+    "passwordHasOne": "Konti yawe ifite ijambo ry'ibanga."
+  },
+  "verify": {
+    "banner": "Shyiramo amafaranga ukoresheje nimero ya telefoni yawe kugira ngo uyemeze mbere yo gutangira gushyiramo umuriro.",
+    "bannerHint": "Nimero yemezwa iyo amafaranga ashyizwemo avuye kuri yo. Amafaranga aturutse ku yindi nimero ntiyemeza nimero yawe.",
+    "topUpNow": "Shyiramo amafaranga none",
+    "verified": "Yemejwe",
+    "notVerified": "Ntirayemezwa"
   }
 }

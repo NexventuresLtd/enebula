@@ -154,11 +154,11 @@
     "invalid_filter": "Un des filtres n'est pas valide. Effacez les filtres et réessayez.",
     "invalid_pagination": "Impossible de charger d'autres stations.",
     "not_found": "Nous n'avons rien trouvé.",
-    "pin_locked": "Votre portefeuille est verrouillé après 3 codes PIN erronés. Rechargez-le pour le déverrouiller.",
+    "pin_locked": "Votre portefeuille est verrouillé après 3 codes PIN erronés. Réessayez plus tard ou contactez le support à info@enebularw.com.",
     "invalid_pin": "Votre code PIN doit comporter exactement 4 chiffres.",
     "wrong_pin_one": "Ce code PIN n’est pas correct. Il reste {{count}} essai.",
     "wrong_pin_other": "Ce code PIN n’est pas correct. Il reste {{count}} essais.",
-    "wrong_pin_locked": "Ce code PIN n’est pas correct. Votre portefeuille est maintenant verrouillé. Rechargez-le pour le déverrouiller.",
+    "wrong_pin_locked": "Ce code PIN n’est pas correct. Votre portefeuille est maintenant verrouillé. Réessayez plus tard ou contactez le support à info@enebularw.com.",
     "wrong_pin_unknown": "Ce code PIN n’est pas correct.",
     "no_pin": "Vous n’avez pas encore défini de code PIN. Définissez-en un d’abord dans votre portefeuille.",
     "current_pin_required": "Saisissez votre code PIN actuel pour le changer.",
@@ -179,7 +179,8 @@
     "balance_too_low": "Votre solde est trop bas pour recharger. Veuillez d’abord recharger votre portefeuille.",
     "charging_unavailable": "La recharge n’est pas disponible pour le moment. Veuillez réessayer plus tard.",
     "session_not_found": "Nous n’avons pas trouvé cette session de recharge.",
-    "not_stoppable": "Cette session est déjà en cours d’arrêt."
+    "not_stoppable": "Cette session est déjà en cours d’arrêt.",
+    "phone_unverified": "Rechargez votre portefeuille depuis votre numéro de téléphone pour le vérifier avant de pouvoir recharger un véhicule."
   },
   "qr": {
     "notFoundTitle": "Ce code QR n’est pas actif",
@@ -302,7 +303,9 @@
     "loadFailed": "Impossible de charger ce paiement.",
     "stillWaitingTitle": "Toujours en attente.",
     "stillWaiting": "Vous pouvez quitter cette page ; votre solde sera mis à jour dès que le paiement sera confirmé.",
-    "checkAgain": "Vérifier à nouveau"
+    "checkAgain": "Vérifier à nouveau",
+    "verifyExplain": "Payez depuis votre propre numéro ({{phone}}) pour le vérifier. Un paiement depuis un autre numéro recharge votre portefeuille mais ne vérifie pas votre numéro.",
+    "verifiedNow": "Votre numéro de téléphone est maintenant vérifié. Vous pouvez démarrer une recharge."
   },
   "charge": {
     "vatIncluded": "Le prix comprend la TVA.",
@@ -404,6 +407,23 @@
     "shortcuts": "Portefeuille et recharge",
     "walletLink": "Portefeuille et recharge",
     "pinLink": "Code PIN du portefeuille",
-    "historyLink": "Historique et reçus"
+    "historyLink": "Historique et reçus",
+    "phoneStatus": "État du numéro de téléphone",
+    "passwordSetTitle": "Définir un mot de passe",
+    "passwordSetBody": "Votre compte n'a pas encore de mot de passe. Définissez-en un pour vous connecter avec votre numéro et votre mot de passe.",
+    "passwordSetButton": "Définir un mot de passe",
+    "passwordPromptShort": "Définissez un mot de passe pour vous connecter avec votre numéro et votre mot de passe.",
+    "dismiss": "Pas maintenant",
+    "passwordSection": "Mot de passe",
+    "passwordChangeTitle": "Changer le mot de passe",
+    "passwordSaved": "Mot de passe enregistré. Vos autres appareils ont été déconnectés.",
+    "passwordHasOne": "Votre compte a un mot de passe."
+  },
+  "verify": {
+    "banner": "Rechargez votre portefeuille depuis votre numéro de téléphone pour le vérifier avant de pouvoir recharger un véhicule.",
+    "bannerHint": "Votre numéro est vérifié lorsqu'une recharge est payée depuis ce numéro. Un paiement depuis un autre numéro ne le vérifie pas.",
+    "topUpNow": "Recharger maintenant",
+    "verified": "Vérifié",
+    "notVerified": "Pas encore vérifié"
   }
 }
