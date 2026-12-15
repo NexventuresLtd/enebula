@@ -8,14 +8,11 @@ import { PhoneInput } from '../../components/PhoneInput'
 import { SecretInput } from '../../components/SecretInput'
 import { homeFor } from '../../app/roles'
 import { ApiError } from '../../lib/api'
-import { passwordLogin, registerAccount, safeNext } from '../../lib/auth'
+import { PASSWORD_MIN_CHARS, passwordLogin, registerAccount, safeNext } from '../../lib/auth'
 import { errorMessage } from '../../lib/errors'
 import { DEFAULT_DIAL_CODE, toInternational } from '../../lib/phone'
 import { AuthLayout } from './AuthLayout'
 import { useSignInChrome } from './signInChrome'
-
-/** The API's minimum password length (characters); a shorter one is refused here without a request. */
-export const PASSWORD_MIN_CHARS = 8
 
 type ErrorField = 'phone' | 'name' | 'password' | 'form'
 interface Failure {

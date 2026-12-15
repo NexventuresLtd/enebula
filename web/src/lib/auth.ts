@@ -1,6 +1,9 @@
 import { useAuth, type SessionReply, type User } from '../app/auth.store'
 import { api } from './api'
 
+/** The API's minimum password length (characters); a shorter one is refused in the form without a request. */
+export const PASSWORD_MIN_CHARS = 8
+
 export interface OtpRequestReply {
   sent: boolean
   expires_in: number
