@@ -171,7 +171,7 @@ func (s *Service) DeductAgainstHold(ctx context.Context, tx pgx.Tx, holdID uuid.
 		return 0, Entry{}, nil
 	}
 	sessionID := h.SessionID
-	e, err := write(ctx, tx, b.Total, posting{
+	e, err := s.write(ctx, tx, b.Total, posting{
 		walletID: h.WalletID, typ: TypeCharge, amount: -take, key: key,
 		ref: Ref{SessionID: &sessionID},
 	})

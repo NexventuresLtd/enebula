@@ -8,6 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/enebula/charge/internal/httpx"
+	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/stations"
 )
 
@@ -16,7 +17,9 @@ import (
 // (cost_rwf - unbilled_rwf, the amount their receipts and the ledger show),
 // never payment volume. Today and this month are Africa/Kigali periods
 // (UTC+2) on the injected clock; energy and revenue count sessions by the
-// time they stopped. The organization view is the partner dashboard (Task 19).
+// time they were settled, as finance does. The revenue fields are null for a
+// caller without finance:read. The organization view is the partner dashboard
+// (Task 19).
 type Dashboard struct {
 	AsOf                time.Time       `json:"as_of"`
 	Timezone            string          `json:"timezone"`
@@ -27,11 +30,22 @@ type Dashboard struct {
 	Connectors          ConnectorCounts `json:"connectors"`
 	ActiveSessions      int64           `json:"active_sessions"`
 	EnergyTodayWh       int64           `json:"energy_today_wh"`
-	RevenueTodayRWF     int64           `json:"revenue_today_rwf"`
-	RevenueMonthRWF     int64           `json:"revenue_month_rwf"`
+	RevenueTodayRWF     *int64          `json:"revenue_today_rwf"`
+	RevenueMonthRWF     *int64          `json:"revenue_month_rwf"`
 	Customers           int64           `json:"customers"`
 	FailedPaymentsToday int64           `json:"failed_payments_today"`
+	Simulated           SimulatedToday  `json:"simulated"`
 	Alerts              DashboardAlerts `json:"alerts"`
+}
+
+// SimulatedToday is what simulated chargers and the payment simulator did,
+// left out of every other figure.
+type SimulatedToday struct {
+	ActiveSessions      int64  `json:"active_sessions"`
+	EnergyTodayWh       int64  `json:"energy_today_wh"`
+	RevenueTodayRWF     *int64 `json:"revenue_today_rwf"`
+	RevenueMonthRWF     *int64 `json:"revenue_month_rwf"`
+	FailedPaymentsToday int64  `json:"failed_payments_today"`
 }
 
 // ChargerCounts: online is connected and heard from within OfflineAfter.
@@ -57,30 +71,44 @@ type DashboardAlerts struct {
 const finalStates = `('completed', 'failed')`
 
 // Dashboard computes the dashboard at the clock's now. Day and month are
-// Kigali periods; energy and revenue count completed sessions by stop time.
-func (s *Service) Dashboard(ctx context.Context) (Dashboard, error) {
+// Kigali periods; energy and revenue count completed sessions by the time they
+// were settled. Without withRevenue the revenue fields stay nil.
+func (s *Service) Dashboard(ctx context.Context, withRevenue bool) (Dashboard, error) {
 	now := s.clock.Now().UTC()
 	day, month := dayStart(now), monthStart(now)
 	d := Dashboard{AsOf: now, Timezone: kigali.String(), DayStart: day, MonthStart: month}
+	var today, thisMonth, simToday, simMonth int64
 	err := s.pool.QueryRow(ctx, `
+		WITH settled AS MATERIALIZED (
+			SELECT simulated, energy_wh, cost_rwf - unbilled_rwf AS revenue, state_changed_at >= $2 AS today
+			FROM charging_sessions WHERE state = 'completed' AND state_changed_at >= $4 AND state_changed_at < $3
+		)
 		SELECT
 		  (SELECT count(*) FROM stations),
 		  (SELECT count(*) FROM chargers),
 		  (SELECT count(*) FROM chargers WHERE connected AND last_seen_at >= $1),
-		  (SELECT count(*) FROM charging_sessions WHERE state NOT IN `+finalStates+`),
-		  (SELECT coalesce(sum(energy_wh), 0)::bigint FROM charging_sessions
-		     WHERE state = 'completed' AND stopped_at >= $2 AND stopped_at < $3),
-		  (SELECT coalesce(sum(cost_rwf - unbilled_rwf), 0)::bigint FROM charging_sessions
-		     WHERE state = 'completed' AND stopped_at >= $2 AND stopped_at < $3),
-		  (SELECT coalesce(sum(cost_rwf - unbilled_rwf), 0)::bigint FROM charging_sessions
-		     WHERE state = 'completed' AND stopped_at >= $4 AND stopped_at < $3),
 		  (SELECT count(*) FROM users WHERE role = 'customer'),
-		  (SELECT count(*) FROM payments WHERE status = 'failed' AND status_changed_at >= $2 AND status_changed_at < $3)`,
-		now.Add(-s.offlineAfter), day, day.AddDate(0, 0, 1), month,
-	).Scan(&d.Stations, &d.Chargers.Total, &d.Chargers.Online, &d.ActiveSessions, &d.EnergyTodayWh,
-		&d.RevenueTodayRWF, &d.RevenueMonthRWF, &d.Customers, &d.FailedPaymentsToday)
+		  a.n, a.sim, t.energy, t.revenue, t.month, t.sim_energy, t.sim_revenue, t.sim_month, f.n, f.sim
+		FROM (SELECT count(*) FILTER (WHERE NOT simulated) AS n, count(*) FILTER (WHERE simulated) AS sim
+		      FROM charging_sessions WHERE state NOT IN `+finalStates+`) a,
+		     (SELECT coalesce(sum(energy_wh) FILTER (WHERE today AND NOT simulated), 0)::bigint AS energy,
+		             coalesce(sum(revenue) FILTER (WHERE today AND NOT simulated), 0)::bigint AS revenue,
+		             coalesce(sum(revenue) FILTER (WHERE NOT simulated), 0)::bigint AS month,
+		             coalesce(sum(energy_wh) FILTER (WHERE today AND simulated), 0)::bigint AS sim_energy,
+		             coalesce(sum(revenue) FILTER (WHERE today AND simulated), 0)::bigint AS sim_revenue,
+		             coalesce(sum(revenue) FILTER (WHERE simulated), 0)::bigint AS sim_month FROM settled) t,
+		     (SELECT count(*) FILTER (WHERE provider <> $5) AS n, count(*) FILTER (WHERE provider = $5) AS sim
+		      FROM payments WHERE status = 'failed' AND status_changed_at >= $2 AND status_changed_at < $3) f`,
+		now.Add(-s.offlineAfter), day, day.AddDate(0, 0, 1), month, simulatorProvider,
+	).Scan(&d.Stations, &d.Chargers.Total, &d.Chargers.Online, &d.Customers, &d.ActiveSessions, &d.Simulated.ActiveSessions,
+		&d.EnergyTodayWh, &today, &thisMonth, &d.Simulated.EnergyTodayWh, &simToday, &simMonth,
+		&d.FailedPaymentsToday, &d.Simulated.FailedPaymentsToday)
 	if err != nil {
 		return Dashboard{}, fmt.Errorf("admin: dashboard: %w", err)
+	}
+	if withRevenue {
+		d.RevenueTodayRWF, d.RevenueMonthRWF = &today, &thisMonth
+		d.Simulated.RevenueTodayRWF, d.Simulated.RevenueMonthRWF = &simToday, &simMonth
 	}
 	d.Chargers.Offline = d.Chargers.Total - d.Chargers.Online
 
@@ -104,7 +132,11 @@ func (s *Service) Dashboard(ctx context.Context) (Dashboard, error) {
 }
 
 func (s *Service) handleDashboard(c fiber.Ctx) error {
-	d, err := s.Dashboard(c.Context())
+	p, err := principal(c)
+	if err != nil {
+		return err
+	}
+	d, err := s.Dashboard(c.Context(), identity.Can(p.Role, identity.PermFinanceRead))
 	if err != nil {
 		return err
 	}

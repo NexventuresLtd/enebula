@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -421,7 +422,8 @@ func (e *env) auditRows(action string) []map[string]any {
 	return out
 }
 
-// site is one organization with a station, a charger and two connectors.
+// site is one organization with a station, a (real) charger and two
+// connectors; simulate makes the charger a simulated one.
 type site struct {
 	org        stations.Organization
 	station    stations.Station
@@ -439,7 +441,7 @@ func (e *env) site(name string) site {
 	require.NoError(e.t, err)
 	ch, _, err := e.st.CreateCharger(e.ctx, stations.ScopeAll(), stations.ChargerInput{
 		StationID: st.ID, Identity: strings.ToUpper(strings.ReplaceAll(name, " ", "-")) + "-01", Protocol: "ocpp1.6",
-		IsSimulated: true, RatedKW: 7, Connectors: []stations.ConnectorInput{
+		RatedKW: 7, Connectors: []stations.ConnectorInput{
 			{ConnectorNo: 1, Type: stations.ConnectorGBTAC}, {ConnectorNo: 2, Type: stations.ConnectorGBTAC}},
 	})
 	require.NoError(e.t, err)
@@ -447,8 +449,15 @@ func (e *env) site(name string) site {
 	require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO tariffs (name, scope, organization_id)
 		VALUES ('Standard', 'organization', $1) RETURNING id`, org.ID).Scan(&tariffID))
 	e.exec(`INSERT INTO tariff_versions (tariff_id, sell_per_kwh, vat_bps, max_session_minutes, max_session_wh, valid_from)
-		VALUES ($1, 350, 1800, 240, 60000, $2)`, tariffID, now.Add(-24*time.Hour))
+		VALUES ($1, 350, 1800, 240, 60000, $2)`, tariffID, now.AddDate(0, -3, 0))
 	return site{org: org, station: st, charger: ch, connectors: ch.Connectors}
+}
+
+// simulate marks the charger as simulated: sessions authorized on it from now
+// on are simulated.
+func (e *env) simulate(s site) {
+	e.t.Helper()
+	e.exec(`UPDATE chargers SET is_simulated = true WHERE id = $1`, s.charger.ID)
 }
 
 // online marks the charger connected and heard from at the fake now - ago,
@@ -459,7 +468,7 @@ func (e *env) online(ch stations.Charger, ago time.Duration, status string) {
 	e.exec(`UPDATE connectors SET ocpp_status = $2 WHERE charger_id = $1`, ch.ID, status)
 }
 
-// session inserts a charging session row.
+// session inserts a charging session row; it was settled when it stopped.
 type sessionRow struct {
 	user        uuid.UUID
 	connector   uuid.UUID
@@ -486,8 +495,8 @@ func (e *env) session(s sessionRow) uuid.UUID {
 	}
 	require.NoError(e.t, e.pool.QueryRow(e.ctx, `
 		INSERT INTO charging_sessions (user_id, connector_id, state, ocpp_tx_id, energy_wh, cost_rwf,
-			tariff_snapshot, started_at, stopped_at, stop_reason, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, '{"sell_per_kwh": 350}', $7, $8, $9, $10) RETURNING id`,
+			tariff_snapshot, started_at, stopped_at, stop_reason, created_at, state_changed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, '{"sell_per_kwh": 350}', $7, $8, $9, $10, coalesce($8::timestamptz, $10::timestamptz)) RETURNING id`,
 		s.user, s.connector, s.state, s.txID, s.energyWh, s.costRWF, s.startedAt, s.stoppedAt, reason, created).Scan(&id))
 	return id
 }
@@ -501,7 +510,7 @@ func (e *env) payment(user uuid.UUID, amount int64, status string, changedAt tim
 	var id uuid.UUID
 	require.NoError(e.t, e.pool.QueryRow(e.ctx, `
 		INSERT INTO payments (user_id, reference, provider, channel, amount, status, idempotency_key, status_changed_at, phone)
-		VALUES ($1, $2, 'simulator', 'mtn_momo', $3, $4, $5, $6, (SELECT phone FROM users WHERE id = $1)) RETURNING id`,
+		VALUES ($1, $2, 'nexpay', 'mtn_momo', $3, $4, $5, $6, (SELECT phone FROM users WHERE id = $1)) RETURNING id`,
 		user, ref, amount, status, uuid.NewString(), changedAt).Scan(&id))
 	return id
 }
@@ -625,4 +634,22 @@ func (e *env) topUp(user, walletID uuid.UUID, amount int64) uuid.UUID {
 	p := e.payment(user, amount, "successful", e.clk.Now())
 	e.credit(p, walletID, amount)
 	return p
+}
+
+// refund is the provider refunding a successful top-up, as the payments
+// service applies it: the status moves and the credit is reversed, unless the
+// customer spent it (the wallet is never driven negative).
+func (e *env) refund(paymentID uuid.UUID) {
+	e.t.Helper()
+	e.exec(`UPDATE payments SET status = 'refunded', status_changed_at = $2 WHERE id = $1`, paymentID, e.clk.Now())
+	var entry int64
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `SELECT id FROM wallet_ledger_entries WHERE idempotency_key = $1`,
+		"payment:"+paymentID.String()+":credit").Scan(&entry))
+	err := e.tx(func(tx pgx.Tx) error {
+		_, err := e.ws.Reverse(e.ctx, tx, entry, "payment:"+paymentID.String()+":reversal")
+		return err
+	})
+	if !errors.Is(err, wallet.ErrInsufficientFunds) {
+		require.NoError(e.t, err)
+	}
 }

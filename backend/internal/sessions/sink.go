@@ -336,7 +336,10 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, l live, finalWh int64, 
 	if l.startedAt != nil && stoppedAt.Before(*l.startedAt) {
 		stoppedAt = *l.startedAt
 	}
-	moved, err := move(ctx, tx, l.id, l.state, StateCompleted, now, `, energy_wh = $5, cost_rwf = $6,
+	// The clock is read again: the session is settled no earlier than its last
+	// charge was written, so at any instant finance counts that charge either as
+	// billed on an unfinished session or as revenue, never as neither.
+	moved, err := move(ctx, tx, l.id, l.state, StateCompleted, s.clock.Now(), `, energy_wh = $5, cost_rwf = $6,
 		unbilled_rwf = $7, meter_stop_wh = $8, stopped_at = $9, stop_reason = $10, power_w = 0,
 		settlement_entry_id = $11`, finalWh, cost, unbilled, meterStop, stoppedAt, reason, entryID)
 	if err != nil {

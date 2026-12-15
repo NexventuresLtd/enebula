@@ -2,6 +2,7 @@ package admin_test
 
 import (
 	"encoding/csv"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/enebula/charge/internal/admin"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/ocpp"
 )
 
 // TestRevenueNotConfusedWithPaymentVolume: a 5000 RWF top-up and a 432 RWF
@@ -84,9 +86,9 @@ func TestFinance_UnbilledAndRefundAfterSpend(t *testing.T) {
 	d := r.data()
 	assert.EqualValues(t, 432, d["recognized_revenue_rwf"], "the unbilled 700 is not revenue")
 	assert.EqualValues(t, 700, d["unbilled_rwf"])
-	assert.EqualValues(t, 0, d["payment_volume_rwf"], "a refunded top-up is not volume")
-	assert.EqualValues(t, 5000, d["refunds_rwf"])
-	assert.EqualValues(t, 5000, d["refund_shortfall_rwf"])
+	assert.EqualValues(t, 5000, d["payment_volume_rwf"], "the money came in; the refund is its own figure")
+	assert.EqualValues(t, 0, d["refunds_rwf"], "nothing was taken back out of the wallet")
+	assert.EqualValues(t, 5000, d["refunds_not_reversed_rwf"])
 	assert.EqualValues(t, 4568, d["wallet_liabilities_rwf"])
 
 	r = e.do(http.MethodGet, "/api/v1/admin/finance/reconciliation", e.admin(), nil)
@@ -195,7 +197,8 @@ func TestCSVExport(t *testing.T) {
 	for _, row := range rows[1:] {
 		got[row[0]] = row[1]
 	}
-	assert.Equal(t, "8000", got["payment_volume_rwf"])
+	assert.Equal(t, "5000", got["payment_volume_rwf"], "only what reached a wallet; the other is a discrepancy")
+	assert.Equal(t, "0", got["simulated_payment_volume_rwf"])
 	assert.Equal(t, "525", got["recognized_revenue_rwf"])
 	assert.Equal(t, "4475", got["wallet_liabilities_rwf"])
 
@@ -226,4 +229,119 @@ func TestCSVCell_FormulaGuard(t *testing.T) {
 	} {
 		assert.Equal(t, want, admin.CSVText(in), "%q", in)
 	}
+}
+
+// summary reads the finance summary for a query such as "?from=2026-11-01"
+// with a fresh token (the clock moves in these tests).
+func (e *env) summary(query string) map[string]any {
+	e.t.Helper()
+	r := e.do(http.MethodGet, "/api/v1/admin/finance/summary"+query, e.admin(), nil)
+	require.Equal(e.t, http.StatusOK, r.status, "%s", r.raw)
+	return r.data()
+}
+
+// requireReconciles checks the documented sum: opening liability plus every
+// movement is exactly the closing liability.
+func requireReconciles(t *testing.T, d map[string]any) {
+	t.Helper()
+	n := func(k string) int64 { return int64(d[k].(float64)) }
+	sim := int64(d["simulated"].(map[string]any)["net_wallet_rwf"].(float64))
+	got := n("opening_liability_rwf") + n("payment_volume_rwf") - n("refunds_rwf") - n("recognized_revenue_rwf") -
+		(n("billed_unfinished_rwf") - n("opening_billed_unfinished_rwf")) +
+		n("adjustment_credits_rwf") - n("adjustment_debits_rwf") + n("other_movements_rwf") + sim
+	require.Equal(t, n("closing_liability_rwf"), got, "%v", d)
+}
+
+// A closed month never changes, and every figure reconciles to the RWF with
+// what the wallets hold. November: three top-ups, one settled session and one
+// still charging at midnight. December: that session settles, one November
+// top-up is refunded and taken back, another is refunded after it was spent,
+// staff adjust twice, and there is simulated traffic.
+func TestFinance_ClosedMonthStaysClosedAndReconciles(t *testing.T) {
+	e := newEnv(t)
+	const november, december = "?from=2026-11-01&to=2026-11-30", "?from=2026-12-01&to=2026-12-31"
+	a, b, sim := e.site("Closed Hotel"), e.site("Open Hotel"), e.site("Simulated Hotel")
+	e.simulate(sim)
+
+	e.clk.Set(time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC))
+	u1, w1, _ := e.customer()
+	u2, w2, _ := e.customer()
+	u3, w3, _ := e.customer()
+	e.topUp(u1, w1, 5000)
+	unspent := e.topUp(u2, w2, 3000)
+	spent := e.topUp(u3, w3, 1000)
+	e.completed(a, u3, 1234)                                   // 432
+	e.clk.Set(time.Date(2026, 11, 30, 21, 50, 0, 0, time.UTC)) // 23:50 in Kigali
+	crossing, crossingTx := e.charging(b, u1)
+	e.meter(b, crossingTx, 1000+1000) // 350 billed before midnight
+
+	e.clk.Set(time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC))
+	before := e.summary(november)
+	assert.EqualValues(t, 9000, before["payment_volume_rwf"])
+	assert.EqualValues(t, 3, before["successful_payments"])
+	assert.EqualValues(t, 0, before["refunds_rwf"])
+	assert.EqualValues(t, 432, before["recognized_revenue_rwf"])
+	assert.EqualValues(t, 350, before["billed_unfinished_rwf"])
+	assert.EqualValues(t, 9000-432-350, before["closing_liability_rwf"])
+	requireReconciles(t, before)
+
+	// The charger was offline: its stop carries a November time.
+	e.exec(`UPDATE ocpp_transactions SET stopped_at = $2, meter_stop_wh = 4000 WHERE ocpp_tx_id = $1`, crossingTx,
+		time.Date(2026, 11, 30, 21, 55, 0, 0, time.UTC))
+	require.NoError(t, e.ss.OnTransactionStopped(e.ctx, ocpp.StopTx{ChargerID: b.charger.ID, OCPPTxID: crossingTx,
+		MeterStopWh: 4000, Reason: "Local", At: time.Date(2026, 11, 30, 21, 55, 0, 0, time.UTC)}))
+	require.Equal(t, "completed", e.state(crossing))
+	e.refund(unspent)
+	e.refund(spent)
+	tok := e.admin()
+	for i, amount := range []int64{700, -200} {
+		r := e.do(http.MethodPost, adjustPath(u1), tok, map[string]any{"amount": amount, "reason": "correction"},
+			header("Idempotency-Key", fmt.Sprintf("fin-%d", i)))
+		require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
+	}
+	su, sw, _ := e.customer()
+	p := e.topUp(su, sw, 2000)
+	e.exec(`UPDATE payments SET provider = 'simulator' WHERE id = $1`, p)
+	e.completed(sim, su, 1000) // 350
+
+	after := e.summary(november)
+	for _, now := range []string{"wallet_liabilities_rwf", "wallets"} { // point-in-time, not November's
+		delete(before, now)
+		delete(after, now)
+	}
+	assert.Equal(t, before, after, "November is closed")
+
+	d := e.summary(december)
+	assert.EqualValues(t, 0, d["payment_volume_rwf"])
+	assert.EqualValues(t, 3000, d["refunds_rwf"], "a December refund of a November top-up")
+	assert.EqualValues(t, 1, d["refunded_payments"])
+	assert.EqualValues(t, 1000, d["refunds_not_reversed_rwf"])
+	assert.EqualValues(t, 1050, d["recognized_revenue_rwf"], "3000 Wh, recognized when settled")
+	assert.EqualValues(t, 1, d["completed_sessions"])
+	assert.EqualValues(t, 350, d["opening_billed_unfinished_rwf"])
+	assert.EqualValues(t, 0, d["billed_unfinished_rwf"])
+	assert.EqualValues(t, 700, d["adjustment_credits_rwf"])
+	assert.EqualValues(t, 200, d["adjustment_debits_rwf"])
+	assert.Equal(t, after["closing_liability_rwf"], d["opening_liability_rwf"])
+	requireReconciles(t, d)
+
+	// Simulated traffic is only in its own block.
+	s := d["simulated"].(map[string]any)
+	assert.EqualValues(t, 2000, s["payment_volume_rwf"])
+	assert.EqualValues(t, 1, s["successful_payments"])
+	assert.EqualValues(t, 350, s["recognized_revenue_rwf"])
+	assert.EqualValues(t, 1, s["completed_sessions"])
+	assert.EqualValues(t, 1000, s["energy_wh"])
+	assert.EqualValues(t, 1650, s["net_wallet_rwf"])
+
+	// Without a period, the sum is what the wallets hold now.
+	all := e.summary("")
+	requireReconciles(t, all)
+	var held int64
+	require.NoError(t, e.pool.QueryRow(e.ctx, `SELECT sum(balance)::bigint FROM wallets`).Scan(&held))
+	assert.EqualValues(t, held, all["wallet_liabilities_rwf"])
+	assert.EqualValues(t, held, all["closing_liability_rwf"])
+	assert.EqualValues(t, 0, all["opening_liability_rwf"])
+	assert.EqualValues(t, 9000, all["payment_volume_rwf"])
+	assert.EqualValues(t, 0, all["other_movements_rwf"])
 }

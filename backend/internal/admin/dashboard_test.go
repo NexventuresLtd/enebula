@@ -87,8 +87,55 @@ func TestDashboard_Counts(t *testing.T) {
 		r := e.do(http.MethodGet, "/api/v1/admin/dashboard", e.token(role, &a.org.ID), nil)
 		assert.Equal(t, http.StatusForbidden, r.status, role)
 	}
-	r = e.do(http.MethodGet, "/api/v1/admin/dashboard", e.token(identity.RoleSupportAgent, nil), nil)
-	assert.Equal(t, http.StatusOK, r.status)
+}
+
+// support_agent sees the dashboard but not the money: without finance:read
+// every revenue field is null, never 0.
+func TestDashboard_RevenueNullWithoutFinanceRead(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Revenue Hotel")
+	u, w, _ := e.customer()
+	e.topUp(u, w, 5000)
+	e.completed(s, u, 1234)
+	for role, sees := range map[identity.Role]bool{identity.RoleSupportAgent: false, identity.RoleOperationsManager: true} {
+		r := e.do(http.MethodGet, "/api/v1/admin/dashboard", e.token(role, nil), nil)
+		require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+		d := r.data()
+		assert.EqualValues(t, 1234, d["energy_today_wh"], role)
+		for _, m := range []map[string]any{d, d["simulated"].(map[string]any)} {
+			for _, k := range []string{"revenue_today_rwf", "revenue_month_rwf"} {
+				v, present := m[k]
+				assert.True(t, present, "%s %s", role, k)
+				assert.Equal(t, sees, v != nil, "%s %s = %v", role, k, v)
+			}
+		}
+	}
+}
+
+// Simulated sessions and simulator payments are only in "simulated".
+func TestDashboard_SimulatedApart(t *testing.T) {
+	e := newEnv(t)
+	real, sim := e.site("Real Hotel"), e.site("Sim Hotel")
+	e.simulate(sim)
+	u, w, _ := e.customer()
+	e.topUp(u, w, 5000)
+	e.completed(real, u, 1234) // 432
+	e.completed(sim, u, 1000)  // 350
+	u2, w2, _ := e.customer()
+	e.topUp(u2, w2, 5000)
+	e.charging(sim, u2)
+	e.exec(`UPDATE payments SET provider = 'simulator' WHERE id = $1`, e.payment(u, 100, "failed", now))
+
+	r := e.do(http.MethodGet, "/api/v1/admin/dashboard", e.admin(), nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	d := r.data()
+	assert.EqualValues(t, 0, d["active_sessions"])
+	assert.EqualValues(t, 1234, d["energy_today_wh"])
+	assert.EqualValues(t, 432, d["revenue_today_rwf"])
+	assert.EqualValues(t, 432, d["revenue_month_rwf"])
+	assert.EqualValues(t, 0, d["failed_payments_today"])
+	assert.Equal(t, map[string]any{"active_sessions": 1.0, "energy_today_wh": 1000.0, "revenue_today_rwf": 350.0,
+		"revenue_month_rwf": 350.0, "failed_payments_today": 1.0}, d["simulated"])
 }
 
 // Day and month are Kigali periods (UTC+2) computed on the injected clock: at

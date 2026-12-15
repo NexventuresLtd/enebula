@@ -178,14 +178,16 @@ func (s *Service) postChecked(ctx context.Context, tx pgx.Tx, p posting, check f
 			return Entry{}, ErrInsufficientFunds
 		}
 	}
-	return write(ctx, tx, b.Total, p)
+	return s.write(ctx, tx, b.Total, p)
 }
 
 // write inserts the entry with balance_after = balance + amount and moves the
 // wallet balance to it. The wallet must be locked. A concurrent insert of the
 // same key (necessarily for another wallet, as this one is locked) leaves the
-// other entry in place and is answered by comparing against it.
-func write(ctx context.Context, tx pgx.Tx, balance int64, p posting) (Entry, error) {
+// other entry in place and is answered by comparing against it. The entry is
+// dated by the service's clock, like the payment or session change it commits
+// with: finance reports movements by this date.
+func (s *Service) write(ctx context.Context, tx pgx.Tx, balance int64, p posting) (Entry, error) {
 	if p.amount > 0 && balance > math.MaxInt64-p.amount {
 		return Entry{}, ErrBalanceOverflow
 	}
@@ -196,11 +198,12 @@ func write(ctx context.Context, tx pgx.Tx, balance int64, p posting) (Entry, err
 	e, err := scanEntry(tx.QueryRow(ctx, `
 		INSERT INTO wallet_ledger_entries
 		       (wallet_id, type, amount, balance_after, idempotency_key, payment_id, session_id,
-		        reverses_entry_id, note, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		        reverses_entry_id, note, created_by, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (idempotency_key) DO NOTHING
 		RETURNING `+entryColumns,
-		p.walletID, p.typ, p.amount, after, p.key, p.ref.PaymentID, p.ref.SessionID, p.reverses, p.ref.Note, p.ref.CreatedBy))
+		p.walletID, p.typ, p.amount, after, p.key, p.ref.PaymentID, p.ref.SessionID, p.reverses, p.ref.Note, p.ref.CreatedBy,
+		s.clock.Now()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		other, found, err := entryByKey(ctx, tx, p.key)
 		if err != nil {

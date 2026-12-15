@@ -258,6 +258,7 @@ func TestFleet_HealthAndScope(t *testing.T) {
 	e := newEnv(t)
 	a := e.site("Fleet A")
 	b := e.site("Fleet B")
+	e.simulate(a)
 	e.online(a.charger, 10*time.Second, "Available")
 	e.exec(`UPDATE chargers SET vendor = 'Enebula', model = 'EB-7', firmware_version = '1.2.3' WHERE id = $1`, a.charger.ID)
 	e.exec(`INSERT INTO maintenance_records (charger_id, connector_id, title) VALUES ($1, $2, 'broken latch')`,
