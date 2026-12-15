@@ -29,6 +29,7 @@ import (
 	"github.com/enebula/charge/internal/payments/nexpay"
 	"github.com/enebula/charge/internal/payments/simulator"
 	"github.com/enebula/charge/internal/qr"
+	"github.com/enebula/charge/internal/realtime"
 	"github.com/enebula/charge/internal/receipts"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/sessions"
@@ -96,8 +97,9 @@ func run() error {
 	// Production always has a DATABASE_URL (ProductionProblems); development
 	// may run without one, with /health reporting db:false and no auth routes.
 	var (
-		pool   *pgxpool.Pool
-		mounts []server.Mount
+		pool          *pgxpool.Pool
+		mounts        []server.Mount
+		closeRealtime = func() {}
 	)
 	if cfg.DatabaseURL == "" {
 		logger.Warn().Msg("DATABASE_URL is empty; running without a database, auth, wallet, network admin, discovery and QR routes and the OCPP gateway are disabled (development only)")
@@ -119,22 +121,6 @@ func run() error {
 		}
 		mounts = append(mounts, wallet.Mount(walletSvc, rdb))
 
-		paySvc, err := buildPayments(cfg, pool, rdb, walletSvc, logger)
-		if err != nil {
-			return err
-		}
-		if paySvc == nil {
-			mounts = append(mounts, payments.MountUnavailable())
-		} else {
-			mounts = append(mounts, payments.Mount(paySvc))
-			// The worker stops (and is waited for) before the pool closes.
-			workerCtx, stopWorker := context.WithCancel(ctx)
-			var wg sync.WaitGroup
-			defer wg.Wait()
-			defer stopWorker()
-			wg.Go(func() { payments.NewWorker(paySvc, cfg.ReconcileInterval, logger).Run(workerCtx) })
-		}
-
 		stationSvc, err := stations.NewService(stations.Options{Pool: pool, Clock: clock.Real})
 		if err != nil {
 			return err
@@ -150,6 +136,11 @@ func run() error {
 		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
 			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
 
+		// Realtime (Task 16): the bridge is assigned below, before any
+		// worker, gateway or request can produce a change.
+		var bridge *realtime.Bridge
+		relay := realtime.NewRelay(logger, 0)
+
 		// Charging sessions. The service is the gateway's SessionSink and
 		// sends its commands through the gateway (GatewayCommander); the
 		// reference is filled before anything can send. The receipt issuer
@@ -161,13 +152,60 @@ func run() error {
 		gwRef := &gatewayRef{}
 		sessionSvc, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: walletSvc, QR: qrSvc,
 			Commander: sessions.GatewayCommander(gwRef), Receipts: receiptSvc,
-			Clock: clock.Real, Cfg: cfg, Logger: &logger})
+			Clock: clock.Real, Cfg: cfg, Logger: &logger,
+			OnChange: func(id uuid.UUID) { bridge.SessionChanged(id) }})
 		if err != nil {
 			return err
 		}
 		defer sessionSvc.Close() // after its workers and the gateway stopped (defers run last-in first-out)
 		mounts = append(mounts, sessions.Mount(sessionSvc, rdb), receipts.Mount(receiptSvc))
-		gw := newGateway(cfg, pool, rdb, stationSvc, sessionSvc, logger)
+
+		hub, err := realtime.NewHub(realtime.Options{
+			Access: realtime.DBAccess{Identity: svc, Sessions: sessionSvc, Stations: stationSvc, OfflineAfter: cfg.OfflineAfter},
+			Clock:  clock.Real, Log: logger, MaxConnsPerUser: cfg.WSMaxConnsPerUser, MaxConns: cfg.WSMaxConns,
+			MaxLifetime: cfg.WSMaxLifetime,
+		})
+		if err != nil {
+			return err
+		}
+		bridge = realtime.NewBridge(hub, relay, sessionSvc,
+			realtime.StationConnectors{Pool: pool, Stations: stationSvc, OfflineAfter: cfg.OfflineAfter})
+		mounts = append(mounts, realtimeMount(cfg, hub, rdb, logger))
+		// The relay stops (and is waited for) before the pool closes; the
+		// sockets are closed right after the HTTP server stops (closeRealtime).
+		relayCtx, stopRelay := context.WithCancel(ctx)
+		var relayWG sync.WaitGroup
+		defer relayWG.Wait()
+		defer stopRelay()
+		relayWG.Go(func() { relay.Run(relayCtx) })
+		closeRealtime = func() {
+			sctx, cancel := context.WithTimeout(context.Background(), realtimeShutdown)
+			defer cancel()
+			if err := hub.Close(sctx); err != nil {
+				logger.Warn().Err(err).Msg("realtime: sockets did not all close in time")
+			}
+		}
+
+		paySvc, err := buildPayments(cfg, pool, rdb, walletSvc, logger, bridge.PaymentChanged)
+		if err != nil {
+			return err
+		}
+		if paySvc == nil {
+			mounts = append(mounts, payments.MountUnavailable())
+		} else {
+			mounts = append(mounts, payments.Mount(paySvc))
+			// The worker stops (and is waited for) before the pool closes.
+			workerCtx, stopWorker := context.WithCancel(ctx)
+			var wg sync.WaitGroup
+			defer wg.Wait()
+			defer stopWorker()
+			wg.Go(func() { payments.NewWorker(paySvc, cfg.ReconcileInterval, logger).Run(workerCtx) })
+		}
+
+		// The gateway's sink is the sessions service, wrapped so connector
+		// status changes are announced on station:<id> after the sessions
+		// service has handled them.
+		gw := newGateway(cfg, pool, rdb, stationSvc, bridge.Sink(sessionSvc), logger)
 		gwRef.g = gw
 
 		// Session workers: the watchdog (limits, every 5 s), the reconciler
@@ -204,6 +242,9 @@ func run() error {
 		ShutdownTimeout:       shutdownTimeout,
 	})
 	cancelRun()
+	// Upgraded sockets are not the HTTP server's any more: close them
+	// (1001) and wait for them, before the relay, the gateway and the pool.
+	closeRealtime()
 	ocppWG.Wait()
 	if err != nil {
 		return err
@@ -269,7 +310,8 @@ func startOCPP(ctx context.Context, gw *ocpp.Gateway, logger zerolog.Logger) <-c
 // A provider that cannot be built (a malformed NexPay key, a bad base URL)
 // stops the boot; so does a simulator in production. With no provider at all
 // it returns nil: the payment routes answer 503 payments_unavailable.
-func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws *wallet.Service, logger zerolog.Logger) (*payments.Service, error) {
+func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws *wallet.Service, logger zerolog.Logger,
+	onStatusChange func(payments.Payment)) (*payments.Service, error) {
 	providers := map[payments.Channel]payments.Provider{}
 	var sim *simulator.Provider
 	switch {
@@ -310,8 +352,28 @@ func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws 
 	}
 	return payments.NewService(payments.Options{
 		Pool: pool, Wallet: ws, Redis: rdb, Clock: clock.Real, Logger: &logger,
-		MinTopupRWF: cfg.MinTopupRWF, Providers: providers,
+		MinTopupRWF: cfg.MinTopupRWF, Providers: providers, OnStatusChange: onStatusChange,
 	})
+}
+
+// realtimeShutdown bounds the wait for the client sockets to close.
+const realtimeShutdown = 5 * time.Second
+
+// realtimeMount builds the realtime routes. Without Redis there are no
+// tickets: the routes answer 503 realtime_unavailable and clients poll.
+// Browsers may open the socket from CORS_ORIGINS and from PUBLIC_BASE_URL.
+func realtimeMount(cfg config.Config, hub *realtime.Hub, rdb *redis.Client, logger zerolog.Logger) server.Mount {
+	var tickets *realtime.Tickets
+	if rdb != nil {
+		t, err := realtime.NewTickets(rdb, cfg.WSTicketTTL)
+		if err == nil {
+			tickets = t
+		}
+	} else {
+		logger.Warn().Msg("realtime: no Redis client; live updates are unavailable (development only)")
+	}
+	origins := append([]string{cfg.PublicBaseURL}, cfg.CORSOrigins...)
+	return realtime.Mount(realtime.MountOptions{Hub: hub, Tickets: tickets, Origins: origins, Limiter: rdb})
 }
 
 // redisClient builds the Redis client (it connects lazily). An unparsable

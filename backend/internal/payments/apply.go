@@ -57,12 +57,18 @@ func mayMove(from, to Status, inLateWindow bool) bool {
 // payment:<id>:reversal). A status that does not change anything is a no-op
 // returning the current row. Unknown reference: ErrNotFound.
 func (s *Service) ApplyStatus(ctx context.Context, reference string, next Status, ev ApplyEvidence) (Payment, error) {
-	var out Payment
+	var (
+		out     Payment
+		changed bool
+	)
 	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		out, _, err = s.applyTx(ctx, tx, reference, next, ev)
+		out, changed, err = s.applyTx(ctx, tx, reference, next, ev)
 		return err
 	})
+	if err == nil && changed {
+		s.statusChanged(out)
+	}
 	if errors.Is(err, errProviderRefMismatch) {
 		// Never applied; staff look at it. The row is returned unchanged.
 		if aerr := s.refMismatch(ctx, s.pool, out, ev); aerr != nil {
@@ -154,6 +160,20 @@ func (s *Service) applyTx(ctx context.Context, tx pgx.Tx, reference string, next
 	s.log.Info().Str("payment_id", p.ID.String()).Str("from", string(p.Status)).Str("to", string(next)).
 		Str("source", ev.Source).Msg("payment status changed")
 	return out, true, nil
+}
+
+// statusChanged tells OnStatusChange about p, after its change committed. A
+// panicking listener is recovered: it must never disturb the payment flow.
+func (s *Service) statusChanged(p Payment) {
+	if s.onChange == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error().Str("payment_id", p.ID.String()).Msg("payment change listener panicked; recovered")
+		}
+	}()
+	s.onChange(p)
 }
 
 func creditKey(p Payment) string   { return "payment:" + p.ID.String() + ":credit" }

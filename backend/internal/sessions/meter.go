@@ -210,6 +210,7 @@ func (s *Service) OnMeter(ctx context.Context, m ocpp.MeterSample) error {
 	if err != nil {
 		return err
 	}
+	s.changed(id)
 	if reason != "" {
 		s.autoStop(id, reason)
 	}

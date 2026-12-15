@@ -95,6 +95,7 @@ func (s *Service) interruptWhere(ctx context.Context, cond string, args ...any) 
 		}
 		if moved {
 			n++
+			s.changed(x.id)
 			s.log.Warn().Str("session_id", x.id.String()).Msg("sessions: charger lost; session interrupted")
 		}
 	}
@@ -149,6 +150,7 @@ func (s *Service) OnStatus(ctx context.Context, chargerID uuid.UUID, connectorNo
 			if err != nil {
 				return err
 			}
+			s.changed(id)
 			if reason != "" {
 				s.autoStop(id, reason)
 			}
@@ -195,7 +197,9 @@ func (s *Service) lostContact(ctx context.Context, tx pgx.Tx, l live) error {
 // the first StopTransaction of a transaction; a later one for a completed
 // session changes nothing (see lateStop).
 func (s *Service) OnTransactionStopped(ctx context.Context, st ocpp.StopTx) error {
-	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+	var id uuid.UUID
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		id = uuid.Nil
 		l, ok, err := s.lockByTx(ctx, tx, st.ChargerID, st.OCPPTxID)
 		if err != nil {
 			return err
@@ -205,8 +209,13 @@ func (s *Service) OnTransactionStopped(ctx context.Context, st ocpp.StopTx) erro
 				Msg("sessions: StopTransaction for a transaction no session holds")
 			return nil
 		}
+		id = l.id
 		return s.stoppedTx(ctx, tx, l, st.MeterStopWh, st.Reason, st.At)
 	})
+	if err == nil {
+		s.changed(id)
+	}
+	return err
 }
 
 // stoppedTx completes the locked session l from the charger's final reading.

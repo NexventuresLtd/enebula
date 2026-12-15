@@ -92,6 +92,7 @@ func (s *Service) expireOne(ctx context.Context, id uuid.UUID, state State) (boo
 		failed, err = s.failTx(ctx, tx, id, state, failStartTimeout)
 		return err
 	})
+	s.changedIf(id, err)
 	return failed, err
 }
 

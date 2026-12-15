@@ -52,6 +52,10 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, cfg.AuthLifetime)
 	assert.Equal(t, 120*time.Second, cfg.StartTimeout)
 	assert.Equal(t, int64(0), cfg.MaxHoldRWF, "0: a hold is the whole available balance")
+	assert.Equal(t, 30*time.Second, cfg.WSTicketTTL)
+	assert.Equal(t, 5, cfg.WSMaxConnsPerUser)
+	assert.Equal(t, 10000, cfg.WSMaxConns)
+	assert.Equal(t, time.Hour, cfg.WSMaxLifetime)
 
 	assert.Equal(t, "nexpay", cfg.PaymentDefault)
 	assert.Equal(t, "https://pay-api.nexventures.net", cfg.NexPay.BaseURL)
@@ -108,6 +112,10 @@ func TestLoad_EnvNames(t *testing.T) {
 		"AUTH_LIFETIME":               "4m",
 		"START_TIMEOUT":               "90s",
 		"MAX_HOLD_RWF":                "20000",
+		"WS_TICKET_TTL":               "20s",
+		"WS_MAX_CONNS_PER_USER":       "3",
+		"WS_MAX_CONNS":                "500",
+		"WS_MAX_LIFETIME":             "30m",
 	}))
 	require.NoError(t, err)
 
@@ -151,6 +159,10 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, 4*time.Minute, cfg.AuthLifetime)
 	assert.Equal(t, 90*time.Second, cfg.StartTimeout)
 	assert.Equal(t, int64(20000), cfg.MaxHoldRWF)
+	assert.Equal(t, 20*time.Second, cfg.WSTicketTTL)
+	assert.Equal(t, 3, cfg.WSMaxConnsPerUser)
+	assert.Equal(t, 500, cfg.WSMaxConns)
+	assert.Equal(t, 30*time.Minute, cfg.WSMaxLifetime)
 }
 
 func TestIntouchPay_Configured(t *testing.T) {
@@ -233,6 +245,11 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"bad start timeout":      {"START_TIMEOUT", "never"},
 		"negative max hold":      {"MAX_HOLD_RWF", "-1"},
 		"start timeout too long": {"START_TIMEOUT", "5m"},
+		"bad ticket ttl":         {"WS_TICKET_TTL", "0s"},
+		"ticket ttl too long":    {"WS_TICKET_TTL", "10m"},
+		"zero ws per user":       {"WS_MAX_CONNS_PER_USER", "0"},
+		"bad ws max conns":       {"WS_MAX_CONNS", "lots"},
+		"ws lifetime too short":  {"WS_MAX_LIFETIME", "30s"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

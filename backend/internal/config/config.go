@@ -80,6 +80,12 @@ type Config struct {
 	NexPay struct{ BaseURL, KeyID, PrivateKey, WebhookKey string }
 
 	IntouchPay IntouchPay
+
+	// Realtime (the client WebSocket, docs/realtime.md).
+	WSTicketTTL       time.Duration // a socket ticket's lifetime (single use)
+	WSMaxConnsPerUser int           // open sockets per user
+	WSMaxConns        int           // open sockets in the process
+	WSMaxLifetime     time.Duration // a socket is closed (clients reconnect) once this old
 }
 
 // IntouchPay is the IntouchPay gateway's configuration (Airtel Money).
@@ -179,6 +185,10 @@ func (c Config) IsProduction() bool {
 //	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL  (the key is appended from the secret)
 //	IntouchPay.CallbackSecret   INTOUCHPAY_CALLBACK_SECRET
 //	IntouchPay.AllowResubmit    INTOUCHPAY_ALLOW_RESUBMIT  (bool, default false)
+//	WSTicketTTL                 WS_TICKET_TTL  (Go duration, default 30s, at most 5m)
+//	WSMaxConnsPerUser           WS_MAX_CONNS_PER_USER  (whole number, 1 or more, default 5)
+//	WSMaxConns                  WS_MAX_CONNS  (whole number, 1 or more, default 10000)
+//	WSMaxLifetime               WS_MAX_LIFETIME  (Go duration, default 1h, at least 1m)
 //
 // ENEBULA_ENV is the primary name for Env (a bare ENV is a shell startup-file
 // variable). The legacy Python app and its deployment files used ENVIRONMENT,
@@ -245,6 +255,17 @@ func Load(getenv func(string) string) (Config, error) {
 	c.IntouchPay.CallbackURL = r.str("INTOUCHPAY_CALLBACK_URL", "")
 	c.IntouchPay.CallbackSecret = r.str("INTOUCHPAY_CALLBACK_SECRET", "")
 	c.IntouchPay.AllowResubmit = r.boolean("INTOUCHPAY_ALLOW_RESUBMIT")
+
+	c.WSTicketTTL = r.duration("WS_TICKET_TTL", 30*time.Second)
+	if c.WSTicketTTL > 5*time.Minute {
+		r.fail("WS_TICKET_TTL", "must be at most 5m: a ticket is only a handshake credential")
+	}
+	c.WSMaxConnsPerUser = r.positiveInt("WS_MAX_CONNS_PER_USER", 5)
+	c.WSMaxConns = r.positiveInt("WS_MAX_CONNS", 10000)
+	c.WSMaxLifetime = r.duration("WS_MAX_LIFETIME", time.Hour)
+	if c.WSMaxLifetime < time.Minute {
+		r.fail("WS_MAX_LIFETIME", "must be at least 1m")
+	}
 
 	if r.err != nil {
 		return Config{}, r.err

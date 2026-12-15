@@ -147,6 +147,19 @@ func Require(p Permission) fiber.Handler {
 	}
 }
 
+// RequireAuthenticated authenticates the bearer access token like Require
+// but asks for no permission: any role, suspended users excepted (403
+// account_suspended), passes. For endpoints every signed-in user may call,
+// such as the realtime socket ticket.
+func RequireAuthenticated() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if _, err := authenticate(c); err != nil {
+			return err
+		}
+		return c.Next()
+	}
+}
+
 // RequireCustomer lets only the customer role through (403 forbidden
 // otherwise). It runs after Require, which authenticates: a permission alone
 // is not enough for customer routes, because super_admin and enebula_admin

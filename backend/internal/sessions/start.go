@@ -43,6 +43,7 @@ func (s *Service) Start(ctx context.Context, sessionID uuid.UUID) error {
 	if err != nil || !moved {
 		return err
 	}
+	s.changed(sessionID)
 	if !s.spawn(sessionID, func() { s.remoteStart(sessionID, chargerID, connectorNo, tag) }) {
 		// Shutting down: the session stays start_requested and
 		// ExpireStalledStarts fails it and releases the hold.
@@ -64,7 +65,10 @@ func (s *Service) remoteStart(sessionID, chargerID uuid.UUID, connectorNo int, t
 	case outcomeAccepted:
 		// Already charging when the StartTransaction beat the answer:
 		// nothing to do (the guarded UPDATE matches no row).
-		_, werr = move(wctx, s.pool, sessionID, StateStartRequested, StateStarting, s.clock.Now(), "")
+		var moved bool
+		if moved, werr = move(wctx, s.pool, sessionID, StateStartRequested, StateStarting, s.clock.Now(), ""); moved {
+			s.changed(sessionID)
+		}
 	case outcomeRejected:
 		_, werr = s.fail(wctx, sessionID, StateStartRequested, failRemoteStartRejected)
 	case outcomeOffline:

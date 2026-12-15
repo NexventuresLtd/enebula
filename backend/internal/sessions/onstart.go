@@ -63,6 +63,7 @@ func (s *Service) OnTransactionStarted(ctx context.Context, st ocpp.StartTx) err
 	if err != nil {
 		return err
 	}
+	s.changed(sessionID)
 	if outcome != "" {
 		l.Warn().Str("outcome", outcome).Msg("sessions: StartTransaction ignored")
 	}

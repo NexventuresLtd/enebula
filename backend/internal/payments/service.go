@@ -82,6 +82,11 @@ type Options struct {
 
 	ReconcileBatch int                    // default DefaultReconcileBatch
 	NewReference   func() (string, error) // tests only; default newReference
+
+	// OnStatusChange is given the payment after every committed status
+	// change (Task 16: the realtime payment.updated event on user:<id>).
+	// It must not block or do I/O. nil means nobody listens.
+	OnStatusChange func(p Payment)
 }
 
 // Service is the payments module.
@@ -96,6 +101,7 @@ type Service struct {
 	byName    map[string]Provider
 	batch     int
 	newRef    func() (string, error)
+	onChange  func(p Payment)
 
 	// afterApply runs at the end of every applied change, inside its
 	// transaction (tests inject failures to check atomicity).
@@ -115,6 +121,7 @@ func NewService(o Options) (*Service, error) {
 	s := &Service{
 		pool: o.Pool, wallet: o.Wallet, rdb: o.Redis, clock: o.Clock, minTopup: o.MinTopupRWF,
 		byChannel: map[Channel]Provider{}, byName: map[string]Provider{}, batch: o.ReconcileBatch, newRef: o.NewReference,
+		onChange: o.OnStatusChange,
 	}
 	if s.clock == nil {
 		s.clock = clock.Real

@@ -543,16 +543,32 @@ func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, erro
 	if err != nil {
 		return Principal{}, errUnauthorized
 	}
+	cur, err := s.PrincipalOf(ctx, p.UserID)
+	if err != nil {
+		return Principal{}, err
+	}
+	if cur.Role != p.Role {
+		return Principal{}, errUnauthorized
+	}
+	return cur, nil
+}
+
+// PrincipalOf reads userID's current principal (role and organization) for
+// a caller that authenticated the user some other way, such as the realtime
+// socket's single-use ticket, and re-checks it while the socket is open. It
+// answers like Require: 401 unauthorized for a user that no longer exists,
+// 403 account_suspended for a suspended one.
+func (s *Service) PrincipalOf(ctx context.Context, userID uuid.UUID) (Principal, error) {
 	var (
 		role      string
 		suspended bool
 		org       *uuid.UUID
 	)
-	err = s.pool.QueryRow(ctx, `
+	err := s.pool.QueryRow(ctx, `
 		SELECT u.role, u.suspended,
 		       (SELECT m.organization_id FROM organization_members m
 		        WHERE m.user_id = u.id ORDER BY m.created_at, m.organization_id LIMIT 1)
-		FROM users u WHERE u.id = $1`, p.UserID).Scan(&role, &suspended, &org)
+		FROM users u WHERE u.id = $1`, userID).Scan(&role, &suspended, &org)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, errUnauthorized
 	}
@@ -562,11 +578,7 @@ func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, erro
 	if suspended {
 		return Principal{}, errSuspended
 	}
-	if Role(role) != p.Role {
-		return Principal{}, errUnauthorized
-	}
-	p.OrgID = org
-	return p, nil
+	return Principal{UserID: userID, Role: Role(role), OrgID: org}, nil
 }
 
 // ---------------------------------------------------------------------------

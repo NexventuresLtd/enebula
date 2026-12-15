@@ -114,6 +114,7 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 		return Session{}, errAutoStopHeld
 	}
 	if send {
+		s.changed(sessionID)
 		s.sendStop(sessionID, chargerID, txID, false)
 	}
 	return s.load(ctx, s.pool, sessionID)
@@ -255,7 +256,7 @@ func (s *Service) recordStop(sessionID uuid.UUID, out outcome, cmdErr error) err
 	ctx, cancel := s.writeCtx()
 	defer cancel()
 	now := s.clock.Now()
-	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		switch out {
 		case outcomeAccepted:
 			_, err := move(ctx, tx, sessionID, StateStopRequested, StateStopping, now, "")
@@ -282,4 +283,8 @@ func (s *Service) recordStop(sessionID uuid.UUID, out outcome, cmdErr error) err
 		_, err := move(ctx, tx, sessionID, StateStopRequested, StateCharging, now, `, stop_reason = NULL`)
 		return err
 	})
+	if err == nil {
+		s.changed(sessionID)
+	}
+	return err
 }
