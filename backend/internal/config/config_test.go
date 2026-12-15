@@ -48,6 +48,9 @@ func TestLoad_Defaults(t *testing.T) {
 		cfg.OCPPTrustedProxies)
 	assert.Equal(t, 30*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 1000, cfg.OCPPMaxConnections)
+	assert.Equal(t, 5*time.Minute, cfg.AuthLifetime)
+	assert.Equal(t, 120*time.Second, cfg.StartTimeout)
+	assert.Equal(t, int64(0), cfg.MaxHoldRWF, "0: a hold is the whole available balance")
 
 	assert.Equal(t, "nexpay", cfg.PaymentDefault)
 	assert.Equal(t, "https://pay-api.nexventures.net", cfg.NexPay.BaseURL)
@@ -100,6 +103,9 @@ func TestLoad_EnvNames(t *testing.T) {
 		"OCPP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.7,,fd00::/8",
 		"OCPP_COMMAND_TIMEOUT":        "45s",
 		"OCPP_MAX_CONNECTIONS":        "250",
+		"AUTH_LIFETIME":               "4m",
+		"START_TIMEOUT":               "90s",
+		"MAX_HOLD_RWF":                "20000",
 	}))
 	require.NoError(t, err)
 
@@ -139,6 +145,9 @@ func TestLoad_EnvNames(t *testing.T) {
 		netip.MustParsePrefix("fd00::/8")}, cfg.OCPPTrustedProxies, "a bare address is a single-host prefix")
 	assert.Equal(t, 45*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 250, cfg.OCPPMaxConnections)
+	assert.Equal(t, 4*time.Minute, cfg.AuthLifetime)
+	assert.Equal(t, 90*time.Second, cfg.StartTimeout)
+	assert.Equal(t, int64(20000), cfg.MaxHoldRWF)
 }
 
 func TestIntouchPay_Configured(t *testing.T) {
@@ -200,22 +209,26 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 	cases := map[string]struct {
 		key, val string
 	}{
-		"bad integer":          {"MIN_TOPUP_RWF", "five thousand"},
-		"negative minimum":     {"MIN_TOPUP_RWF", "-1"},
-		"negative low stop":    {"LOW_BALANCE_STOP_RWF", "-5"},
-		"bad duration":         {"OFFLINE_AFTER", "soon"},
-		"zero duration":        {"HEARTBEAT_INTERVAL", "0s"},
-		"bad simulator delay":  {"SIMULATOR_PAYMENT_DELAY", "later"},
-		"bad allow resubmit":   {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
-		"bad bool":             {"OTP_DEV_ECHO", "maybe"},
-		"unknown payment":      {"PAYMENT_DEFAULT", "nexpya"},
-		"wildcard cors":        {"CORS_ORIGINS", "*"},
-		"wildcard subdomain":   {"CORS_ORIGINS", "https://*.example.rw"},
-		"bad trusted proxy":    {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
-		"bad proxy mask":       {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
-		"bad command timeout":  {"OCPP_COMMAND_TIMEOUT", "-5s"},
-		"zero max connections": {"OCPP_MAX_CONNECTIONS", "0"},
-		"bad max connections":  {"OCPP_MAX_CONNECTIONS", "many"},
+		"bad integer":            {"MIN_TOPUP_RWF", "five thousand"},
+		"negative minimum":       {"MIN_TOPUP_RWF", "-1"},
+		"negative low stop":      {"LOW_BALANCE_STOP_RWF", "-5"},
+		"bad duration":           {"OFFLINE_AFTER", "soon"},
+		"zero duration":          {"HEARTBEAT_INTERVAL", "0s"},
+		"bad simulator delay":    {"SIMULATOR_PAYMENT_DELAY", "later"},
+		"bad allow resubmit":     {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
+		"bad bool":               {"OTP_DEV_ECHO", "maybe"},
+		"unknown payment":        {"PAYMENT_DEFAULT", "nexpya"},
+		"wildcard cors":          {"CORS_ORIGINS", "*"},
+		"wildcard subdomain":     {"CORS_ORIGINS", "https://*.example.rw"},
+		"bad trusted proxy":      {"OCPP_TRUSTED_PROXIES", "127.0.0.1/32,not-a-cidr"},
+		"bad proxy mask":         {"OCPP_TRUSTED_PROXIES", "10.0.0.0/33"},
+		"bad command timeout":    {"OCPP_COMMAND_TIMEOUT", "-5s"},
+		"zero max connections":   {"OCPP_MAX_CONNECTIONS", "0"},
+		"bad max connections":    {"OCPP_MAX_CONNECTIONS", "many"},
+		"bad auth lifetime":      {"AUTH_LIFETIME", "0s"},
+		"bad start timeout":      {"START_TIMEOUT", "never"},
+		"negative max hold":      {"MAX_HOLD_RWF", "-1"},
+		"start timeout too long": {"START_TIMEOUT", "5m"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -224,6 +237,35 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.key)
 		})
 	}
+}
+
+// TestLoad_StartTimeoutBelowAuthLifetime: a session that has not started by
+// START_TIMEOUT is failed while its id_tag is still valid, so a late
+// StartTransaction can never be accepted for a session already given up.
+func TestLoad_StartTimeoutBelowAuthLifetime(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"AUTH_LIFETIME": "2m", "START_TIMEOUT": "2m"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "START_TIMEOUT")
+	assert.Contains(t, err.Error(), "AUTH_LIFETIME")
+
+	cfg, err := config.Load(env(map[string]string{"AUTH_LIFETIME": "3m", "START_TIMEOUT": "2m59s"}))
+	require.NoError(t, err)
+	assert.Equal(t, 3*time.Minute, cfg.AuthLifetime)
+}
+
+// TestLoad_StartTimeoutAboveCommandTimeout: START_TIMEOUT must outlast a
+// RemoteStart still in flight (OCPP_COMMAND_TIMEOUT plus the command grace),
+// or a session could be failed while its command may still be accepted.
+func TestLoad_StartTimeoutAboveCommandTimeout(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"OCPP_COMMAND_TIMEOUT": "60s", "START_TIMEOUT": "65s"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "START_TIMEOUT")
+	assert.Contains(t, err.Error(), "OCPP_COMMAND_TIMEOUT")
+
+	cfg, err := config.Load(env(map[string]string{"OCPP_COMMAND_TIMEOUT": "60s", "START_TIMEOUT": "66s"}))
+	require.NoError(t, err)
+	assert.Equal(t, 66*time.Second, cfg.StartTimeout)
+	assert.Equal(t, 5*time.Second, config.CommandGrace)
 }
 
 // prodOK is a production configuration with nothing wrong with it.
