@@ -183,9 +183,12 @@ development, with `OTP_DEV_ECHO`; otherwise `POST /auth/otp/request` and `/auth/
   audit log.
 - **Sign-in abuse**: `POST /auth/login` is limited per client IP (`AUTH_LOGIN_PER_IP`, default 20) and per phone
   number (`AUTH_LOGIN_PER_PHONE`, default 10) in each 15 minutes; `POST /auth/register` per IP (`AUTH_REGISTER_PER_IP`,
-  5) and per number (`AUTH_REGISTER_PER_PHONE`, 3) in each hour. These limiters fail open if Redis is unreachable (the
-  lock below still holds). Five wrong passwords in a row lock the sign-in for 15 minutes, every further five double the
-  lock (at most 24 hours); a successful sign-in resets the count. Wrong current passwords on `POST /auth/password`
+  5) and per number (`AUTH_REGISTER_PER_PHONE`, 3) in each hour. These limiters fail open if Redis is unreachable,
+  with a warning logged at most once a minute (R117; the lock below still holds). Five wrong passwords in a row lock
+  the sign-in for 15 minutes, every further five double the lock (at most 24 hours); a successful sign-in resets the
+  count. Each attempt is counted, and the lock set, in one database statement BEFORE the password is compared, so a
+  burst of parallel guesses gets at most five real comparisons; every attempt, whatever its outcome, runs that one
+  statement and exactly one bcrypt comparison (the failure that sets a lock also writes its audit row). Wrong current passwords on `POST /auth/password`
   count too. An unknown number, a wrong password, a locked or suspended account, a staff number and an account without
   a password all get the same `401 invalid_credentials` after the same bcrypt work. Registering a number that already
   has an account answers `409 phone_taken` and changes nothing (an accepted, small enumeration cost; never a takeover).
@@ -195,8 +198,21 @@ development, with `OTP_DEV_ECHO`; otherwise `POST /auth/otp/request` and `/auth/
   top-up paid from that same number (the payer approved the debit on that handset), recorded in the transaction that
   credits the wallet, or by a correct one-time code. A top-up from another number proves nothing. When a one-time code
   proves the number of an account that was registered with a password but never verified, the code's holder gets the
-  account: the unproven password, the wallet PIN and every signed-in session are dropped. Customers who existed
-  before this change all signed in with a code and are verified.
+  account (R116): the unproven password, the wallet PIN and the name are dropped, and every signed-in session ends,
+  access tokens included, so the registrant cannot set a new password or PIN with a token still in hand. The balance
+  and the payment history (payer numbers shown masked) stay with the account. Customers who existed before this
+  change all signed in with a code and are verified.
+- **Signing out everywhere (R116)**: every access token carries the user's `token_version`, checked on every
+  authenticated request. A password change, a one-time code claiming an unverified account and the admin recovery
+  (`identity.RevokeAllSessions`) bump it and revoke every refresh family, so every access token issued before is
+  refused (401) on the next request, whatever second it was issued in; the reply to a password change carries a new
+  token. Every authenticated route goes through `identity.Require` except `/auth/me` and `/auth/password`, which
+  check the token themselves (`TestEveryAuthenticatedRouteGoesThroughRequire`).
+- **Residual risks (accepted)**: while one-time codes are off anyone can register a number they do not own
+  (squatting); the owner then gets `phone_taken` and needs the admin-assisted recovery. Unverified zero-balance
+  accounts could later be expired. Someone who registered the victim's number can start a top-up paid from it; if
+  the victim approves the mobile-money prompt (with their handset PIN) the squatter's account becomes verified on
+  that number. Low risk: it needs the victim's own approval.
 - **Recovery is admin-assisted.** There is no self-service reset (no SMS or email channel). Support checks the
   customer's identity and sets a one-time temporary password (the admin action is Task 18); that sets
   `must_change_password`, under which every customer endpoint except `/auth/password`, `/auth/me`, `/auth/refresh` and
@@ -206,10 +222,13 @@ development, with `OTP_DEV_ECHO`; otherwise `POST /auth/otp/request` and `/auth/
   password), `auth.password_change`, `auth.phone_verified` (method `otp` or `topup`); ids and counts only.
 - **Personal data** (for the Privacy Policy): the account holds the same phone number as before plus a bcrypt hash of
   the password (not reversible), when the password was last changed, the count of recent wrong passwords and any lock
-  time, and when the phone was verified. They are used only to sign the customer in, protect the account from
-  guessing and decide whether a session may start. No API returns the hash. They are kept for the life of the
-  account. Applicable law: Rwanda Law N° 058/2021 on the protection of personal data and privacy, with the NCSA as
-  supervisory authority.
+  time, whether a password change is required (`must_change_password`), the sign-in generation (`token_version`) and
+  when the phone was verified. They are used only to sign the customer in, protect the account from guessing and
+  decide whether a session may start. Who sees them: the customer (their own verification and password status), and
+  Enebula support and admin staff (account status for support and recovery); no API returns the hash, and nobody can
+  read the password. They are kept for the life of the account. The customer's rights (access, correction, deletion,
+  objection) are exercised through support, as the Privacy Policy describes. Applicable law: Rwanda Law N° 058/2021 on
+  the protection of personal data and privacy, with the NCSA as supervisory authority.
 
 ## 9. Open items
 
