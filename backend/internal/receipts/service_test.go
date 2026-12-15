@@ -362,11 +362,16 @@ func TestReceipt_MissingTimesDoNotBlockSettlement(t *testing.T) {
 	s := e.site("Times", 1800)
 	c := e.customer(0)
 	sid := e.seed(s, c, seedOpts{noTimes: true})
+	// created_at defaults to the database's time, which may be ahead of the
+	// fake clock; date the session by the same clock as its receipt.
+	created := e.clk.Now().Add(-time.Hour)
+	_, err := e.pool.Exec(e.ctx, `UPDATE charging_sessions SET created_at = $2 WHERE id = $1`, sid, created)
+	require.NoError(t, err)
 	e.issue(sid)
 	r, ok := e.receiptOf(sid)
 	require.True(t, ok)
-	assert.False(t, r.EndedAt.Before(r.StartedAt))
-	assert.WithinDuration(t, e.clk.Now(), r.EndedAt, time.Second, "the settle time")
+	assert.WithinDuration(t, created, r.StartedAt, 0, "the creation time")
+	assert.WithinDuration(t, e.clk.Now(), r.EndedAt, 0, "the settle time")
 	assert.Equal(t, 1, e.anomalies(sid))
 }
 
