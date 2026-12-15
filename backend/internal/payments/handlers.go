@@ -75,7 +75,7 @@ func view(p Payment) paymentView {
 // first; webhooks are unauthenticated (the provider's signature is the proof).
 //
 //	POST /payments/topups  {amount, channel, phone} + Idempotency-Key -> 201 payment
-//	GET  /config                                                      -> {min_topup_rwf, currency} (public, cached 5 min)
+//	GET  /config                                                      -> {min_topup_rwf, currency, auth:{password, otp}} (public, cached 5 min)
 //	GET  /payments/:id                                                -> payment (owner only)
 //	POST /webhooks/nexpay, /webhooks/intouchpay                       -> {received[, duplicate]}
 func Mount(svc *Service) server.Mount {
@@ -112,12 +112,14 @@ func MountUnavailable() server.Mount {
 }
 
 // publicConfig answers GET /config, public and unauthenticated: the client
-// settings a signed-out or freshly signed-in app needs, today the smallest
-// top-up. Nothing secret. Cached for 5 minutes.
+// settings a signed-out or freshly signed-in app needs: the smallest top-up
+// and the sign-in methods on offer (auth.password, auth.otp: one-time codes
+// only when an SMS sender is configured, R107(3)). Nothing secret. Cached for
+// 5 minutes.
 func publicConfig(minTopup int64) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		c.Set(fiber.HeaderCacheControl, "public, max-age=300")
-		return httpx.OK(c, fiber.Map{"min_topup_rwf": minTopup, "currency": "RWF"})
+		return httpx.OK(c, fiber.Map{"min_topup_rwf": minTopup, "currency": "RWF", "auth": identity.AuthModesFrom(c)})
 	}
 }
 

@@ -22,6 +22,9 @@
 //     pending until a webhook, a status read or the reconciler settles it.
 //   - The amount credited is min(reported, requested): never more than was
 //     asked for, never more than the provider says was paid.
+//   - The same transaction marks the customer's phone verified when the
+//     payment was collected from the account's own number (PhoneVerifier):
+//     the payer approved the debit on that handset.
 //
 // The customer's phone (personal data) is stored for re-submission and shown
 // masked; it is never logged, put in an alert or sent back unmasked.
@@ -41,6 +44,7 @@ import (
 
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/db"
+	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/wallet"
 )
 
@@ -80,8 +84,20 @@ type Options struct {
 	// ErrChannelUnavailable. Webhooks are looked up by Provider.Name().
 	Providers map[Channel]Provider
 
+	// PhoneVerifier marks the account's phone verified on a successful
+	// top-up; defaults to identity.PhoneVerifier with Clock.
+	PhoneVerifier PhoneVerifier
+
 	ReconcileBatch int                    // default DefaultReconcileBatch
 	NewReference   func() (string, error) // tests only; default newReference
+}
+
+// PhoneVerifier is called inside the transaction that credits a successful
+// top-up, with the number the payment was collected from (E.164). It marks
+// the account's phone verified when that is the account's own number, and is
+// a no-op otherwise or when already verified.
+type PhoneVerifier interface {
+	MarkVerified(ctx context.Context, tx pgx.Tx, userID uuid.UUID, phoneE164 string) error
 }
 
 // Service is the payments module.
@@ -96,6 +112,7 @@ type Service struct {
 	byName    map[string]Provider
 	batch     int
 	newRef    func() (string, error)
+	verifier  PhoneVerifier
 
 	// afterApply runs at the end of every applied change, inside its
 	// transaction (tests inject failures to check atomicity).
@@ -129,6 +146,10 @@ func NewService(o Options) (*Service, error) {
 	}
 	if s.newRef == nil {
 		s.newRef = newReference
+	}
+	s.verifier = o.PhoneVerifier
+	if s.verifier == nil {
+		s.verifier = identity.PhoneVerifier{Clock: s.clock}
 	}
 	for ch, p := range o.Providers {
 		if !ch.valid() || p == nil {

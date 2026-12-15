@@ -470,7 +470,26 @@ func TestConfigHTTP_PublicMinTopup(t *testing.T) {
 	assert.EqualValues(t, 7000, r.data()["min_topup_rwf"], "the payments service's own minimum")
 	assert.Equal(t, "RWF", r.data()["currency"])
 	assert.Equal(t, "public, max-age=300", r.header.Get("Cache-Control"))
-	assert.Len(t, r.data(), 2, "nothing else is exposed")
+	assert.Equal(t, map[string]any{"password": true, "otp": true}, r.data()["auth"], "an SMS sender is configured")
+	assert.Len(t, r.data(), 3, "nothing else is exposed")
+}
+
+// R107(3): without an SMS sender /config says one-time codes are off, so the
+// web offers password sign-in only.
+func TestConfigHTTP_AuthModesWithoutSMS(t *testing.T) {
+	a := newAPI(t)
+	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123456789"}
+	quiet := zerolog.Nop()
+	ids, err := identity.NewService(identity.Options{Cfg: cfg, Pool: a.pool, Redis: a.rdb, Logger: &quiet, BcryptCost: bcrypt.MinCost})
+	require.NoError(t, err)
+	a.app = server.New(server.Deps{Cfg: cfg, Pool: a.pool, Redis: a.rdb, Logger: &quiet},
+		identity.Mount(ids), payments.Mount(a.svc))
+	r := a.do(http.MethodGet, "/api/v1/config", "", "", nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Equal(t, map[string]any{"password": true, "otp": false}, r.data()["auth"])
+	r = a.do(http.MethodPost, "/api/v1/auth/otp/request", "", "", map[string]string{"phone": phoneMTN})
+	assert.Equal(t, http.StatusServiceUnavailable, r.status)
+	assert.Equal(t, "otp_unavailable", r.code())
 }
 
 func TestConfigHTTP_UnavailablePaymentsStillAnswer(t *testing.T) {
@@ -481,7 +500,8 @@ func TestConfigHTTP_UnavailablePaymentsStillAnswer(t *testing.T) {
 	require.NoError(t, err)
 	b, _ := io.ReadAll(res.Body)
 	assert.Equal(t, http.StatusOK, res.StatusCode, "%s", b)
-	assert.JSONEq(t, `{"data":{"min_topup_rwf":5000,"currency":"RWF"}}`, string(b))
+	assert.JSONEq(t, `{"data":{"min_topup_rwf":5000,"currency":"RWF","auth":{"password":false,"otp":false}}}`, string(b),
+		"no identity service mounted: no sign-in method")
 }
 
 func TestTopupHTTP_AmountTooLowCarriesMinimum(t *testing.T) {

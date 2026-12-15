@@ -30,7 +30,9 @@ var ErrIdempotencyKey = errors.New("sessions: an idempotency key of 1 to 128 cha
 // so, creates the session in state authorized. Checks, in this order (the
 // first that fails is the answer):
 //
-//  1. the user is a customer and not suspended (ErrAccountSuspended);
+//  1. the user is a customer, not suspended (ErrAccountSuspended) and has a
+//     verified phone (ErrPhoneUnverified: a password account proves its number
+//     with a top-up paid from it, R107(3));
 //  2. if a QR token is sent, it is live (ErrQRInvalid) and bound to the
 //     connector: a connector token to that connector, a station token to any
 //     connector of its station (ErrQRMismatch). Without one (R111: the
@@ -241,8 +243,10 @@ func (s *Service) checkCustomer(ctx context.Context, userID uuid.UUID) error {
 	var (
 		role      string
 		suspended bool
+		verified  bool
 	)
-	err := s.pool.QueryRow(ctx, `SELECT role, suspended FROM users WHERE id = $1`, userID).Scan(&role, &suspended)
+	err := s.pool.QueryRow(ctx, `SELECT role, suspended, phone_verified_at IS NOT NULL FROM users WHERE id = $1`, userID).
+		Scan(&role, &suspended, &verified)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return ErrForbidden
@@ -252,6 +256,8 @@ func (s *Service) checkCustomer(ctx context.Context, userID uuid.UUID) error {
 		return ErrAccountSuspended
 	case role != "customer":
 		return ErrForbidden
+	case !verified:
+		return ErrPhoneUnverified
 	}
 	return nil
 }
