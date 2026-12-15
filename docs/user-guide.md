@@ -9,11 +9,16 @@ real chargers**. Until the hotel tells you the chargers are open, do not expect 
 ## 1. Sign in
 
 1. Open the app and choose Sign in.
-2. Type your mobile number (for example 0788 123 456) and press Send code.
-3. A 6-digit code arrives by SMS. Type it and press Verify and sign in. The code lasts 5 minutes. After 5 wrong tries,
-   ask for a new one.
+2. New here: press Create an account, type your mobile number (for example 0788 123 456) and choose a password of at
+   least 8 characters. Already have an account: type your number and password.
+3. If the operator has switched SMS codes on, you can also sign in with a 6-digit code instead of the password.
 
-You do not need a password. The first time, you are asked to choose a four-digit PIN. You type the PIN each time you
+Your number is verified by your first top-up paid from that same number. You need that before you can charge.
+
+Forgot your password? Write to info@enebularw.com from your registered contact. Support checks who you are and gives
+you a temporary password, which you must change when you sign in.
+
+The first time, you are asked to choose a four-digit PIN. You type the PIN each time you
 start charging, so keep it private. You can change it under Wallet, PIN.
 
 ## 2. Put money in your wallet
@@ -34,7 +39,9 @@ the payment reference shown on the Top up page.
 ## 3. Start a charge
 
 1. Park, plug the cable into the car, and make sure the charger shows the connector as available.
-2. Scan the QR sticker on the charger with your phone camera, or find the station on the map and choose the connector.
+2. Open Charge in the app, press Open the camera and point it at the QR sticker on the charger (the picture stays on
+   your phone). Your phone's own camera app works too, you can type the code, or find the station on the map and choose
+   the connector.
 3. Check the price per kWh, then enter your PIN and press Start.
 4. The page says Starting, then Charging. The charger usually starts within a minute.
 
@@ -71,5 +78,5 @@ download it as a PDF. Past receipts are under History.
 
 Terms & Conditions and the Privacy Policy are public and linked from the sign-in page and from your account.
 The app stores your phone number, your wallet and payments, and your charging history. Your position is used to show
-nearby chargers and is not saved. You can ask to see or delete your data under Law N° 058/2021; write to
+nearby chargers and is not saved, and the scanner's camera picture never leaves your phone. You can ask to see or delete your data under Law N° 058/2021; write to
 info@enebularw.com.

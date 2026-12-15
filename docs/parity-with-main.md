@@ -25,8 +25,8 @@ passes), or a recorded reason if a row is intentionally not carried over. A task
 | P13 | Production safety check: refuses default secret, empty ops admin password, missing provider credentials | Task 3 `TestProductionProblems` | done |
 | P14 | IntouchPay MoMo and Airtel payments, callback protected by a `?key=` secret (deliberate change: IntouchPay collects Airtel only, see below) | Task 11 `TestIntouchPay_<legacy case>` (one per case in `legacy/tests/test_intouchpay.py`: `ClassifyCode`, `MessageForCode`, `ReferencePackUnpack`, `PasswordMatchesSpec`, `TimestampFormat`, `PhoneNormalized`, `RequestCollectionPending`, `RequestCollectionInstantSuccess`, `RequestCollectionDeclined`, `RequestCollectionNetworkError`, `RequestCollectionNoCredentials`, `CheckStatusSuccessful`, `CheckStatusPending`, `CheckStatusNetworkErrorStaysPending`, `CallbackSuccessCreditsWallet`, `CallbackIsIdempotent`, `CallbackFailureMarksFailedNoCredit`, `CallbackUnknownRefStill200`, `CallbackMissingRef400`, `CallbackSecretGuard`, `ApplyCallbackUnknownRefReturnsNone`, `ApplyCallbackCreditsOnceThenGuards`), `TestCallback_WrongKeyRejected` | done |
 | P15 | Manager / admin sign-in with email + password (bcrypt) | Task 5 `TestStaffLogin_BcryptCost12` | done |
-| P16 | ESP32 firmware (`firmware/`) is untouched | Task 26 check: `git diff main -- firmware` is empty | todo |
-| P17 | PostgreSQL deployment and runbook | Task 26 (deploy files, `docs/backup-recovery.md`, compose) | todo |
+| P16 | ESP32 firmware (`firmware/`) is untouched | Task 26 check: `git diff main -- firmware` is empty (checked 2026-12-15) | done |
+| P17 | PostgreSQL deployment and runbook | Task 26 (deploy files, `docs/backup-recovery.md`, compose): written; the images and the restore drill have not been run on a server yet | done |
 
 ## Deliberate changes from main
 

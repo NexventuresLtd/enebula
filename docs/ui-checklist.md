@@ -31,23 +31,44 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
       No literal hex values in components.
 - [ ] Font: Inter (`@fontsource-variable/inter`), `font-variant-numeric:
       tabular-nums` on every money/energy/time figure (4 of 4 pages do this).
-- [ ] No gradients, no decorative animation (legacy `section` slide-in and
-      pulse dots are dropped). Spinners/skeletons are allowed as state signals;
-      respect `prefers-reduced-motion`.
+- [ ] **Look (owner's instruction of 2026-12-15, level 1; it replaces the earlier
+      "no gradients, no decorative animation" and the flat white surfaces).**
+      Glass over one soft backdrop (`Backdrop`, parent `isolate`):
+      `glass` (blurred) only for bars, menus and toasts, at most a few on screen;
+      `glass-card` (translucent, no blur, so a long list stays cheap) for every
+      card and table, through `Card` / `DataTable`. `brand-panel` (navy to green,
+      white text) for one hero at most per screen: sidebar, wallet balance, live
+      session, scanner, sign-in. Dialogs and menus with text over busy content are
+      opaque white.
+- [ ] Colour roles: green = brand, actions, "available", real figures; azure
+      (`azure-600`) = second accent and the simulated series in charts; amber and
+      red only for warnings and faults; navy for headings. Muted text on glass is
+      `text-slate-600` or darker.
+- [ ] Motion explains or welcomes, once: pages `animate-rise` (the shell does it),
+      lists and tile grids `stagger`, menus and dialogs `animate-pop`, the drawer
+      `animate-drawer`. Only live things loop: `LiveDot`, `Cable` while the server
+      says charging, the scanner line. Everything stops under
+      `prefers-reduced-motion`; nothing on a Leaflet map is animated.
+- [ ] Icons: `lucide-react` only, always `aria-hidden` beside words. Import from
+      `lucide-react` in the screen that uses the icon (it ships in that chunk).
+      `IconTile` for an icon on a soft tile, `StatTile` for a dashboard figure,
+      `Gauge` for a share of a whole beside the same figure as text.
+- [ ] Charts: one measure and one axis at a time; colours `#00a735` (real) and
+      `#2a6fc9` (simulated) in that order, validated together; legend for two
+      series, tooltip, and a table view. Revenue the role may not see is not
+      offered, never drawn as 0.
 - [ ] Spacing on the 4 px Tailwind scale. Legacy values map as: card padding
       14–20 px → `p-4`/`p-5`; gaps 6–10 px → `gap-2`/`gap-3`; section header
       margin 22/10 px → `mt-6 mb-3`.
-- [ ] Radius: cards and dialogs `rounded-xl` (legacy 10–14 px, 4 of 4),
-      inputs and buttons `rounded-lg` (legacy 7–10 px, 4 of 4), badges/pills
-      `rounded-full` (4 of 4).
-- [ ] Card surface: white, 1 px slate border or `shadow-sm` (legacy
-      `0 1px 2px rgba(0,0,0,.05), 0 0 0 1px rgba(0,0,0,.04)`, 4 of 4) — use the
-      shared `Card` component.
+- [ ] Radius: cards and dialogs `rounded-2xl`, hero panels `rounded-3xl`,
+      inputs, buttons and notes `rounded-xl`, badges/pills `rounded-full`.
+- [ ] Card surface: the shared `Card` component (`lift` when the card is a tile or
+      a link), never a hand-written white box.
 
 ## Typography roles
 
 - [ ] **Section header** (4 of 4): small uppercase label, `text-xs font-semibold
-      uppercase tracking-wider text-slate-500`, optional count to its right in
+      uppercase tracking-wider text-slate-600`, optional count to its right in
       normal case. Rendered as a real heading (`h2`) — legacy used `div`.
 - [ ] **KPI / big figure** (4 of 4): label (uppercase, xs, muted) above a large
       bold tabular number, unit in smaller muted text after it ("RWF", "kWh").
@@ -178,8 +199,7 @@ spacing or radius tokens were introduced; everything below uses the tokens above
 
 ### Station card (`features/customer/StationCard`)
 
-- [ ] A `Card`-style article (`rounded-xl border bg-white p-4 shadow-sm`, 4 px
-      scale). The station name is the card's heading **and** a link to
+- [ ] A `Card`-style article (`glass-card rounded-2xl p-4`, 4 px scale). The station name is the card's heading **and** a link to
       `/stations/:id`; the status pill sits at the top right.
 - [ ] Facts, in this order: distance ("1.2 km away", only with a location), "n of
       m available", plug types (`GB/T AC · CCS2`), "Up to 22 kW · 350 RWF/kWh",
@@ -223,7 +243,7 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       action is pinned in the footer (full width), the secondary below it.
 - [ ] Focus moves to the title on open, Tab/Shift+Tab stay inside, Esc, the close
       button and the backdrop close it, focus returns to what opened it, and the
-      page behind does not scroll. No animation.
+      page behind does not scroll. It rises once (`animate-sheet`).
 - [ ] A sheet that edits values is a `<form>` (`onSubmit` prop): fields are a
       draft, applied together with the primary button or Enter; invalid fields
       keep the sheet open with a message on the field.
@@ -343,6 +363,19 @@ spacing or radius tokens were introduced; everything below uses the tokens above
 - [ ] Files that need the person's token (the receipt PDF) are fetched with
       `api.blob` and saved with `saveBlob`: never a bare link.
 - [ ] The live session and receipt screens are lazy chunks.
+
+## Patterns added with the scanner and the staff passwords
+
+- [ ] `/scan` (public): the camera starts on a tap, or at once when the browser
+      says it was allowed before; it stops on leaving, on "Close the camera" and
+      when the tab is hidden. Frames stay in the page (the privacy text says so).
+      Only the token of a `/c/<token>` link is used, on this site; a scanned link
+      is never opened. Blocked, missing and busy cameras each have their own
+      message, and the code can always be typed.
+- [ ] A password the API gives out is shown once in `SecretCard`, kept only in
+      component state (`gcTime: 0` on the mutation).
+- [ ] From `xl` up the customer tabs sit inside the top bar; below it they are the
+      bottom bar.
 
 ## Cost of this read
 
