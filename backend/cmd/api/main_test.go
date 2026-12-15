@@ -78,20 +78,20 @@ func TestBuildPayments(t *testing.T) {
 	fake := nexpaytest.New(t)
 	base := config.Config{Env: "development", PaymentDefault: "nexpay", MinTopupRWF: 5000}
 
-	svc, err := buildPayments(base, pool, nil, ws, quiet)
+	svc, err := buildPayments(base, pool, nil, ws, quiet, nil)
 	require.NoError(t, err, "development without NEXPAY_KEY_ID still boots")
 	assert.Nil(t, svc, "and answers 503 payments_unavailable")
 
 	sim := base
 	sim.PaymentDefault = "simulator"
-	svc, err = buildPayments(sim, pool, nil, ws, quiet)
+	svc, err = buildPayments(sim, pool, nil, ws, quiet, nil)
 	require.NoError(t, err)
 	require.NotNil(t, svc, "the simulator collects in development")
 
 	ok := base
 	ok.NexPay.BaseURL, ok.NexPay.KeyID, ok.NexPay.PrivateKey = fake.URL(), fake.ClientKeyID(), fake.ClientPrivateKeyPEM()
 	ok.NexPay.WebhookKey = fake.WebhookPublicKeyBase64()
-	svc, err = buildPayments(ok, pool, nil, ws, quiet)
+	svc, err = buildPayments(ok, pool, nil, ws, quiet, nil)
 	require.NoError(t, err)
 	require.NotNil(t, svc)
 	assert.True(t, svc.HasProvider())
@@ -103,7 +103,7 @@ func TestBuildPayments(t *testing.T) {
 	} {
 		c := ok
 		mut(&c)
-		_, err := buildPayments(c, pool, nil, ws, quiet)
+		_, err := buildPayments(c, pool, nil, ws, quiet, nil)
 		require.Error(t, err, "%s fails the boot", name)
 	}
 }
@@ -147,7 +147,7 @@ func TestBuildPayments_Registry(t *testing.T) {
 			for _, m := range tc.muts {
 				m(&c)
 			}
-			svc, err := buildPayments(c, pool, nil, ws, quiet)
+			svc, err := buildPayments(c, pool, nil, ws, quiet, nil)
 			require.NoError(t, err)
 			if tc.mtn == "" && tc.airtel == "" {
 				assert.Nil(t, svc, "no provider at all: 503 payments_unavailable")
@@ -161,7 +161,7 @@ func TestBuildPayments_Registry(t *testing.T) {
 
 	t.Run("the simulator is never built in production", func(t *testing.T) {
 		c := config.Config{Env: "production", MinTopupRWF: 5000, PaymentDefault: "simulator", SimulatorPaymentDelay: time.Second}
-		svc, err := buildPayments(c, pool, nil, ws, quiet)
+		svc, err := buildPayments(c, pool, nil, ws, quiet, nil)
 		require.Error(t, err)
 		assert.Nil(t, svc)
 	})
@@ -170,7 +170,7 @@ func TestBuildPayments_Registry(t *testing.T) {
 		c := config.Config{Env: "development", MinTopupRWF: 5000, PaymentDefault: "nexpay"}
 		c.IntouchPay = gw.Config()
 		c.IntouchPay.BaseURL = "ftp://secretpw@x"
-		_, err := buildPayments(c, pool, nil, ws, quiet)
+		_, err := buildPayments(c, pool, nil, ws, quiet, nil)
 		require.Error(t, err)
 		assert.NotContains(t, err.Error(), "secretpw")
 	})
