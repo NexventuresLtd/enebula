@@ -41,6 +41,11 @@ type Config struct {
 
 	ReconcileInterval time.Duration // payments reconciler cadence
 
+	// Data retention (the public privacy text depends on these): the purge
+	// pass cadence, and how long after use/expiry a one-time code, and after
+	// expiry/revocation a sign-in token, is kept before it is deleted.
+	RetentionInterval, OTPRetention, TokenRetention time.Duration
+
 	OpsAdminEmail, OpsAdminPassword string
 
 	AllowSimulatedChargers, OTPDevEcho, OCPPAllowInsecure bool
@@ -158,6 +163,9 @@ func (c Config) IsProduction() bool {
 //	HeartbeatInterval           HEARTBEAT_INTERVAL
 //	InterruptedGrace            INTERRUPTED_GRACE
 //	ReconcileInterval           RECONCILE_INTERVAL  (Go duration, default 5m)
+//	RetentionInterval           RETENTION_INTERVAL  (Go duration, default 1h; purge pass cadence)
+//	OTPRetention                OTP_RETENTION       (Go duration, default 24h; one-time codes, after use or expiry)
+//	TokenRetention              TOKEN_RETENTION     (Go duration, default 720h = 30 days; sign-in tokens, after expiry or revocation)
 //	OpsAdminEmail               OPS_ADMIN_EMAIL
 //	OpsAdminPassword            OPS_ADMIN_PASSWORD
 //	AllowSimulatedChargers      ALLOW_SIMULATED_CHARGERS  (bool)
@@ -217,6 +225,9 @@ func Load(getenv func(string) string) (Config, error) {
 	c.HeartbeatInterval = r.duration("HEARTBEAT_INTERVAL", 30*time.Second)
 	c.InterruptedGrace = r.duration("INTERRUPTED_GRACE", 10*time.Minute)
 	c.ReconcileInterval = r.duration("RECONCILE_INTERVAL", 5*time.Minute)
+	c.RetentionInterval = r.duration("RETENTION_INTERVAL", time.Hour)
+	c.OTPRetention = r.duration("OTP_RETENTION", 24*time.Hour)
+	c.TokenRetention = r.duration("TOKEN_RETENTION", 720*time.Hour)
 
 	c.OpsAdminEmail = r.str("OPS_ADMIN_EMAIL", "admin@enebula.local")
 	c.OpsAdminPassword = r.str("OPS_ADMIN_PASSWORD", "")

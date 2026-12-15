@@ -38,6 +38,9 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Equal(t, 30*time.Second, cfg.HeartbeatInterval)
 	assert.Equal(t, 10*time.Minute, cfg.InterruptedGrace)
 	assert.Equal(t, 5*time.Minute, cfg.ReconcileInterval)
+	assert.Equal(t, time.Hour, cfg.RetentionInterval)
+	assert.Equal(t, 24*time.Hour, cfg.OTPRetention)
+	assert.Equal(t, 720*time.Hour, cfg.TokenRetention)
 
 	assert.Equal(t, "admin@enebula.local", cfg.OpsAdminEmail)
 	assert.Empty(t, cfg.OpsAdminPassword)
@@ -116,6 +119,9 @@ func TestLoad_EnvNames(t *testing.T) {
 		"WS_MAX_CONNS_PER_USER":       "3",
 		"WS_MAX_CONNS":                "500",
 		"WS_MAX_LIFETIME":             "30m",
+		"RETENTION_INTERVAL":          "30m",
+		"OTP_RETENTION":               "12h",
+		"TOKEN_RETENTION":             "240h",
 	}))
 	require.NoError(t, err)
 
@@ -132,6 +138,9 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, 2*time.Minute, cfg.OfflineAfter)
 	assert.Equal(t, 45*time.Second, cfg.HeartbeatInterval)
 	assert.Equal(t, 15*time.Minute, cfg.InterruptedGrace)
+	assert.Equal(t, 30*time.Minute, cfg.RetentionInterval)
+	assert.Equal(t, 12*time.Hour, cfg.OTPRetention)
+	assert.Equal(t, 240*time.Hour, cfg.TokenRetention)
 	assert.Equal(t, "ops@example.rw", cfg.OpsAdminEmail)
 	assert.Equal(t, "pw", cfg.OpsAdminPassword)
 	assert.True(t, cfg.AllowSimulatedChargers)
@@ -243,6 +252,9 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"zero qr resolve limit":  {"QR_RESOLVE_PER_MINUTE", "0"},
 		"bad auth lifetime":      {"AUTH_LIFETIME", "0s"},
 		"bad start timeout":      {"START_TIMEOUT", "never"},
+		"bad retention interval": {"RETENTION_INTERVAL", "0s"},
+		"bad otp retention":      {"OTP_RETENTION", "-1h"},
+		"bad token retention":    {"TOKEN_RETENTION", "a month"},
 		"negative max hold":      {"MAX_HOLD_RWF", "-1"},
 		"start timeout too long": {"START_TIMEOUT", "5m"},
 		"bad ticket ttl":         {"WS_TICKET_TTL", "0s"},

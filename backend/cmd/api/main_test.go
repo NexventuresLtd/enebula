@@ -241,3 +241,31 @@ func TestStartOCPP_ListensWiresRotationAndStops(t *testing.T) {
 		t.Fatal("no listen error")
 	}
 }
+
+func TestStartRetention_PurgesAtStartAndStopsCleanly(t *testing.T) {
+	pool := dbtest.New(t)
+	_, err := pool.Exec(context.Background(),
+		`INSERT INTO otp_codes (phone, code_hash, expires_at, created_at) VALUES ('+250788000002', 'h', now() - interval '3 days', now() - interval '3 days')`)
+	require.NoError(t, err)
+	cfg := config.Config{RetentionInterval: time.Hour, OTPRetention: 24 * time.Hour, TokenRetention: 720 * time.Hour}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var wg sync.WaitGroup
+	require.NoError(t, startRetention(ctx, &wg, pool, cfg, zerolog.Nop()))
+	require.Eventually(t, func() bool {
+		var n int
+		_ = pool.QueryRow(context.Background(), `SELECT count(*) FROM otp_codes`).Scan(&n)
+		return n == 0
+	}, 10*time.Second, 10*time.Millisecond, "the first pass runs at start")
+
+	cancel()
+	stopped := make(chan struct{})
+	go func() { wg.Wait(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retention worker did not stop")
+	}
+
+	require.Error(t, startRetention(context.Background(), &wg, pool, config.Config{}, zerolog.Nop()), "zero retention is refused")
+}
