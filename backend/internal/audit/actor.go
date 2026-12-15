@@ -4,8 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-
-	"github.com/enebula/charge/internal/db"
+	"github.com/jackc/pgx/v5"
 )
 
 type actorKey struct{}
@@ -24,14 +23,14 @@ func ActorFrom(ctx context.Context) (uuid.UUID, bool) {
 	return id, ok && id != uuid.Nil
 }
 
-// Record writes an audit row (see Write) for the actor carried by ctx, on q
+// Record writes an audit row (see Write) for the actor carried by ctx, in tx
 // (the transaction of the change). A context without an actor records
 // nothing: those writes come from the system itself (the seed, internal
 // callers), not from a person.
-func Record(ctx context.Context, q db.Querier, action, target string, detail any) error {
+func Record(ctx context.Context, tx pgx.Tx, action, target string, detail any) error {
 	actor, ok := ActorFrom(ctx)
 	if !ok {
 		return nil
 	}
-	return Write(ctx, q, actor, action, target, detail)
+	return Write(ctx, tx, actor, action, target, detail)
 }

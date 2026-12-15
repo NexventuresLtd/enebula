@@ -44,7 +44,7 @@ func TestWrite(t *testing.T) {
 		Count  int       `json:"count"`
 	}
 	in := detail{Kind: "station", Target: uuid.New(), Count: 2}
-	require.NoError(t, audit.Write(ctx, pool, actor, "qr.issue", "station:"+in.Target.String(), in))
+	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Write(ctx, tx, actor, "qr.issue", "station:"+in.Target.String(), in) }))
 
 	r := lastRow(t, pool)
 	require.NotNil(t, r.actor)
@@ -61,7 +61,7 @@ func TestWrite(t *testing.T) {
 func TestWrite_SystemActorAndEmptyDetail(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := context.Background()
-	require.NoError(t, audit.Write(ctx, pool, uuid.Nil, "system.reconcile", "payments", nil))
+	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Write(ctx, tx, uuid.Nil, "system.reconcile", "payments", nil) }))
 	r := lastRow(t, pool)
 	assert.Nil(t, r.actor, "uuid.Nil is the system: actor_id NULL")
 	assert.Nil(t, r.role)
@@ -84,7 +84,7 @@ func TestWrite_InCallerTransaction(t *testing.T) {
 func TestWrite_Refuses(t *testing.T) {
 	pool := dbtest.New(t)
 	ctx := context.Background()
-	assert.Error(t, audit.Write(ctx, pool, uuid.Nil, "", "t", nil), "action required")
-	assert.Error(t, audit.Write(ctx, pool, uuid.Nil, "a", "", nil), "target required")
-	assert.Error(t, audit.Write(ctx, pool, uuid.Nil, "a", "t", func() {}), "detail must marshal")
+	assert.Error(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Write(ctx, tx, uuid.Nil, "", "t", nil) }), "action required")
+	assert.Error(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Write(ctx, tx, uuid.Nil, "a", "", nil) }), "target required")
+	assert.Error(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Write(ctx, tx, uuid.Nil, "a", "t", func() {}) }), "detail must marshal")
 }

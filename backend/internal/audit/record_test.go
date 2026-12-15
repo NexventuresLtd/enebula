@@ -5,10 +5,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/enebula/charge/internal/audit"
+	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/db/dbtest"
 )
 
@@ -23,7 +25,7 @@ func TestRecord_ActorFromContext(t *testing.T) {
 
 	_, ok := audit.ActorFrom(ctx)
 	assert.False(t, ok)
-	require.NoError(t, audit.Record(ctx, pool, "station.update", "station:x", nil))
+	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Record(ctx, tx, "station.update", "station:x", nil) }))
 	var n int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs`).Scan(&n))
 	assert.Zero(t, n, "no actor, no row")
@@ -32,7 +34,7 @@ func TestRecord_ActorFromContext(t *testing.T) {
 	got, ok := audit.ActorFrom(actx)
 	require.True(t, ok)
 	assert.Equal(t, actor, got)
-	require.NoError(t, audit.Record(actx, pool, "station.update", "station:x", map[string]any{"fields": []string{"name"}}))
+	require.NoError(t, db.WithTx(ctx, pool, func(tx pgx.Tx) error { return audit.Record(actx, tx, "station.update", "station:x", map[string]any{"fields": []string{"name"}}) }))
 	r := lastRow(t, pool)
 	require.NotNil(t, r.actor)
 	assert.Equal(t, actor, *r.actor)
