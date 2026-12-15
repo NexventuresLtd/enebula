@@ -187,9 +187,9 @@ func Mount(s *Service) server.Mount {
 
 // Common API errors.
 var (
-	errNotFound    = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that.")
-	errForbidden   = httpx.NewError(http.StatusForbidden, "forbidden", "You do not have access to this.")
-	errBadReason   = httpx.NewError(http.StatusUnprocessableEntity, "reason_required",
+	errNotFound  = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that.")
+	errForbidden = httpx.NewError(http.StatusForbidden, "forbidden", "You do not have access to this.")
+	errBadReason = httpx.NewError(http.StatusUnprocessableEntity, "reason_required",
 		"Give a reason of 3 to 200 characters; it is kept in the audit trail.")
 	errNoPrincipal = errors.New("admin: route reached without an authenticated principal")
 )

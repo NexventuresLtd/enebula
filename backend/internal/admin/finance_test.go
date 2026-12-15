@@ -15,22 +15,20 @@ import (
 )
 
 // TestRevenueNotConfusedWithPaymentVolume: a 5000 RWF top-up and a 432 RWF
-// charge are 5000 of payment volume, 432 of recognized revenue and 4568 owed
-// to the customer (wallet liability).
+// charge (1234 Wh at 350 RWF/kWh, through the real session path) are 5000 of
+// payment volume, 432 of recognized revenue and 4568 owed to the customer
+// (wallet liability).
 func TestRevenueNotConfusedWithPaymentVolume(t *testing.T) {
 	e := newEnv(t)
 	s := e.site("Finance Hotel")
 	u, w, _ := e.customer()
-	p := e.payment(u, 5000, "successful", now.Add(-2*time.Hour))
-	e.credit(p, w, 5000)
-	sess := e.session(sessionRow{user: u, connector: s.connectors[0].ID, state: "completed", energyWh: 1234, costRWF: 432,
-		startedAt: ptr(now.Add(-time.Hour)), stoppedAt: ptr(now.Add(-30 * time.Minute))})
-	e.charge(w, sess, 432)
-	// Noise that must not count: a pending and a failed payment, an active session's running cost.
+	e.topUp(u, w, 5000)
+	e.completed(s, u, 1234)
+	require.EqualValues(t, 4568, e.balance(w).Total)
+	// Noise that must not count: a pending and a failed payment, a running
+	// session's ticks.
 	e.payment(u, 9000, "pending", now)
 	e.payment(u, 7000, "failed", now)
-	refunded := e.payment(u, 6000, "refunded", now)
-	_ = refunded
 
 	r := e.do(http.MethodGet, "/api/v1/admin/finance/summary", e.admin(), nil)
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
@@ -39,8 +37,15 @@ func TestRevenueNotConfusedWithPaymentVolume(t *testing.T) {
 	assert.EqualValues(t, 1, d["successful_payments"])
 	assert.EqualValues(t, 432, d["recognized_revenue_rwf"])
 	assert.EqualValues(t, 1, d["completed_sessions"])
+	assert.EqualValues(t, 1234, d["energy_wh"])
 	assert.EqualValues(t, 4568, d["wallet_liabilities_rwf"])
-	assert.EqualValues(t, 6000, d["refunds_rwf"])
+	assert.EqualValues(t, 0, d["refunds_rwf"])
+
+	// The dashboard agrees: revenue is recognized, not paid in.
+	r = e.do(http.MethodGet, "/api/v1/admin/dashboard", e.admin(), nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.EqualValues(t, 432, r.data()["revenue_today_rwf"])
+	assert.EqualValues(t, 432, r.data()["revenue_month_rwf"])
 
 	// A date range narrows the flows (not the liability, a point-in-time figure).
 	r = e.do(http.MethodGet, "/api/v1/admin/finance/summary?from=2026-12-15&to=2026-12-20", e.admin(), nil)
@@ -56,6 +61,37 @@ func TestRevenueNotConfusedWithPaymentVolume(t *testing.T) {
 
 	r = e.do(http.MethodGet, "/api/v1/admin/finance/summary", e.token(identity.RoleSupportAgent, nil), nil)
 	assert.Equal(t, http.StatusForbidden, r.status, "support agents do not see finance")
+}
+
+// A shortfall the wallet could not cover is not revenue; a refund of a
+// top-up already spent (R67: the credit is not reversed, the wallet is never
+// driven negative) is shown as a refund and a refund shortfall, and flagged
+// by the reconciliation.
+func TestFinance_UnbilledAndRefundAfterSpend(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Refund Hotel")
+	u, w, _ := e.customer()
+	p := e.topUp(u, w, 5000)
+	e.completed(s, u, 1234)
+	e.session(sessionRow{user: u, connector: s.connectors[1].ID, state: "completed", energyWh: 2000, costRWF: 700,
+		stoppedAt: ptr(now)})
+	e.exec(`UPDATE charging_sessions SET unbilled_rwf = 700 WHERE energy_wh = 2000`)
+	// The provider refunded the collection after the customer spent part of it.
+	e.exec(`UPDATE payments SET status = 'refunded', status_changed_at = $2 WHERE id = $1`, p, now)
+
+	r := e.do(http.MethodGet, "/api/v1/admin/finance/summary", e.admin(), nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	d := r.data()
+	assert.EqualValues(t, 432, d["recognized_revenue_rwf"], "the unbilled 700 is not revenue")
+	assert.EqualValues(t, 700, d["unbilled_rwf"])
+	assert.EqualValues(t, 0, d["payment_volume_rwf"], "a refunded top-up is not volume")
+	assert.EqualValues(t, 5000, d["refunds_rwf"])
+	assert.EqualValues(t, 5000, d["refund_shortfall_rwf"])
+	assert.EqualValues(t, 4568, d["wallet_liabilities_rwf"])
+
+	r = e.do(http.MethodGet, "/api/v1/admin/finance/reconciliation", e.admin(), nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	assert.Equal(t, map[string]int{"refund_not_reversed": 1}, reasons(r))
 }
 
 func reasons(r resp) map[string]int {

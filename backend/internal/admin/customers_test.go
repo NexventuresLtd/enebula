@@ -11,6 +11,7 @@ import (
 
 	"github.com/enebula/charge/internal/admin"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/wallet"
 )
@@ -159,6 +160,15 @@ func TestSuspendedCustomerCannotAuthorize(t *testing.T) {
 	require.Len(t, rows, 1)
 	assert.Equal(t, actor.String(), rows[0]["actor_id"])
 	assert.Equal(t, "Chargeback fraud", rows[0]["detail"].(map[string]any)["reason"])
+
+	// The sessions service refuses to authorize a charge for the suspended
+	// customer (the per-request check covers the HTTP route too).
+	s := e.site("Suspended Hotel")
+	e.online(s.charger, 0, "Available")
+	_, err := e.ss.Authorize(e.ctx, sessions.AuthorizeInput{UserID: u, ConnectorID: s.connectors[0].ID, PIN: "1234",
+		IdempotencyKey: uuid.NewString()})
+	assert.ErrorIs(t, err, sessions.ErrAccountSuspended)
+	assert.Zero(t, e.count(`SELECT count(*) FROM charging_sessions WHERE user_id = $1`, u))
 
 	r = e.do(http.MethodPost, "/api/v1/admin/customers/"+u.String()+"/suspend", tok, map[string]any{"reason": "again"})
 	assert.Equal(t, http.StatusConflict, r.status)

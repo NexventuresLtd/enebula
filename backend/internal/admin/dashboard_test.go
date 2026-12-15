@@ -90,3 +90,42 @@ func TestDashboard_Counts(t *testing.T) {
 	r = e.do(http.MethodGet, "/api/v1/admin/dashboard", e.token(identity.RoleSupportAgent, nil), nil)
 	assert.Equal(t, http.StatusOK, r.status)
 }
+
+// Day and month are Kigali periods (UTC+2) computed on the injected clock: at
+// 22:30 UTC it is already the next day (and, on the last day of a month, the
+// next month) in Kigali.
+func TestDashboard_KigaliBoundariesAt2230UTC(t *testing.T) {
+	e := newEnv(t)
+	s := e.site("Boundary Hotel")
+	u, _, _ := e.customer()
+	at := time.Date(2026, 11, 30, 22, 30, 0, 0, time.UTC) // 1 Dec 00:30 in Kigali
+	e.clk.Set(at)
+	kigaliMidnight := time.Date(2026, 11, 30, 22, 0, 0, 0, time.UTC)
+	stopped := func(t time.Time, cost int64) {
+		e.session(sessionRow{user: u, connector: s.connectors[0].ID, state: "completed", energyWh: cost, costRWF: cost,
+			startedAt: ptr(t.Add(-time.Minute)), stoppedAt: ptr(t), createdAtAt: t.Add(-time.Hour)})
+	}
+	stopped(kigaliMidnight, 10)                                  // 1 Dec 00:00 Kigali: today and this month
+	stopped(at.Add(-time.Minute), 20)                            // 1 Dec 00:29 Kigali: today
+	stopped(kigaliMidnight.Add(-time.Second), 400)               // 30 Nov 23:59:59 Kigali: last month
+	stopped(time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC), 800) // 30 Nov in both zones: neither
+
+	r := e.do(http.MethodGet, "/api/v1/admin/dashboard", e.admin(), nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	d := r.data()
+	assert.Equal(t, kigaliMidnight.Format(time.RFC3339), d["day_start"])
+	assert.Equal(t, kigaliMidnight.Format(time.RFC3339), d["month_start"], "1 Dec 00:00 Kigali")
+	assert.EqualValues(t, 30, d["revenue_today_rwf"])
+	assert.EqualValues(t, 30, d["revenue_month_rwf"])
+	assert.EqualValues(t, 30, d["energy_today_wh"])
+
+	// Mid-month at 22:30 UTC: the day has turned, the month has not.
+	at = time.Date(2026, 12, 14, 22, 30, 0, 0, time.UTC) // 15 Dec 00:30 Kigali
+	e.clk.Set(at)
+	r = e.do(http.MethodGet, "/api/v1/admin/dashboard", e.admin(), nil)
+	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
+	d = r.data()
+	assert.Equal(t, time.Date(2026, 12, 14, 22, 0, 0, 0, time.UTC).Format(time.RFC3339), d["day_start"])
+	assert.EqualValues(t, 0, d["revenue_today_rwf"])
+	assert.EqualValues(t, 30, d["revenue_month_rwf"], "December so far")
+}
