@@ -124,6 +124,40 @@ export interface Organization {
   enabled: boolean
 }
 
+export interface Agreement {
+  id: string
+  station_id: string | null
+  model: 'revenue_share' | 'host_fee' | 'hybrid'
+  revenue_share_bps: number
+  energy_buy_price_rwf_kwh: number
+  host_fee_per_session_rwf: number
+  vat_bps: number
+  valid_from: string
+  valid_to: string | null
+}
+
+export type TariffScope = 'organization' | 'station' | 'connector'
+
+export interface TariffVersion {
+  id: string
+  sell_per_kwh: number
+  vat_bps: number
+  tax_inclusive: boolean
+  max_session_minutes: number
+  max_session_wh: number
+  valid_from: string
+  valid_to: string | null
+}
+
+export interface Tariff {
+  id: string
+  name: string
+  scope: TariffScope
+  target_id: string
+  enabled: boolean
+  versions?: TariffVersion[]
+}
+
 export interface Member {
   id: string
   email: string

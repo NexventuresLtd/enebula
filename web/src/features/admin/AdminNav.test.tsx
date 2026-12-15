@@ -28,10 +28,11 @@ describe('AdminNav', () => {
     await screen.findByText('Revenue today')
     expect(names()).toEqual(['Dashboard', 'Stations', 'Chargers', 'Sessions', 'Alerts', 'Payments', 'Audit log'])
     unmount()
-    signInAs('super_admin', ['chargers:read', 'finance:read', 'audit:read', 'customers:read', 'orgs:write'])
+    signInAs('super_admin', ['chargers:read', 'finance:read', 'audit:read', 'customers:read', 'orgs:write', 'tariffs:write'])
     renderApp('/admin')
     await screen.findByText('Revenue today')
     expect(names()).toContain('Organizations')
+    expect(names()).toContain('Tariffs')
     expect(names()).toContain('Customers')
   })
 

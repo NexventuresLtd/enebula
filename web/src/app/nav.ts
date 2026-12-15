@@ -17,7 +17,9 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: '/admin/alerts', labelKey: 'nav.alerts', permission: 'chargers:read' },
   { to: '/admin/payments', labelKey: 'nav.payments', permission: 'finance:read' },
   { to: '/admin/customers', labelKey: 'nav.customers', permission: 'customers:read' },
-  { to: '/admin/organizations', labelKey: 'nav.organizations', permission: 'orgs:write' },
+  // Every role with orgs:write also holds tariffs:write (agreements live here); adding accounts needs orgs:write.
+  { to: '/admin/organizations', labelKey: 'nav.organizations', permission: 'tariffs:write' },
+  { to: '/admin/tariffs', labelKey: 'nav.tariffs', permission: 'tariffs:write' },
   { to: '/admin/audit', labelKey: 'nav.audit', permission: 'audit:read' },
 ]
 

@@ -27,6 +27,8 @@ export function adminError(t: TFunction, err: unknown): string {
     if (err.code === 'insufficient_funds' && typeof err.details.held_rwf === 'number' && typeof err.details.available_rwf === 'number') {
       return t('admin.errors.insufficient_funds_detail', { held: err.details.held_rwf, available: err.details.available_rwf })
     }
+    // Which value is wrong is only in the server's own (English) sentence.
+    if (err.code === 'validation_error' && err.message && err.message !== err.code) return `${t(key)} ${err.message}`
     if (i18n.exists(key)) return t(key)
   }
   return errorMessage(t, err)
