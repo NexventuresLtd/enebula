@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
+import { Download } from 'lucide-react'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
@@ -82,10 +83,10 @@ function Content({ receipt }: { receipt: ReceiptDto }) {
       )}
       <Card>
         <Kpi label={t('receipt.total')} {...formatRwfParts(receipt.total_rwf, lng)} />
-        <dl className="mt-3 divide-y divide-slate-100">
+        <dl className="mt-3 divide-y divide-slate-200/70">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 py-2">
-              <dt className="text-sm text-slate-500">{k}</dt>
+              <dt className="text-sm text-slate-600">{k}</dt>
               <dd className="tabular text-right text-sm font-semibold break-words text-slate-900">{v}</dd>
             </div>
           ))}
@@ -95,6 +96,7 @@ function Content({ receipt }: { receipt: ReceiptDto }) {
       <div className="mt-5">
         <FormError>{error}</FormError>
         <Button block busy={busy} onClick={() => void download()}>
+          {!busy && <Download aria-hidden="true" />}
           {busy ? t('receipt.preparingPdf') : t('receipt.downloadPdf')}
         </Button>
       </div>

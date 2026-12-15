@@ -27,7 +27,7 @@ export interface StationListProps {
 /** A placeholder in the shape of a station card. */
 function CardSkeleton() {
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+    <div className="space-y-3 glass-card rounded-2xl p-4">
       <Skeleton className="h-5 w-2/3" />
       <Skeleton className="h-4 w-1/2" />
       <Skeleton className="h-4 w-full" />
@@ -74,7 +74,7 @@ export function StationList(p: StationListProps) {
   }
   return (
     <div>
-      <ul aria-label={t('map.panel')} className="space-y-3">
+      <ul aria-label={t('map.panel')} className="stagger space-y-3">
         {p.stations.map((s) => (
           <li key={s.id}>
             <StationCard station={s} headingLevel={2} selected={s.id === p.selectedId} onShowOnMap={p.onShowOnMap} />

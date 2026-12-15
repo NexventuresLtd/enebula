@@ -18,7 +18,7 @@ export function BackLink({ to = '/', label }: { to?: string; label?: string }) {
           void navigate(-1)
         }
       }}
-      className={cn('mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-sm font-semibold text-brand-700 hover:underline', focusRing)}
+      className={cn('mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-sm font-semibold text-brand-800 hover:underline', focusRing)}
     >
       <ArrowLeftIcon className="size-5" />
       {label ?? t('station.backToMap')}

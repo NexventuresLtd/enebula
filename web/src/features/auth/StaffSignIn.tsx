@@ -39,11 +39,12 @@ export default function StaffSignIn() {
 
   return (
     <AuthLayout
+      hero="staff"
       title={t('auth.staffTitle')}
       subtitle={t('auth.staffSubtitle')}
       notice={
         params.get('expired') === '1' ? (
-          <p role="status" className="mb-4 rounded-lg bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
+          <p role="status" className="mb-4 rounded-xl bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
             {t('auth.sessionEnded')}
           </p>
         ) : null

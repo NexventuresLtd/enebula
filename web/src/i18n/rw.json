@@ -19,8 +19,6 @@
     "refresh": "Vugurura",
     "optional": "(si ngombwa)",
     "dismiss": "Funga",
-    "comingSoon": "Bizaza mu cyiciro gikurikira",
-    "comingSoonHint": "Uru rupapuro ruri muri gahunda ya porogaramu kandi ruzubakwa mu cyiciro gikurikira.",
     "notFoundTitle": "Urupapuro ntirwabonetse",
     "notFoundBody": "Urupapuro ushaka ntiruhari cyangwa rwimuwe.",
     "goHome": "Jya ahabanza",
@@ -77,7 +75,10 @@
     "terms": "Amabwiriza n'Amasezerano",
     "privacy": "Politiki y'Ibanga",
     "signOut": "Sohoka",
-    "signIn": "Injira"
+    "signIn": "Injira",
+    "changePassword": "Hindura ijambo ry'ibanga",
+    "changePasswordHint": "Ibindi bikoresho byawe bivanwa muri konti iyo ubitse.",
+    "changePasswordDone": "Ijambo ry'ibanga ryabitswe. Ibindi bikoresho byawe byavanywe muri konti."
   },
   "auth": {
     "signInTitle": "Injira",
@@ -139,7 +140,17 @@
     "confirmPasswordLabel": "Subiramo ijambo ry'ibanga rishya",
     "passwordMismatch": "Amagambo y'ibanga yombi ntahuye.",
     "savePassword": "Bika ijambo ry'ibanga",
-    "savingPassword": "Kubika…"
+    "savingPassword": "Kubika…",
+    "hero": {
+      "customerTitle": "Shyira umuriro mu modoka yawe y'amashanyarazi mu Rwanda hose",
+      "customer1": "Reba ku ikarita imashini ziri ubusa ako kanya",
+      "customer2": "Ishyura ukoresheje ikofi yawe, wuzuza na mobile money",
+      "customer3": "Kurikirana umuriro n'ikiguzi mu gihe ushyiramo",
+      "staffTitle": "Urusobe rwose ahantu hamwe",
+      "staff1": "Uko buri mashini na buri cyuma bihagaze ako kanya",
+      "staff2": "Amafaranga yinjiye, ubwishyu n'umuriro, umunsi ku munsi",
+      "staff3": "Impuruza zikeneye gukurikiranwa, zikimara kuba"
+    }
   },
   "errors": {
     "generic": "Habaye ikibazo.",
@@ -168,7 +179,8 @@
     "password_change_required": "Hitamo ijambo ry'ibanga rishya kugira ngo ukomeze.",
     "invalid_current_password": "Ijambo ry'ibanga risanzwe si ryo.",
     "current_password_required": "Andika ijambo ry'ibanga risanzwe.",
-    "password_unchanged": "Ijambo ry'ibanga rishya rigomba kuba rinyuranye n'irisanzwe."
+    "password_unchanged": "Ijambo ry'ibanga rishya rigomba kuba rinyuranye n'irisanzwe.",
+    "password_managed": "Ijambo ry'ibanga ry'iyi konti rishyirwa mu igenamiterere rya seriveri. Saba ushinzwe seriveri kurihindura."
   },
   "states": {
     "loadFailed": "Ntibyashobotse kuboneka.",
@@ -182,7 +194,6 @@
     "station": "Sitasiyo",
     "qr": "Imashini ishyira umuriro",
     "scan": "Sikana imashini",
-    "scanHint": "Sikana kode ya QR iri ku mashini kugira ngo utangire. Gusikana ukoresheje kamera bizaza mu cyiciro gikurikira.",
     "wallet": "Konti",
     "topup": "Shyira amafaranga kuri konti",
     "charge": "Tangira gushyira umuriro",

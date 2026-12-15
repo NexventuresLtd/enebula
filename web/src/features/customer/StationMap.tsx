@@ -183,7 +183,7 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
       {/* Told, not forced: after a few failed tiles a polite notice offers the standard map; nothing switches by itself. */}
       <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-3 bottom-16 z-[1100]">
         {tileErrors >= TILE_ERROR_LIMIT && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-warning-600/30 bg-warning-50 px-3 py-2 text-sm text-warning-800 shadow-md">
+          <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-warning-600/30 bg-warning-50 px-3 py-2 text-sm text-warning-800 shadow-md">
             <p className="min-w-0 flex-[1_1_12rem]">{t(layer === 'satellite' ? 'map.tilesFailedSatellite' : 'map.tilesFailedMap')}</p>
             {layer === 'satellite' && (
               <Button variant="outline" className="text-sm" onClick={() => {

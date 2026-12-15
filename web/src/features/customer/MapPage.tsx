@@ -93,9 +93,9 @@ export default function MapPage() {
       aria-pressed={view === v}
       onClick={() => setView(v)}
       className={cn(
-        'inline-flex min-h-11 items-center gap-1.5 px-3 text-sm font-semibold',
-        view === v ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 hover:bg-slate-50',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600',
+        'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors duration-150',
+        view === v ? 'bg-brand-700 text-white' : 'text-slate-700 hover:bg-white/80',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700',
       )}
     >
       <Icon className="size-5" />
@@ -104,11 +104,11 @@ export default function MapPage() {
   )
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] bg-white md:grid-cols-[26rem_minmax(0,1fr)]">
+    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[26rem_minmax(0,1fr)]">
       <h1 className="sr-only">{t('pages.map')}</h1>
 
       {/* Search, filters and where-am-I */}
-      <div className="space-y-2 border-b border-slate-200 bg-white p-3 md:col-start-1 md:row-start-1">
+      <div className="space-y-2 border-b border-slate-200/70 bg-white/60 p-3 md:col-start-1 md:row-start-1">
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <label htmlFor="station-search" className="sr-only">
@@ -148,7 +148,7 @@ export default function MapPage() {
                 {t('map.myLocation')}
               </Button>
             )}
-            <div role="group" aria-label={t('map.view')} className="inline-flex divide-x divide-slate-300 overflow-hidden rounded-lg border border-slate-300 md:hidden">
+            <div role="group" aria-label={t('map.view')} className="inline-flex gap-1 rounded-xl bg-slate-900/5 p-1 md:hidden">
               {toggle('map', t('map.viewMap'), MapIcon)}
               {toggle('list', t('map.viewList'), ListIcon)}
             </div>
@@ -163,7 +163,7 @@ export default function MapPage() {
       <section
         ref={listRef}
         aria-label={t('map.panel')}
-        className={cn('min-h-0 overflow-y-auto bg-slate-50 p-3 md:col-start-1 md:row-start-2 md:block md:border-r md:border-slate-200', view === 'list' ? 'block' : 'hidden')}
+        className={cn('min-h-0 overflow-y-auto p-3 md:col-start-1 md:row-start-2 md:block md:border-r md:border-slate-200/70', view === 'list' ? 'block' : 'hidden')}
       >
         <StationList
           stations={list.stations}
@@ -195,7 +195,7 @@ export default function MapPage() {
             fitToken={fitToken}
           />
         </div>
-        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-slate-200 bg-white p-3 md:hidden">
+        <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-slate-200/70 p-3 md:hidden">
           {selected ? (
             <div aria-label={t('map.selectedStation')} role="group">
               <StationCard station={selected} variant="compact" selected headingLevel={2} />

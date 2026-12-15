@@ -1,7 +1,9 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { Wallet, Zap } from 'lucide-react'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
+import { HistoryIcon } from '../../components/icons'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
@@ -55,6 +57,7 @@ export default function History() {
   } else if (sessions.length === 0) {
     body = (
       <EmptyState
+        icon={HistoryIcon}
         title={t('history.empty')}
         action={
           <ButtonLink to="/" variant="outline">
@@ -66,22 +69,29 @@ export default function History() {
   } else {
     body = (
       <>
-        <ul aria-label={t('history.listLabel')} className="space-y-3">
+        <ul aria-label={t('history.listLabel')} className="stagger space-y-3">
           {sessions.map((s) => {
             const phase = phaseOf(s.state)
             return (
               <li key={s.id}>
-                <Card className="p-4">
+                <Card lift className="p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-semibold text-navy-900">{s.station.name}</p>
                       <p className="text-sm text-slate-600">{t('station.connectorNo', { number: s.connector.number })}</p>
-                      {s.started_at && <p className="tabular text-xs text-slate-500">{formatDateTime(s.started_at, lng)}</p>}
+                      {s.started_at && <p className="tabular text-xs text-slate-600">{formatDateTime(s.started_at, lng)}</p>}
                     </div>
                     <Badge tone={TONE[phase]}>{t(`session.state.${phase}`)}</Badge>
                   </div>
-                  <p className="tabular mt-2 text-sm text-slate-800">
-                    <span>{formatKwh(s.energy_wh, lng)}</span> · <span>{formatRwf(s.cost_rwf, lng)}</span>
+                  <p className="tabular mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 font-semibold text-navy-900">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Zap aria-hidden="true" className="size-4 text-brand-800" />
+                      <span>{formatKwh(s.energy_wh, lng)}</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Wallet aria-hidden="true" className="size-4 text-azure-700" />
+                      <span>{formatRwf(s.cost_rwf, lng)}</span>
+                    </span>
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <ButtonLink to={sessionPath(s.id)} variant="outline" size="sm">

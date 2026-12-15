@@ -30,14 +30,14 @@ export function MapLayerSwitch({
   return (
     <fieldset className={cn('m-0 min-w-0 border-0 p-0', className)}>
       <legend className="sr-only">{t('map.layerLabel')}</legend>
-      <div className="inline-flex divide-x divide-slate-300 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-md">
+      <div className="glass inline-flex gap-1 overflow-hidden rounded-xl p-1">
         {LAYERS.map(({ value: layer, label }) => (
           <label
             key={layer}
             className={cn(
-              'relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center px-3 text-sm font-semibold',
-              'text-slate-700 hover:bg-slate-50 has-[:checked]:bg-brand-700 has-[:checked]:text-white has-[:checked]:hover:bg-brand-700',
-              'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand-600',
+              'relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg px-3 text-sm transition-colors duration-150 font-semibold',
+              'text-slate-700 hover:bg-white/80 has-[:checked]:bg-brand-700 has-[:checked]:text-white has-[:checked]:hover:bg-brand-700',
+              'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand-700',
             )}
           >
             <input ref={radioRef?.[layer]} type="radio" name={name} value={layer} checked={value === layer} onChange={() => onChange(layer)} className="sr-only" />

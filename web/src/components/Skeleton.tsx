@@ -3,7 +3,7 @@ import { cn } from '../lib/cn'
 
 /** A grey placeholder block in the shape of the content being loaded. */
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn('animate-pulse rounded-md bg-slate-200', className ?? 'h-4 w-full')} />
+  return <div aria-hidden="true" className={cn('animate-shimmer rounded-lg bg-linear-to-r from-navy-100 via-white to-navy-100 bg-[length:200%_100%]', className ?? 'h-4 w-full')} />
 }
 
 /** A labelled loading block: screen readers hear "Loading…". */

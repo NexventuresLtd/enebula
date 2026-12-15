@@ -115,7 +115,7 @@ function OpenFilterSheet({ filters, hasLocation, onApply, onClearAll, onClose }:
           <label htmlFor={`${id}-now`} className="block text-sm font-semibold text-slate-800">
             {t('filters.availableNow')}
           </label>
-          <p id={`${id}-now-hint`} className="text-xs text-slate-500">
+          <p id={`${id}-now-hint`} className="text-xs text-slate-600">
             {t('filters.availableNowHint')}
           </p>
         </div>

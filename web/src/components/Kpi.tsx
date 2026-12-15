@@ -3,18 +3,19 @@ import { cn } from '../lib/cn'
 
 /**
  * A big figure with its label above and its unit after it in smaller, muted
- * text ("AVAILABLE TO CHARGE / 10,500 RWF"). Numbers are tabular.
+ * text ("AVAILABLE TO CHARGE / 10,500 RWF"). Numbers are tabular. `inverse`
+ * for the dark brand panel.
  */
-export function Kpi({ label, value, unit, className }: { label: ReactNode; value: ReactNode; unit?: ReactNode; className?: string }) {
+export function Kpi({ label, value, unit, inverse, className }: { label: ReactNode; value: ReactNode; unit?: ReactNode; inverse?: boolean; className?: string }) {
   return (
     <div className={className}>
-      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
-      <p className={cn('tabular mt-1 text-3xl font-bold text-navy-900')}>
+      <p className={cn('text-xs font-semibold uppercase tracking-wider', inverse ? 'text-slate-200' : 'text-slate-600')}>{label}</p>
+      <p className={cn('tabular mt-1.5 text-3xl leading-tight font-bold tracking-tight', inverse ? 'text-white' : 'text-navy-900')}>
         {value}
         {unit && (
           <>
             {' '}
-            <span className="text-base font-medium text-slate-500">{unit}</span>
+            <span className={cn('text-base font-medium tracking-normal', inverse ? 'text-slate-200' : 'text-slate-600')}>{unit}</span>
           </>
         )}
       </p>

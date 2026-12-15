@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
+import { Backdrop } from '../components/Backdrop'
 import { ErrorState } from '../components/ErrorState'
 import { Spinner } from '../components/Spinner'
 import { safeNext } from '../lib/auth'
@@ -12,7 +13,7 @@ import { areaForRole, homeFor, signInPathFor, type Area } from './roles'
 export function SessionPending() {
   const { t } = useTranslation()
   return (
-    <div role="status" className="flex min-h-dvh items-center justify-center text-brand-700">
+    <div role="status" className="flex min-h-dvh items-center justify-center text-brand-800">
       <Spinner className="size-8" />
       <span className="sr-only">{t('common.loading')}</span>
     </div>
@@ -32,7 +33,8 @@ export function SessionUnavailable({ standalone }: { standalone?: boolean }) {
   const body = <ErrorState title={title} onRetry={() => void bootstrapSession()} />
   if (!standalone) return body
   return (
-    <main id="main" className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
+    <main id="main" className="relative isolate mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
+      <Backdrop />
       {body}
     </main>
   )

@@ -13,7 +13,7 @@ import { SessionState } from './SessionState'
 import type { AdminSession } from './types'
 import { BackLink, Row, SimulatedTag, TableSkeleton } from './ui'
 
-const link = 'text-brand-700 underline underline-offset-2'
+const link = 'text-brand-800 underline underline-offset-2'
 
 /** One session (`/admin/sessions?id=`): its figures and what staff can do with it. Polled, because commands finish later. */
 export function SessionDetail({ id }: { id: string }) {
@@ -46,7 +46,7 @@ export function SessionDetail({ id }: { id: string }) {
         actions={<SessionActions session={s} onResolved={setNote} />}
       />
       {note && (
-        <p role="status" className="mb-4 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">
+        <p role="status" className="mb-4 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800">
           {note}
         </p>
       )}

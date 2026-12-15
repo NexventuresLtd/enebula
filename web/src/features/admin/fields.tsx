@@ -32,7 +32,7 @@ export function CheckField({ label, checked, onChange, hint }: { label: string; 
         {label}
       </label>
       {hint && (
-        <p id={id} className="text-xs text-slate-500">
+        <p id={id} className="text-xs text-slate-600">
           {hint}
         </p>
       )}

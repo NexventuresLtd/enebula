@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth.store'
 import { Badge } from '../../components/Badge'
+import { Plus } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Field, TextInput } from '../../components/Field'
+import { Field, TextInput, inputClass } from '../../components/Field'
 import { FormError } from '../../components/FormError'
 import { PageHeader } from '../../components/PageHeader'
 import { useToast } from '../../components/toast-context'
@@ -59,7 +60,10 @@ export default function Stations() {
         title={t('nav.stations')}
         actions={
           canWrite ? (
-            <Button onClick={() => setPending({ kind: 'create' })}>{t('admin.station.add')}</Button>
+            <Button onClick={() => setPending({ kind: 'create' })}>
+              <Plus aria-hidden="true" />
+              {t('admin.station.add')}
+            </Button>
           ) : undefined
         }
       />
@@ -76,7 +80,7 @@ export default function Stations() {
                 cell: (r) => (
                   <>
                     <span className="font-semibold text-navy-900">{r.name}</span>
-                    <div className="text-xs text-slate-500">{r.address}</div>
+                    <div className="text-xs text-slate-600">{r.address}</div>
                   </>
                 ),
               },
@@ -119,7 +123,7 @@ export default function Stations() {
           <>
             <Field label={t('admin.station.org')}>
               {(c) => (
-                <select {...c} className="block min-h-11 w-full rounded-lg border border-slate-500 bg-white px-3 py-2.5 text-base" value={form.organization_id} onChange={(e) => setForm({ ...form, organization_id: e.target.value })}>
+                <select {...c} className={inputClass} value={form.organization_id} onChange={(e) => setForm({ ...form, organization_id: e.target.value })}>
                   <option value="">{t('admin.station.chooseOrg')}</option>
                   {(orgs.data ?? []).map((o) => (
                     <option key={o.id} value={o.id}>

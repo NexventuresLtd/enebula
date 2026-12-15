@@ -22,7 +22,7 @@ describe('Payments', () => {
     expect(await screen.findByText(/1 differences found/)).toHaveAttribute('role', 'alert')
     expect(screen.getByText('Payment without credit')).toHaveClass('text-danger-700')
     expect(screen.getByText('EBC-AB12CD34EF')).toBeInTheDocument()
-    const volume = screen.getAllByText('Payment volume')[0]!.closest('div')!.parentElement!
+    const volume = (await screen.findAllByText('Payment volume'))[0]!.closest('div')!.parentElement!
     expect(within(volume).getByText('5,000')).toBeInTheDocument()
     const revenue = screen.getAllByText('Recognised revenue')[0]!.closest('div')!.parentElement!
     expect(within(revenue).getByText('432')).toBeInTheDocument()

@@ -14,7 +14,7 @@
     "total": "Yose hamwe",
     "formula": "Yose hamwe ni amafaranga y'umuriro asubizwa, hiyongereho ay'ubukode n'igice cyawe cy'inyungu.",
     "simulated": "BYIGISHIJWE",
-    "simulatedPart": "Muri yose, {{amount}} aturuka kuri gahunda {{count}} z'igerageza.",
+    "simulatedPart": "Ntibibarwa muri iki giteranyo: {{amount}} bya gahunda {{count}} z'igerageza.",
     "noChargers": "Nta cyuma gishyiramo umuriro kirabaho.",
     "noSessions": "Nta gahunda iraboneka.",
     "connectorNo": "Icomeka {{number}}",

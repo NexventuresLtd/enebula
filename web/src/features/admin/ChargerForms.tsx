@@ -92,7 +92,7 @@ export function NewChargerDialog({ onClose, onCreated }: { onClose: () => void; 
       <CheckField label={t('admin.charger.simulatedField')} hint={t('admin.charger.simulatedHint')} checked={f.simulated} onChange={(v) => setF({ ...f, simulated: v })} />
       <TextField label={t('admin.charger.rated')} inputMode="decimal" value={f.rated} error={f.rated !== '' && rated === null && t('admin.charger.ratedInvalid')} onChange={(v) => setF({ ...f, rated: v })} />
       {rows.map((r, i) => (
-        <fieldset key={r.key} className="mb-4 rounded-lg border border-slate-200 p-3">
+        <fieldset key={r.key} className="mb-4 rounded-xl border border-slate-200 p-3">
           <legend className="px-1 text-sm font-semibold text-navy-900">{t('admin.charger.connectorNo', { number: r.no })}</legend>
           <ConnectorFields value={r} numberError={!numberOk(i)} onChange={(over) => setRow(r.key, over)} hint={t('admin.charger.maxPowerHint')} />
           {rows.length > 1 && (

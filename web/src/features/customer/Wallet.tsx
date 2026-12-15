@@ -1,9 +1,12 @@
+import { ArrowDownLeft, Plus, ReceiptText, Scale, Undo2, Zap, type LucideIcon } from 'lucide-react'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
+import { Cable } from '../../components/Cable'
 import { Card, SectionHeader } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
+import { IconTile, type TileTone } from '../../components/IconTile'
 import { Kpi } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock, Skeleton } from '../../components/Skeleton'
@@ -13,21 +16,30 @@ import type { LedgerEntryDto } from './chargingTypes'
 import { SetPasswordBanner, VerifyBanner } from './AccountBanners'
 import { useLedger, useWallet } from './useWallet'
 
-const KNOWN_TYPES = new Set(['deposit', 'charge', 'refund', 'reversal', 'adjustment'])
+type EntryType = 'deposit' | 'charge' | 'refund' | 'reversal' | 'adjustment' | 'other'
+const ENTRY_ICON: Record<EntryType, { icon: LucideIcon; tone: TileTone }> = {
+  deposit: { icon: ArrowDownLeft, tone: 'brand' },
+  charge: { icon: Zap, tone: 'navy' },
+  refund: { icon: Undo2, tone: 'azure' },
+  reversal: { icon: Undo2, tone: 'warning' },
+  adjustment: { icon: Scale, tone: 'neutral' },
+  other: { icon: ReceiptText, tone: 'neutral' },
+}
 
 function LedgerRow({ entry, lng }: { entry: LedgerEntryDto; lng: string }) {
   const { t } = useTranslation()
-  const type = KNOWN_TYPES.has(entry.type) ? entry.type : 'other'
+  const type = Object.hasOwn(ENTRY_ICON, entry.type) ? (entry.type as EntryType) : 'other'
   return (
-    <li className="flex items-start justify-between gap-3 py-3">
-      <div className="min-w-0">
+    <li className="flex items-start gap-3 py-3">
+      <IconTile {...ENTRY_ICON[type]} />
+      <div className="min-w-0 flex-1">
         <p className="font-semibold text-slate-900">{t(`wallet.entryType.${type}`)}</p>
         {entry.note && <p className="text-sm break-words text-slate-600">{entry.note}</p>}
-        <p className="tabular text-xs text-slate-500">{formatDateTime(entry.created_at, lng)}</p>
+        <p className="tabular text-xs text-slate-600">{formatDateTime(entry.created_at, lng)}</p>
       </div>
       <div className="shrink-0 text-right">
         <p className={entry.amount < 0 ? 'tabular font-semibold text-slate-900' : 'tabular font-semibold text-brand-800'}>{formatSignedRwf(entry.amount, lng)}</p>
-        <p className="tabular text-xs text-slate-500">{t('wallet.balanceAfter', { amount: formatRwf(entry.balance_after, lng) })}</p>
+        <p className="tabular text-xs text-slate-600">{t('wallet.balanceAfter', { amount: formatRwf(entry.balance_after, lng) })}</p>
       </div>
     </li>
   )
@@ -54,32 +66,32 @@ export default function Wallet() {
       ) : (
         w && (
           <>
-            <Card>
-              <Kpi label={t('wallet.available')} {...formatRwfParts(w.balance.available, lng)} />
-              <dl className="mt-3 divide-y divide-slate-100">
+            <section className="brand-panel relative overflow-hidden rounded-3xl p-6 text-white shadow-lift">
+              <Cable flowing={false} className="pointer-events-none absolute -top-4 -right-16 w-72 opacity-60" />
+              <Kpi inverse label={t('wallet.available')} {...formatRwfParts(w.balance.available, lng)} className="relative" />
+              <dl className="relative mt-5 grid grid-cols-2 gap-4 border-t border-white/15 pt-4">
                 {(
                   [
                     [t('wallet.held'), w.balance.held],
                     [t('wallet.total'), w.balance.total],
                   ] as const
                 ).map(([k, v]) => (
-                  <div key={k} className="flex items-baseline justify-between gap-4 py-2">
-                    <dt className="text-sm text-slate-500">{k}</dt>
-                    <dd className="tabular text-sm font-semibold text-slate-900">{formatRwf(v, lng)}</dd>
+                  <div key={k}>
+                    <dt className="text-xs text-slate-200">{k}</dt>
+                    <dd className="tabular mt-0.5 font-semibold">{formatRwf(v, lng)}</dd>
                   </div>
                 ))}
               </dl>
-              <div className="mt-4">
-                <ButtonLink to="/wallet/topup" block>
-                  {t('wallet.topUp')}
-                </ButtonLink>
-              </div>
-            </Card>
+              <ButtonLink to="/wallet/topup" variant="secondary" block className="relative mt-5">
+                <Plus aria-hidden="true" />
+                {t('wallet.topUp')}
+              </ButtonLink>
+            </section>
 
             <SectionHeader>{t('wallet.pinTitle')}</SectionHeader>
             <Card>
               {w.pin_locked && (
-                <div role="status" className="mb-3 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+                <div role="status" className="mb-3 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
                   <Badge tone="warning" className="mr-2">
                     {t('wallet.locked')}
                   </Badge>
@@ -119,13 +131,13 @@ export default function Wallet() {
         <EmptyState title={t('wallet.activityEmpty')} />
       ) : (
         <Card className="py-2">
-          <ul aria-label={t('wallet.activityLabel')} className="divide-y divide-slate-100">
+          <ul aria-label={t('wallet.activityLabel')} className="divide-y divide-slate-200/70">
             {ledger.entries.map((e) => (
               <LedgerRow key={e.id} entry={e} lng={lng} />
             ))}
           </ul>
           {ledger.hasNextPage && (
-            <div className="border-t border-slate-100 pt-3 pb-2 text-center">
+            <div className="border-t border-slate-200/70 pt-3 pb-2 text-center">
               <p className="tabular mb-2 text-sm text-slate-600">{t('wallet.showing', { shown: ledger.entries.length, total: ledger.total })}</p>
               <Button variant="outline" block busy={ledger.isFetchingNextPage} onClick={ledger.fetchNextPage}>
                 {ledger.isFetchingNextPage ? t('common.loading') : t('map.loadMore')}

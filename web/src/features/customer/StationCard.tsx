@@ -4,6 +4,7 @@ import { Badge } from '../../components/Badge'
 import { Button, ButtonLink, focusRing } from '../../components/Button'
 import { cn } from '../../lib/cn'
 import { AmenityChips } from './AmenityChips'
+import { BoltIcon, DirectionsIcon, PlugIcon } from './icons'
 import { stationChargePath, stationPath } from './paths'
 import { StatusBadge } from './StatusBadge'
 import {
@@ -56,7 +57,7 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
       aria-labelledby={nameId}
       aria-current={selected ? 'true' : undefined}
       data-station-id={station.id}
-      className={cn('rounded-xl border bg-white p-4 shadow-sm', selected ? 'border-brand-600 ring-2 ring-brand-600' : 'border-slate-200')}
+      className={cn('glass-card rounded-2xl p-4 transition-shadow duration-200 hover:shadow-lift', selected && 'ring-2 ring-brand-600')}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -70,12 +71,16 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
       </div>
 
       <ul className="mt-3 space-y-1 text-sm text-slate-700">
-        <li className="font-semibold text-slate-900">
+        <li className="flex items-center gap-2 font-semibold text-slate-900">
+          <PlugIcon aria-hidden="true" className="size-4 text-brand-800" />
           {total > 0 ? t('station.availableOf', { available: countAvailable(station.connectors), total }) : t('station.noConnectors')}
         </li>
         {station.connector_types.length > 0 && <li>{station.connector_types.map((type) => t(`connectorType.${type}`, { defaultValue: type })).join(' · ')}</li>}
-        <li className="tabular">
+        <li className="tabular flex items-center gap-2">
+          <BoltIcon aria-hidden="true" className="size-4 shrink-0 text-azure-700" />
+          <span>
           {t('station.maxPower', { power: formatKw(station.max_power_kw, lng) })} · {price ?? t('station.priceUnknown')}
+          </span>
         </li>
         {full && (
           <li>
@@ -111,6 +116,7 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
       <div className="mt-4 flex flex-wrap gap-2">
         {/* R107: the card leads to charging; the details page opens only from the explicit Details button. */}
         <ButtonLink to={stationChargePath(station.id)} size="sm">
+          <BoltIcon aria-hidden="true" />
           {t('station.chargeHere')}
         </ButtonLink>
         <ButtonLink to={stationPath(station.id)} variant="outline" size="sm">
@@ -118,6 +124,7 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
         </ButtonLink>
         {directions && (
           <ButtonLink href={directions} variant="secondary" size="sm" aria-label={t('station.directionsTo', { name: station.name })}>
+            <DirectionsIcon aria-hidden="true" />
             {t('station.directions')}
           </ButtonLink>
         )}
@@ -128,7 +135,7 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
         )}
       </div>
       {geo && (
-        <a href={geo} className={cn('mt-1 inline-flex min-h-11 items-center rounded text-sm font-medium text-brand-700 underline underline-offset-4 md:hidden', focusRing)}>
+        <a href={geo} className={cn('mt-1 inline-flex min-h-11 items-center rounded text-sm font-medium text-brand-800 underline underline-offset-4 md:hidden', focusRing)}>
           {t('station.openMapsApp')}
         </a>
       )}

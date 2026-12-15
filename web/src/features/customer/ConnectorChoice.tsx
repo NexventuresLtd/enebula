@@ -14,7 +14,7 @@ export function ConnectorChoice({ connectors, hrefFor }: { connectors: readonly 
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-slate-200/70">
       {connectors.map((c) => {
         const title = connectorTitle(t, c)
         return (

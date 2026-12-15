@@ -92,14 +92,6 @@
       "warning": "Iburira",
       "critical": "Biteye ubwoba"
     },
-    "chart": {
-      "title": "Ubuzima bw'urusobe",
-      "chargers": "Ibyuma",
-      "connectors": "Ibicomeka",
-      "good": "Kuri murandasi cyangwa bihari",
-      "other": "Nta murandasi cyangwa biratwawe",
-      "summary": "Ibyuma {{online}} biri kuri murandasi, {{offline}} nta murandasi. Ibicomeka {{available}} muri {{total}} bihari."
-    },
     "charger": {
       "protocol": "Porotokole",
       "vendor": "Uwakoze n'icyitegererezo",
@@ -177,15 +169,25 @@
         "adjust": "Guhindura iki kofi?",
         "suspend": "Guhagarika uyu mukiriya?",
         "unsuspend": "Gusubiza uyu mukiriya?",
-        "pin": "Gusubiramo PIN y'uyu mukiriya?"
+        "pin": "Gusubiramo PIN y'uyu mukiriya?",
+        "password": "Gusubiramo ijambo ry'ibanga ry'uyu mukiriya?"
       },
       "dialogDesc": {
         "adjust": "Umukiriya abona \"Ihinduka rya Enebula\", ntabwo abona impamvu.",
         "suspend": "Umukiriya arasohorwa hose kandi akabuzwa.",
         "unsuspend": "Umukiriya ashobora kongera kwinjira.",
-        "pin": "PIN n'ifunga biravanwaho; umukiriya ashyiraho indi."
+        "pin": "PIN n'ifunga biravanwaho; umukiriya ashyiraho indi.",
+        "password": "Banza ugenzure usaba uwo ari we. Umukiriya arasohorwa hose, agahabwa ijambo ry'ibanga ry'agateganyo, uryerekwa rimwe gusa."
       },
-      "available": "Ahari"
+      "available": "Ahari",
+      "phoneVerified": "Nimero ya telefoni",
+      "verified": "Yemejwe",
+      "notVerified": "Ntiremezwa",
+      "password": "Ijambo ry'ibanga",
+      "passwordTemp": "Iry'agateganyo, rigomba guhindurwa yinjiye",
+      "signInLocked": "Kwinjira bifunze kugeza",
+      "resetPassword": "Subiramo ijambo ry'ibanga",
+      "passwordOnce": "Ijambo ry'ibanga ry'agateganyo, ryerekanwa rimwe gusa. Rihe umukiriya ubwawe: agomba kurihindura yongeye kwinjira."
     },
     "ledger": {
       "deposit": "Kuzuza",
@@ -281,7 +283,10 @@
       "suspendTitle": "Guhagarika {{name}}?",
       "unsuspendTitle": "Gusubiza {{name}}?",
       "suspendDesc": "Iyi konti isohorwa hose kandi igafungwa kugeza isubijwe.",
-      "unsuspendDesc": "Uyu muntu ashobora kongera kwinjira."
+      "unsuspendDesc": "Uyu muntu ashobora kongera kwinjira.",
+      "resetTitle": "Gusubiramo ijambo ry'ibanga rya {{name}}?",
+      "resetDesc": "Banza ugenzure usaba uwo ari we. Iyi konti irasohorwa hose, igahabwa ijambo ry'ibanga ry'agateganyo, uryerekwa rimwe gusa.",
+      "resetOnce": "Ijambo ry'ibanga ry'agateganyo rya {{name}}, ryerekanwa rimwe gusa. Rigomba guhindurwa yongeye kwinjira."
     },
     "audit": {
       "action": "Igikorwa",
@@ -323,7 +328,9 @@
       "tariff_conflict": "Iki gisanzwe gifite igiciro. Cyongeremo amafaranga.",
       "customer_suspended": "Uyu mukiriya yahagaritswe amaze kwemeza, gahunda ntishobora gutangizwa.",
       "cannot_suspend_self": "Ntushobora guhagarika konti yawe.",
-      "last_super_admin": "Uyu ni umuyobozi mukuru wa nyuma. Banza ushyireho undi."
+      "last_super_admin": "Uyu ni umuyobozi mukuru wa nyuma. Banza ushyireho undi.",
+      "cannot_reset_own_password": "Ku ijambo ry'ibanga ryawe, koresha \"Hindura ijambo ry'ibanga\" muri menu y'umwirondoro.",
+      "password_managed": "Ijambo ry'ibanga ry'iyi konti rishyirwa mu igenamiterere rya seriveri."
     },
     "viewAll": "Reba byose",
     "session": {
@@ -466,6 +473,20 @@
       "sessions": "Iyi dosiye ntiyuzuye: irimo gahunda 10.000 ziheruka gusa. Hitamo imimerere kugira ngo ubone urutonde ruto.",
       "recon": "Uru rutonde ntirwuzuye: herekanwa itarenze {{limit}} kuri buri mpamvu. Bikosore, hanyuma wongere ugenzure.",
       "file": "Dosiye yamanuwe ntiyuzuye. Umurongo wayo wa nyuma uvuga ibibura."
+    },
+    "trend": {
+      "title": "Iminsi 14 ishize",
+      "show": "Erekana",
+      "energy": "Umuriro",
+      "sessions": "Gahunda",
+      "revenue": "Amafaranga yinjiye",
+      "real": "Nyabyo",
+      "simulated": "Igerageza",
+      "day": "Umunsi",
+      "total": "{{value}} mu minsi 14",
+      "totalNote": "Ibikorwa nyabyo gusa.",
+      "none": "Nta gikorwa cyabaye muri iyi minsi 14.",
+      "table": "Erekana nk'imbonerahamwe"
     }
   }
 }

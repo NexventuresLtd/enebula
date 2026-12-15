@@ -4,11 +4,17 @@
  * font-sans, …). Never write literal hex values in components.
  *
  * Brand: logo green #00a735 (brand-600), navy #0b1d3a (navy-900), slate
- * neutrals (Tailwind's slate scale), white surfaces. No gradients.
+ * neutrals (Tailwind's slate scale), glass surfaces over a soft backdrop.
+ *
+ * Glass: `glass` (blurred: bars, menus, dialogs, at most a few on screen) and
+ * `glass-card` (translucent without blur: cheap, for every card in a long list).
+ * Text on glass is slate-600 or darker. Motion: `animate-*` below enter once and
+ * end at rest; prefers-reduced-motion turns all of it off.
  *
  * Contrast note: white text on brand-600 is ~3.2:1 (large/bold text only), so
- * filled buttons and links use brand-700 (#15803d, ~5:1); brand-600 is for the
- * logo, accents, focus rings and the active-tab indicator.
+ * filled buttons use brand-700 (#15803d, ~5:1). Green words use brand-800 and
+ * focus rings brand-700, because they also sit on the tinted backdrop;
+ * brand-600 is for the logo, accents and the active-tab indicator.
  */
 @theme {
   --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -41,10 +47,172 @@
   --color-warning-50: #fffbeb;
   --color-warning-600: #d97706;
   --color-warning-800: #92400e;
+
+  /* Azure: the cool accent beside the brand (simulated series in charts, info tiles). */
+  --color-azure-50: #eef5fd;
+  --color-azure-100: #d8e7fa;
+  --color-azure-600: #2a6fc9;
+  --color-azure-700: #1f57a3;
+
+  --shadow-glass: 0 0 0 1px rgb(11 29 58 / 0.05), 0 1px 2px rgb(11 29 58 / 0.04), 0 12px 28px -14px rgb(11 29 58 / 0.16);
+  --shadow-lift: 0 0 0 1px rgb(11 29 58 / 0.06), 0 2px 4px rgb(11 29 58 / 0.04), 0 22px 40px -18px rgb(11 29 58 / 0.26);
+  --shadow-brand: 0 10px 22px -10px rgb(21 128 61 / 0.6);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.45s var(--ease-out-soft) backwards;
+  --animate-fade: fade 0.25s ease-out backwards;
+  --animate-pop: pop 0.22s var(--ease-out-soft) backwards;
+  --animate-sheet: sheet 0.32s var(--ease-out-soft) backwards;
+  --animate-drawer: drawer 0.28s var(--ease-out-soft) backwards;
+  --animate-toast: toast 0.3s var(--ease-out-soft) backwards;
+  --animate-live: live 1.8s ease-out infinite;
+  --animate-flow: flow 1.6s linear infinite;
+  --animate-scan: scan 2.4s ease-in-out infinite;
+  --animate-gauge: gauge 0.9s var(--ease-out-soft) backwards;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.96) translateY(6px);
+    }
+  }
+  @keyframes sheet {
+    from {
+      opacity: 0.4;
+      transform: translateY(32px);
+    }
+  }
+  @keyframes drawer {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+  @keyframes toast {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.98);
+    }
+  }
+  /* A ring that spreads from a live dot. */
+  @keyframes live {
+    from {
+      box-shadow: 0 0 0 0 rgb(0 167 53 / 0.45);
+    }
+    70%,
+    to {
+      box-shadow: 0 0 0 10px rgb(0 167 53 / 0);
+    }
+  }
+  /* Energy moving along a dashed line. */
+  @keyframes flow {
+    to {
+      stroke-dashoffset: -32;
+    }
+  }
+  @keyframes scan {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(var(--scan-travel, 12rem));
+    }
+  }
+  @keyframes gauge {
+    from {
+      stroke-dashoffset: var(--gauge-length);
+    }
+  }
+  @keyframes shimmer {
+    to {
+      background-position: -200% 0;
+    }
+  }
+}
+
+/* The soft coloured light behind the app. One fixed layer, painted once. */
+@utility app-backdrop {
+  background-color: #f3f7f8;
+  background-image:
+    radial-gradient(60rem 40rem at 100% -10%, rgb(134 239 172 / 0.3), transparent 65%),
+    radial-gradient(50rem 40rem at -10% 10%, rgb(125 178 240 / 0.24), transparent 60%),
+    radial-gradient(60rem 44rem at 60% 115%, rgb(94 214 190 / 0.2), transparent 60%);
+}
+
+/* Deep navy to green: the sidebar, the wallet card and the sign-in panel. White text on every part is at least 7:1. */
+@utility brand-panel {
+  background-color: var(--color-navy-900);
+  background-image:
+    radial-gradient(30rem 20rem at 110% -10%, rgb(0 167 53 / 0.38), transparent 60%), radial-gradient(26rem 22rem at -10% 110%, rgb(42 111 201 / 0.35), transparent 62%),
+    linear-gradient(160deg, var(--color-navy-800), var(--color-navy-950));
+}
+
+@utility glass {
+  background-color: rgb(255 255 255 / 0.88);
+  border: 1px solid rgb(255 255 255 / 0.85);
+  box-shadow: var(--shadow-glass);
+  backdrop-filter: blur(18px) saturate(1.6);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: #fff;
+    backdrop-filter: none;
+  }
+}
+
+@utility glass-card {
+  background-image: linear-gradient(155deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.76));
+  border: 1px solid rgb(255 255 255 / 0.9);
+  box-shadow: var(--shadow-glass);
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: #fff;
+  }
+  @media (forced-colors: active) {
+    border-color: CanvasText;
+  }
+}
+
+/* Cards and rows arrive one after another; the delay stops growing after the eighth. */
+@utility stagger {
+  & > * {
+    animation: var(--animate-rise);
+  }
+  & > :nth-child(2) {
+    animation-delay: 45ms;
+  }
+  & > :nth-child(3) {
+    animation-delay: 90ms;
+  }
+  & > :nth-child(4) {
+    animation-delay: 135ms;
+  }
+  & > :nth-child(5) {
+    animation-delay: 180ms;
+  }
+  & > :nth-child(6) {
+    animation-delay: 225ms;
+  }
+  & > :nth-child(7) {
+    animation-delay: 270ms;
+  }
+  & > :nth-child(n + 8) {
+    animation-delay: 315ms;
+  }
 }
 
 @layer base {
   html {
+    background-color: #f3f7f8; /* the backdrop's base, for over-scroll and print */
     -webkit-tap-highlight-color: transparent;
   }
   body {
@@ -59,6 +227,7 @@
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }

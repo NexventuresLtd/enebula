@@ -14,7 +14,7 @@
     "total": "Your total",
     "formula": "Your total is the utility reimbursement plus the host fee plus your revenue share.",
     "simulated": "SIMULATED",
-    "simulatedPart": "Of the total, {{amount}} comes from {{count}} simulated test sessions.",
+    "simulatedPart": "Left out of this total: {{amount}} from {{count}} simulated test sessions.",
     "noChargers": "No chargers yet.",
     "noSessions": "No sessions yet.",
     "connectorNo": "Connector {{number}}",

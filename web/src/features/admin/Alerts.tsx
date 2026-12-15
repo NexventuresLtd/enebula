@@ -80,7 +80,7 @@ export default function Alerts() {
                       <span className="font-semibold text-navy-900">{t(`admin.alertCode.${r.code}`, { defaultValue: r.code })}</span>
                       <div className="text-xs text-slate-600">{r.message}</div>
                       {to && (
-                        <Link className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-700 underline underline-offset-2" to={to}>
+                        <Link className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-800 underline underline-offset-2" to={to}>
                           {t('admin.alerts.view')}
                         </Link>
                       )}

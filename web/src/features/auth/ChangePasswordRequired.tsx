@@ -2,7 +2,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { LoadingBlock } from '../../components/Skeleton'
 import { useAuth } from '../../app/auth.store'
-import { homeFor } from '../../app/roles'
+import { areaForRole, homeFor } from '../../app/roles'
 import { safeNext } from '../../lib/auth'
 import { AuthLayout } from './AuthLayout'
 import { PasswordForm } from './PasswordForm'
@@ -27,7 +27,7 @@ export default function ChangePasswordRequired() {
   if (!user.must_change_password) return <Navigate to={target} replace />
 
   return (
-    <AuthLayout title={t('auth.mustChangeTitle')} subtitle={t('auth.mustChangeSubtitle')}>
+    <AuthLayout hero={areaForRole(user.role) === 'customer' ? 'customer' : 'staff'} title={t('auth.mustChangeTitle')} subtitle={t('auth.mustChangeSubtitle')}>
       <PasswordForm askCurrent currentLabel={t('auth.temporaryPasswordLabel')} onSaved={() => navigate(target, { replace: true })} />
     </AuthLayout>
   )

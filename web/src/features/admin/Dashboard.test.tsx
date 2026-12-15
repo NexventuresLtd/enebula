@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http } from 'msw'
 import { renderApp, signInAs } from '../../test/render'
 import { apiError, apiOk, server } from '../../test/server'
@@ -55,6 +56,25 @@ describe('Dashboard', () => {
     const retry = await screen.findByRole('button', { name: 'Try again' })
     retry.click()
     expect(await screen.findByText('Revenue today')).toBeInTheDocument()
+  })
+
+  it('the 14-day totals count real activity only, one measure at a time, and offer no revenue without the permission', async () => {
+    const day = (revenue: number | null) => ({ date: '2026-12-14', sessions: 2, energy_wh: 5000, revenue_rwf: revenue, simulated: { sessions: 9, energy_wh: 7000, revenue_rwf: revenue } })
+    let daily = [day(1750)]
+    server.use(http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard({ daily }))))
+    signInAs('support_agent', ['chargers:read'])
+    const { unmount } = renderApp('/admin')
+    expect(await screen.findByText('5.00 kWh in 14 days')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Revenue' }))
+    expect(screen.getByText('1,750 RWF in 14 days')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Revenue' })).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Sessions' }))
+    expect(screen.getByText('2 in 14 days')).toBeInTheDocument()
+    unmount()
+    daily = [day(null)]
+    renderApp('/admin')
+    await screen.findByText('5.00 kWh in 14 days')
+    expect(screen.queryByRole('button', { name: 'Revenue' })).toBeNull()
   })
 
   it('shows simulated activity apart, tagged, and not at all when there is none', async () => {

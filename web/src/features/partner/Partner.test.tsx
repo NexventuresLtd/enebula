@@ -27,7 +27,7 @@ describe('Summary', () => {
     renderApp('/partner')
     const sec = await screen.findByRole('region', { name: 'Today' })
     expect(within(sec).getByText('SIMULATED')).toBeVisible()
-    expect(within(sec).getByText(/700 RWF comes from 2 simulated/)).toBeInTheDocument()
+    expect(within(sec).getByText(/Left out of this total: 700 RWF from 2 simulated/)).toBeInTheDocument()
     // The amount owed leaves the simulated part out: 5,000 - 700.
     expect(within(sec).getAllByText('4,300 RWF')).not.toHaveLength(0)
   })

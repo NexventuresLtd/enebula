@@ -12,7 +12,7 @@ export function useSignInChrome(): { notice: ReactNode; footer: ReactNode } {
   const toCharge = /^\/(charge\/|stations\/[^/]+\/charge(\/|\?|$))/.test(safeNext(params.get('next')) ?? '')
   const notice =
     expired || toCharge ? (
-      <p role="status" className="mb-4 rounded-lg bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
+      <p role="status" className="mb-4 rounded-xl bg-navy-50 px-3 py-2.5 text-sm text-navy-800">
         {expired ? t('auth.sessionEnded') : t('auth.signInToCharge')}
       </p>
     ) : null

@@ -68,7 +68,7 @@ export default function StationCharge() {
         <SectionHeader count={station.connectors.length}>{t('station.connectors')}</SectionHeader>
         <Card className="py-2">
           <ConnectorChoice connectors={station.connectors} hrefFor={(c) => chargePath(c.id, qr ? { qr } : { station: station.id })} />
-          {startable(station).length === 0 && <p className="border-t border-slate-100 pt-3 pb-1 text-sm text-slate-700">{t('qr.nothingFree')}</p>}
+          {startable(station).length === 0 && <p className="border-t border-slate-200/70 pt-3 pb-1 text-sm text-slate-700">{t('qr.nothingFree')}</p>}
         </Card>
         <div className="mt-4">
           <ButtonLink to={stationPath(station.id)} variant="outline" block>

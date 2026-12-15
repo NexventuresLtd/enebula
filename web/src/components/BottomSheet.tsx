@@ -23,7 +23,7 @@ export interface BottomSheetProps {
  * on a wide screen. role=dialog, labelled by its title; focus moves to the
  * title on open, Tab stays inside, Esc, the close button and the backdrop
  * close it, and focus returns to what opened it. The page behind does not
- * scroll. No animation, so nothing to reduce for prefers-reduced-motion.
+ * scroll. It slides in once; prefers-reduced-motion turns that off (theme.css).
  */
 export function BottomSheet({ open, title, onClose, children, footer, onSubmit }: BottomSheetProps) {
   const { t } = useTranslation()
@@ -72,7 +72,7 @@ export function BottomSheet({ open, title, onClose, children, footer, onSubmit }
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/50 md:items-center md:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-navy-950/45 backdrop-blur-sm animate-fade md:items-center md:p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onCloseRef.current()}
     >
       <div
@@ -81,7 +81,7 @@ export function BottomSheet({ open, title, onClose, children, footer, onSubmit }
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={onKeyDown}
-        className="flex max-h-[90dvh] w-full max-w-md flex-col rounded-t-xl bg-white shadow-xl md:rounded-xl"
+        className="flex max-h-[90dvh] w-full max-w-md animate-sheet flex-col rounded-t-3xl bg-white shadow-lift md:rounded-2xl"
       >
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3">
           <h2 id={titleId} ref={heading} tabIndex={-1} className="text-lg font-semibold text-navy-900 focus:outline-none">
@@ -91,7 +91,7 @@ export function BottomSheet({ open, title, onClose, children, footer, onSubmit }
             type="button"
             onClick={() => onCloseRef.current()}
             aria-label={t('common.close')}
-            className={cn('inline-flex size-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100', focusRing)}
+            className={cn('inline-flex size-11 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100', focusRing)}
           >
             <CloseIcon className="size-6" />
           </button>

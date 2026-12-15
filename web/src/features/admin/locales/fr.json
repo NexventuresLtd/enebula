@@ -92,14 +92,6 @@
       "warning": "Avertissement",
       "critical": "Critique"
     },
-    "chart": {
-      "title": "État du réseau",
-      "chargers": "Bornes",
-      "connectors": "Connecteurs",
-      "good": "En ligne ou disponible",
-      "other": "Hors ligne ou occupé",
-      "summary": "{{online}} bornes en ligne, {{offline}} hors ligne. {{available}} connecteurs disponibles sur {{total}}."
-    },
     "charger": {
       "protocol": "Protocole",
       "vendor": "Fabricant et modèle",
@@ -177,15 +169,25 @@
         "adjust": "Ajuster ce portefeuille ?",
         "suspend": "Suspendre ce client ?",
         "unsuspend": "Réactiver ce client ?",
-        "pin": "Réinitialiser le PIN de ce client ?"
+        "pin": "Réinitialiser le PIN de ce client ?",
+        "password": "Réinitialiser le mot de passe de ce client ?"
       },
       "dialogDesc": {
         "adjust": "Le client voit « Ajustement par le support Enebula », jamais le motif.",
         "suspend": "Le client est déconnecté partout et bloqué.",
         "unsuspend": "Le client peut se reconnecter.",
-        "pin": "Le PIN et son verrou sont effacés; le client en définit un nouveau."
+        "pin": "Le PIN et son verrou sont effacés; le client en définit un nouveau.",
+        "password": "Vérifiez d'abord qui fait la demande. Le client est déconnecté partout et reçoit un mot de passe temporaire, qui vous est affiché une seule fois."
       },
-      "available": "Disponible"
+      "available": "Disponible",
+      "phoneVerified": "Numéro de téléphone",
+      "verified": "Vérifié",
+      "notVerified": "Pas encore vérifié",
+      "password": "Mot de passe",
+      "passwordTemp": "Temporaire, à changer à la connexion",
+      "signInLocked": "Connexion bloquée jusqu'au",
+      "resetPassword": "Réinitialiser le mot de passe",
+      "passwordOnce": "Mot de passe temporaire, affiché une seule fois. Transmettez-le vous-même au client : il devra le changer à la prochaine connexion."
     },
     "ledger": {
       "deposit": "Recharge",
@@ -281,7 +283,10 @@
       "suspendTitle": "Suspendre {{name}} ?",
       "unsuspendTitle": "Réactiver {{name}} ?",
       "suspendDesc": "Ce compte est déconnecté partout et bloqué jusqu'à sa réactivation.",
-      "unsuspendDesc": "Cette personne peut se reconnecter."
+      "unsuspendDesc": "Cette personne peut se reconnecter.",
+      "resetTitle": "Réinitialiser le mot de passe de {{name}} ?",
+      "resetDesc": "Vérifiez d'abord qui fait la demande. Ce compte est déconnecté partout et reçoit un mot de passe temporaire, qui vous est affiché une seule fois.",
+      "resetOnce": "Mot de passe temporaire de {{name}}, affiché une seule fois. Il devra être changé à la prochaine connexion."
     },
     "audit": {
       "action": "Action",
@@ -323,7 +328,9 @@
       "tariff_conflict": "Un tarif existe déjà ici. Ajoutez-lui plutôt un prix.",
       "customer_suspended": "Ce client a été suspendu après l'autorisation : la session ne peut pas démarrer.",
       "cannot_suspend_self": "Vous ne pouvez pas suspendre votre propre compte.",
-      "last_super_admin": "C'est le dernier super administrateur. Nommez-en un autre d'abord."
+      "last_super_admin": "C'est le dernier super administrateur. Nommez-en un autre d'abord.",
+      "cannot_reset_own_password": "Pour votre propre mot de passe, utilisez « Changer le mot de passe » dans le menu du compte.",
+      "password_managed": "Le mot de passe de ce compte est défini dans la configuration du serveur."
     },
     "viewAll": "Tout voir",
     "session": {
@@ -466,6 +473,20 @@
       "sessions": "Ce fichier est incomplet : il contient seulement les 10 000 sessions les plus récentes. Choisissez un état pour réduire la liste.",
       "recon": "Cette liste est incomplète : au plus {{limit}} écarts sont affichés par motif. Corrigez-les, puis vérifiez à nouveau.",
       "file": "Le fichier téléchargé est incomplet. Sa dernière ligne indique ce qui manque."
+    },
+    "trend": {
+      "title": "14 derniers jours",
+      "show": "Afficher",
+      "energy": "Énergie",
+      "sessions": "Sessions",
+      "revenue": "Revenu",
+      "real": "Réel",
+      "simulated": "Tests simulés",
+      "day": "Jour",
+      "total": "{{value}} en 14 jours",
+      "totalNote": "Activité réelle uniquement.",
+      "none": "Aucune activité sur ces 14 jours.",
+      "table": "Afficher en tableau"
     }
   }
 }

@@ -121,9 +121,18 @@ export default function ChargerDetail() {
           </>
         ) : undefined}
       />
-      {password && <SecretCard label={t('admin.charger.passwordOnce', { identity: c.identity })} secret={password} onDone={() => setPassword(null)} />}
+      {password && (
+        <SecretCard
+          label={t('admin.charger.passwordOnce', { identity: c.identity })}
+          secret={password}
+          onDone={() => {
+            setPassword(null)
+            issue.reset() // it holds the same password
+          }}
+        />
+      )}
       {note && (
-        <p role="status" className="mb-4 rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-800">
+        <p role="status" className="mb-4 rounded-xl bg-warning-50 px-3 py-2 text-sm text-warning-800">
           {note}
         </p>
       )}
@@ -180,7 +189,7 @@ export default function ChargerDetail() {
 
       <SectionHeader count={mine.length}>{t('admin.charger.activeSessions')}</SectionHeader>
       {mine.length === 0 ? (
-        <p className="text-sm text-slate-500">{t('admin.charger.noActive')}</p>
+        <p className="text-sm text-slate-600">{t('admin.charger.noActive')}</p>
       ) : (
         <ul className="space-y-2">
           {mine.map((s) => (

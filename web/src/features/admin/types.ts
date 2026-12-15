@@ -11,6 +11,17 @@ export interface Alert {
   resolved_by: string | null
 }
 
+/** One Rwanda calendar day; revenue is null without finance:read. */
+interface DayFigures {
+  sessions: number
+  energy_wh: number
+  revenue_rwf: number | null
+}
+export interface DailyTotals extends DayFigures {
+  date: string
+  simulated: DayFigures
+}
+
 export interface Dashboard {
   as_of: string
   timezone: string
@@ -28,6 +39,8 @@ export interface Dashboard {
   /** Simulated chargers and test payments: left out of every other figure. */
   simulated: { active_sessions: number; energy_today_wh: number; revenue_today_rwf: number | null; revenue_month_rwf: number | null; failed_payments_today: number }
   alerts: { open: number; latest: Alert[] }
+  /** The last 14 days, oldest first, today last. Missing from an API older than this app. */
+  daily?: DailyTotals[]
 }
 
 /** The money and energy flows of a period, for the real network or for the simulated one. */
@@ -215,7 +228,7 @@ export interface PaymentRow {
 }
 
 export interface CustomerDetail {
-  customer: CustomerRow & { suspended_at: string | null; last_login_at: string | null; pin: { has_pin: boolean; locked: boolean } }
+  customer: CustomerRow & { suspended_at: string | null; last_login_at: string | null; pin: { has_pin: boolean; locked: boolean }; phone_verified_at?: string | null; has_password?: boolean; must_change_password?: boolean; sign_in_locked_until?: string | null }
   wallet: { id: string; balance_rwf: number; held_rwf: number; available_rwf: number } | null
   ledger: LedgerRow[]
   sessions: AdminSession[]

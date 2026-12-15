@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
+import { Cable } from '../../components/Cable'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
@@ -120,17 +121,21 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch, beg
         </p>
       )}
 
-      <Card>
-        <div className="grid grid-cols-2 gap-4">
-          <Kpi label={t('session.energy')} {...energy} />
-          <Kpi label={t('session.cost')} {...cost} />
-          <Kpi label={t('session.duration')} value={formatDuration(session.duration_s + elapsed)} />
-          <Kpi label={t('session.power')} value={charging || serverPhase === 'charging' ? formatPowerW(session.power_w, lng) : '—'} />
+      <section className="brand-panel relative overflow-hidden rounded-3xl p-6 text-white shadow-lift">
+        {/* Energy moves along the cable only while the server says the session is charging. */}
+        <Cable flowing={charging} className="mb-4 w-full" />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+          <Kpi inverse label={t('session.energy')} {...energy} />
+          <Kpi inverse label={t('session.cost')} {...cost} />
+          <Kpi inverse label={t('session.duration')} value={formatDuration(session.duration_s + elapsed)} />
+          <Kpi inverse label={t('session.power')} value={charging || serverPhase === 'charging' ? formatPowerW(session.power_w, lng) : '—'} />
         </div>
-        <dl className="mt-4 divide-y divide-slate-100">
+      </section>
+      <Card className="mt-4 py-2">
+        <dl className="divide-y divide-slate-200/70">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 py-2">
-              <dt className="text-sm text-slate-500">{k}</dt>
+              <dt className="text-sm text-slate-600">{k}</dt>
               <dd className="tabular text-right text-sm font-semibold text-slate-900">{v}</dd>
             </div>
           ))}
@@ -138,22 +143,22 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch, beg
       </Card>
 
       {serverPhase === 'interrupted' && (
-        <p role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+        <p role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           {t('session.interruptedNote')}
         </p>
       )}
       {serverPhase === 'failed' && (
-        <p role="alert" className="mt-4 rounded-lg bg-danger-50 px-3 py-2.5 text-sm text-danger-700">
+        <p role="alert" className="mt-4 rounded-xl bg-danger-50 px-3 py-2.5 text-sm text-danger-700">
           {t('session.failedNote')}
         </p>
       )}
       {refused && !showStopping && serverPhase === 'charging' && (
-        <p role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+        <p role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           {t('session.stopRefused')}
         </p>
       )}
       {stopError && (
-        <p role="alert" className="mt-4 rounded-lg bg-danger-50 px-3 py-2.5 text-sm text-danger-700">
+        <p role="alert" className="mt-4 rounded-xl bg-danger-50 px-3 py-2.5 text-sm text-danger-700">
           {stopError}
         </p>
       )}

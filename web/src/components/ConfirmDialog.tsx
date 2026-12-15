@@ -74,7 +74,7 @@ export function ConfirmDialog({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/45 p-4 backdrop-blur-sm animate-fade" onMouseDown={(e) => e.target === e.currentTarget && !busy && onCancel()}>
       <div
         ref={panel}
         role="alertdialog"
@@ -82,7 +82,7 @@ export function ConfirmDialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descId : undefined}
         onKeyDown={onKeyDown}
-        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto animate-pop rounded-2xl bg-white p-6 shadow-lift"
       >
         <h2 id={titleId} className="text-lg font-semibold text-navy-900">
           {title}

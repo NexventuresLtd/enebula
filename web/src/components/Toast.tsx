@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CircleAlert, CircleCheck, Info, X } from 'lucide-react'
 import { cn } from '../lib/cn'
 import { focusRing } from './Button'
 import { ToastContext, type ToastInput, type ToastTone } from './toast-context'
@@ -10,10 +11,10 @@ interface ToastItem {
   tone: ToastTone
 }
 
-const TONE: Record<ToastTone, string> = {
-  success: 'border-brand-600 bg-white text-slate-900',
-  error: 'border-danger-600 bg-white text-slate-900',
-  info: 'border-navy-700 bg-white text-slate-900',
+const TONE: Record<ToastTone, { Icon: typeof Info; cls: string }> = {
+  success: { Icon: CircleCheck, cls: 'text-brand-700' },
+  error: { Icon: CircleAlert, cls: 'text-danger-700' },
+  info: { Icon: Info, cls: 'text-azure-700' },
 }
 
 /**
@@ -52,14 +53,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const render = (tones: ToastTone[]) =>
     items
       .filter((i) => tones.includes(i.tone))
-      .map((i) => (
-        <div key={i.id} className={cn('pointer-events-auto flex items-start gap-3 rounded-lg border-l-4 p-3 shadow-md', TONE[i.tone])}>
-          <p className="flex-1 text-sm">{i.message}</p>
-          <button type="button" onClick={() => dismiss(i.id)} className={cn('-m-2 flex size-11 shrink-0 items-center justify-center rounded text-lg text-slate-600 hover:text-slate-900', focusRing)} aria-label={t('common.dismiss')}>
-            ×
+      .map((i) => {
+        const { Icon, cls } = TONE[i.tone]
+        return (
+        <div key={i.id} className="glass pointer-events-auto flex animate-toast items-center gap-3 rounded-2xl p-3 text-slate-900">
+          <Icon aria-hidden="true" className={cn('size-5 shrink-0', cls)} />
+          <p className="flex-1 text-sm font-medium">{i.message}</p>
+          <button type="button" onClick={() => dismiss(i.id)} className={cn('-m-2 flex size-11 shrink-0 items-center justify-center rounded-xl text-slate-600 hover:text-slate-900', focusRing)} aria-label={t('common.dismiss')}>
+            <X aria-hidden="true" className="size-4" />
           </button>
         </div>
-      ))
+        )
+      })
 
   return (
     <ToastContext.Provider value={api}>

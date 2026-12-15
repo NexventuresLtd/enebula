@@ -119,6 +119,7 @@
           "title": "3. What we do not store",
           "body": [
             "Your location. If you allow it, your device's position is used only to find stations near you: it is sent with that search and is never stored or linked to your account.",
+            "Pictures from your camera. If you open the scanner, the camera picture is read on your own device only to find a charger's QR code: it is never stored and never sent to us.",
             "Your mobile-money PIN or any bank card details.",
             "Your language and map layer choices: they stay on your device and are not sent to us."
           ]

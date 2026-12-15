@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { Download } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { Field, inputClass } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
@@ -34,6 +35,7 @@ function SessionList() {
         title={t('nav.sessions')}
         actions={
           <Button variant="outline" busy={csv.busy} onClick={() => void csv.download('/admin/sessions', 'sessions.csv', { state: state || undefined })}>
+            <Download aria-hidden="true" />
             {t('admin.downloadCsv')}
           </Button>
         }
@@ -59,7 +61,7 @@ function SessionList() {
             rowKey={(r) => r.id}
             columns={[
               { key: 'when', header: t('admin.col.started'), cell: (r) => (
-                  <Link className="tabular text-xs font-semibold text-brand-700 underline underline-offset-2" to={`/admin/sessions?id=${encodeURIComponent(r.id)}`}>
+                  <Link className="tabular text-xs font-semibold text-brand-800 underline underline-offset-2" to={`/admin/sessions?id=${encodeURIComponent(r.id)}`}>
                     {formatDateTime(r.started_at ?? r.created_at, lng)}
                   </Link>
                 ) },

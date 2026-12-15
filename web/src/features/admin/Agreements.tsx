@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge } from '../../components/Badge'
+import { Plus } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { EmptyState } from '../../components/EmptyState'
@@ -138,7 +139,7 @@ export function Agreements({ orgId }: { orgId: string }) {
   return (
     <>
       <BackLink to="/admin/organizations">{t('nav.organizations')}</BackLink>
-      <PageHeader title={t('admin.agreement.title')} subtitle={t('admin.agreement.intro')} actions={<Button onClick={() => setAdding(true)}>{t('admin.agreement.add')}</Button>} />
+      <PageHeader title={t('admin.agreement.title')} subtitle={t('admin.agreement.intro')} actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('admin.agreement.add')}</Button>} />
       {body}
       {adding && <NewAgreement orgId={orgId} stations={stations.data ?? []} onClose={() => setAdding(false)} />}
     </>

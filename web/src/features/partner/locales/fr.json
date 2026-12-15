@@ -14,7 +14,7 @@
     "total": "Votre total",
     "formula": "Votre total est le remboursement d'électricité plus les frais d'accueil plus votre part des revenus.",
     "simulated": "SIMULÉ",
-    "simulatedPart": "Sur le total, {{amount}} provient de {{count}} sessions de test simulées.",
+    "simulatedPart": "Exclu de ce total : {{amount}} provenant de {{count}} sessions de test simulées.",
     "noChargers": "Aucune borne pour le moment.",
     "noSessions": "Aucune session pour le moment.",
     "connectorNo": "Connecteur {{number}}",

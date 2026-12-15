@@ -119,6 +119,7 @@
           "title": "3. Ce que nous ne conservons pas",
           "body": [
             "Votre position. Si vous l'autorisez, la position de votre appareil sert uniquement à trouver les stations proches : elle est envoyée avec cette recherche et n'est jamais conservée ni rattachée à votre compte.",
+            "Les images de votre caméra. Si vous ouvrez le scanner, l'image est lue sur votre appareil uniquement pour trouver le code QR d'une borne : elle n'est jamais conservée ni envoyée.",
             "Votre code PIN mobile money ou les données de votre carte bancaire.",
             "Vos choix de langue et de fond de carte : ils restent sur votre appareil et ne nous sont pas envoyés."
           ]

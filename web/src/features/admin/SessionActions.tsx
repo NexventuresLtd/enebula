@@ -119,7 +119,7 @@ export function SessionActions({ session: s, size, onResolved }: { session: Admi
                 </Field>
               )}
               {reading !== null && (
-                <div className="mb-4 rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-800">
+                <div className="mb-4 rounded-xl bg-warning-50 px-3 py-2 text-sm text-warning-800">
                   <p role="status">{t('admin.session.chargerReading', { energy: `${formatScaled(reading, 3)} kWh` })}</p>
                   <Button className="mt-2" size="sm" variant="outline" onClick={() => setKwh(formatScaled(reading, 3))}>
                     {t('admin.session.useReading')}

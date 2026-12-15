@@ -36,7 +36,7 @@ const MAX_AMOUNT_DIGITS = 9
 function BackToWallet() {
   const { t } = useTranslation()
   return (
-    <Link to="/wallet" className={cn('mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-sm font-semibold text-brand-700 hover:underline', focusRing)}>
+    <Link to="/wallet" className={cn('mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-sm font-semibold text-brand-800 hover:underline', focusRing)}>
       <ArrowLeftIcon className="size-5" />
       {t('wallet.backToWallet')}
     </Link>
@@ -105,7 +105,7 @@ function TopUpForm() {
       <BackToWallet />
       <PageHeader title={t('topup.title')} subtitle={t('topup.subtitle')} />
       {unverified && accountPhone && (
-        <div role="note" className="mb-4 rounded-lg border border-warning-600 bg-warning-50 px-3 py-3 text-sm text-warning-800">
+        <div role="note" className="mb-4 rounded-xl border border-warning-600 bg-warning-50 px-3 py-3 text-sm text-warning-800">
           <p className="font-semibold">{t('verify.banner')}</p>
           <p className="mt-1">{t('topup.verifyExplain', { phone: maskPhone(accountPhone) })}</p>
         </div>
@@ -133,8 +133,8 @@ function TopUpForm() {
                 <label
                   key={ch}
                   className={cn(
-                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm font-semibold text-slate-800',
-                    'has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-600',
+                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-500 bg-white/90 px-3 transition-colors py-2 text-sm font-semibold text-slate-800',
+                    'has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-700',
                   )}
                 >
                   <input type="radio" name="channel" value={ch} checked={channel === ch} onChange={() => setChannel(ch)} className="size-4 accent-brand-700" />
@@ -212,7 +212,7 @@ function PaymentStatus({ id }: { id: string }) {
     const open = payment.status === 'pending' || !known
     body = (
       <>
-        <div role="status" aria-live="polite" className={cn('mb-4 rounded-lg px-3 py-3 text-sm', payment.status === 'successful' ? 'bg-brand-50 text-brand-900' : open ? 'bg-navy-50 text-navy-900' : 'bg-slate-100 text-slate-800')}>
+        <div role="status" aria-live="polite" className={cn('mb-4 rounded-xl px-3 py-3 text-sm', payment.status === 'successful' ? 'bg-brand-50 text-brand-900' : open ? 'bg-navy-50 text-navy-900' : 'bg-slate-100 text-slate-800')}>
           {open ? (
             <p className="flex items-start gap-2">
               <Spinner className="mt-0.5 size-4 shrink-0" />
@@ -228,20 +228,20 @@ function PaymentStatus({ id }: { id: string }) {
           )}
         </div>
         {payment.status === 'successful' && unverifiedAtStart && verifiedNow && (
-          <p role="status" className="mb-4 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-900">
+          <p role="status" className="mb-4 rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-900">
             {t('topup.verifiedNow')}
           </p>
         )}
         <Card>
-          <dl className="divide-y divide-slate-100">
+          <dl className="divide-y divide-slate-200/70">
             {rows.map(([k, v]) => (
               <div key={k} className="flex items-baseline justify-between gap-4 py-2">
-                <dt className="text-sm text-slate-500">{k}</dt>
+                <dt className="text-sm text-slate-600">{k}</dt>
                 <dd className="tabular text-right text-sm font-semibold break-all text-slate-900">{v}</dd>
               </div>
             ))}
             <div className="flex items-baseline justify-between gap-4 py-2">
-              <dt className="text-sm text-slate-500">{t('topup.rowStatus')}</dt>
+              <dt className="text-sm text-slate-600">{t('topup.rowStatus')}</dt>
               <dd>
                 <Badge tone={STATUS_TONE[payment.status] ?? 'neutral'}>{t(`topup.status.${known ? payment.status : 'other'}`)}</Badge>
               </dd>
@@ -265,7 +265,7 @@ function PaymentStatus({ id }: { id: string }) {
             </ButtonLink>
           )}
           {open && stillWaiting && (
-            <div role="status" className="rounded-lg bg-slate-100 px-3 py-3 text-sm text-slate-800">
+            <div role="status" className="rounded-xl bg-slate-100 px-3 py-3 text-sm text-slate-800">
               <p>
                 <strong>{t('topup.stillWaitingTitle')}</strong> {t('topup.stillWaiting')}
               </p>

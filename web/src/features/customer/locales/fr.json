@@ -425,5 +425,25 @@
     "topUpNow": "Recharger maintenant",
     "verified": "Vérifié",
     "notVerified": "Pas encore vérifié"
+  },
+  "scan": {
+    "title": "Scanner une borne",
+    "intro": "Dirigez la caméra vers le code QR de la borne.",
+    "open": "Ouvrir la caméra",
+    "starting": "Ouverture de la caméra…",
+    "aim": "Gardez le code dans le cadre. Il est lu automatiquement.",
+    "stop": "Fermer la caméra",
+    "privacy": "L’image est lue uniquement sur votre téléphone. Elle n’est jamais conservée ni envoyée.",
+    "deniedTitle": "La caméra est bloquée",
+    "deniedBody": "Autorisez la caméra pour ce site dans les réglages du navigateur, ou saisissez le code ci-dessous.",
+    "noneTitle": "Aucune caméra utilisable ici",
+    "noneBody": "Cet appareil ou ce navigateur ne donne pas accès à une caméra. Saisissez le code ci-dessous, ou scannez l’autocollant avec l’application photo de votre téléphone.",
+    "busyTitle": "La caméra n’a pas démarré",
+    "busyBody": "Une autre application l’utilise peut-être. Fermez-la et réessayez.",
+    "notOurs": "Ce n’est pas un code Enebula Charge. Scannez l’autocollant de la borne.",
+    "manualTitle": "Ou saisissez le code",
+    "manualLabel": "Code ou lien de l’autocollant",
+    "manualInvalid": "Cela ne ressemble pas à un code de borne. Copiez le lien de l’autocollant.",
+    "go": "Continuer"
   }
 }

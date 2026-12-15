@@ -425,5 +425,25 @@
     "topUpNow": "Top up now",
     "verified": "Verified",
     "notVerified": "Not verified yet"
+  },
+  "scan": {
+    "title": "Scan a charger",
+    "intro": "Point your camera at the QR code on the charger.",
+    "open": "Open the camera",
+    "starting": "Opening the camera…",
+    "aim": "Keep the code inside the frame. It is read by itself.",
+    "stop": "Close the camera",
+    "privacy": "The picture is read on your phone only. It is never stored or sent.",
+    "deniedTitle": "The camera is blocked",
+    "deniedBody": "Allow the camera for this site in your browser settings, or type the code below.",
+    "noneTitle": "No camera to use here",
+    "noneBody": "This device or browser gives no camera to this page. Type the code below, or scan the sticker with your phone’s own camera app.",
+    "busyTitle": "The camera did not start",
+    "busyBody": "Another app may be using it. Close it and try again.",
+    "notOurs": "That is not an Enebula Charge code. Scan the sticker on the charger.",
+    "manualTitle": "Or type the code",
+    "manualLabel": "Code or link from the sticker",
+    "manualInvalid": "That does not look like a charger code. Copy the link on the sticker.",
+    "go": "Continue"
   }
 }

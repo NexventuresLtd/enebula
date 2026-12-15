@@ -38,7 +38,7 @@ function BackLink() {
           void navigate(-1)
         }
       }}
-      className={cn('mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-sm font-semibold text-brand-700 hover:underline', focusRing)}
+      className={cn('mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg pr-3 text-sm font-semibold text-brand-800 hover:underline', focusRing)}
     >
       <ArrowLeftIcon className="size-5" />
       {t('station.backToMap')}
@@ -80,7 +80,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
       </div>
 
       {!station.status_verified && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-300 bg-slate-100 p-3">
+        <div className="mb-4 flex items-start gap-2 rounded-xl bg-slate-100 p-3 ring-1 ring-slate-300 ring-inset">
           <StatusBadge status="unverified" />
           <p className="text-sm text-slate-700">{t('station.unverifiedNote')}</p>
         </div>
@@ -100,7 +100,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
         )}
         {geoLink && (
           <p className="text-center md:hidden">
-            <a href={geoLink} className={cn('inline-flex min-h-11 items-center rounded text-sm font-medium text-brand-700 underline underline-offset-4', focusRing)}>
+            <a href={geoLink} className={cn('inline-flex min-h-11 items-center rounded text-sm font-medium text-brand-800 underline underline-offset-4', focusRing)}>
               {t('station.openMapsApp')}
             </a>
           </p>
@@ -112,14 +112,14 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
         {station.connectors.length === 0 ? (
           <p className="py-3 text-sm text-slate-600">{t('station.noConnectors')}</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-200/70">
             {station.connectors.map((c) => (
               <ConnectorRow key={c.id} connector={c} />
             ))}
           </ul>
         )}
         {anyBusy && (
-          <p role="note" className="mt-1 border-t border-slate-100 pt-3 pb-1 text-sm text-slate-700">
+          <p role="note" className="mt-1 border-t border-slate-200/70 pt-3 pb-1 text-sm text-slate-700">
             {t('station.unconfirmedNote')}
           </p>
         )}
@@ -144,7 +144,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
                 alt={t('station.photoAlt', { number: i + 1, name: station.name })}
                 loading="lazy"
                 decoding="async"
-                className="aspect-[4/3] w-full rounded-lg bg-slate-100 object-cover"
+                className="aspect-[4/3] w-full rounded-2xl bg-slate-100 object-cover"
               />
             </li>
           ))}
@@ -155,7 +155,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
 
       <SectionHeader>{t('station.about')}</SectionHeader>
       <Card>
-        <dl className="divide-y divide-slate-100">
+        <dl className="divide-y divide-slate-200/70">
           {(
             [
               [t('station.operator'), station.operator],
@@ -164,7 +164,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
             ] as [string, string][]
           ).map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 py-2">
-              <dt className="text-sm text-slate-500">{k}</dt>
+              <dt className="text-sm text-slate-600">{k}</dt>
               <dd className="text-right text-sm font-semibold text-slate-900">{v}</dd>
             </div>
           ))}
@@ -174,7 +174,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
       <SectionHeader>{t('station.support')}</SectionHeader>
       <Card>
         <p className="text-sm text-slate-700">{t('station.supportBody')}</p>
-        <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className={cn('inline-flex min-h-11 items-center rounded text-sm font-semibold text-brand-700 underline underline-offset-4', focusRing)}>
+        <a href={`mailto:${LEGAL_CONTACT_EMAIL}`} className={cn('inline-flex min-h-11 items-center rounded text-sm font-semibold text-brand-800 underline underline-offset-4', focusRing)}>
           {LEGAL_CONTACT_EMAIL}
         </a>
       </Card>

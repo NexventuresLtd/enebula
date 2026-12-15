@@ -6,15 +6,15 @@ import { Spinner } from './Spinner'
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'outline'
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-700 text-white hover:bg-brand-800',
-  secondary: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
+  primary: 'bg-linear-to-b from-brand-700 to-brand-800 text-white shadow-brand hover:from-brand-800 hover:to-brand-900',
+  secondary: 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-600/15 hover:bg-brand-100',
   danger: 'bg-danger-600 text-white hover:bg-danger-700',
-  ghost: 'bg-transparent text-brand-700 underline underline-offset-4 hover:text-brand-800',
-  outline: 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
+  ghost: 'bg-transparent text-brand-800 underline underline-offset-4 hover:text-brand-900',
+  outline: 'border border-slate-300 bg-white/80 text-slate-800 shadow-xs hover:border-slate-400 hover:bg-white',
 }
 
 /** Focus ring shared by every interactive element. */
-export const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2'
+export const focusRing = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:ring-offset-2'
 
 export interface ButtonProps extends ComponentPropsWithRef<'button'> {
   variant?: ButtonVariant
@@ -27,8 +27,8 @@ export interface ButtonProps extends ComponentPropsWithRef<'button'> {
 
 function buttonClass({ variant = 'primary', size = 'md', block, className }: { variant?: ButtonVariant; size?: 'sm' | 'md'; block?: boolean; className?: string } = {}) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors',
-    'disabled:cursor-default disabled:opacity-50',
+    'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition duration-150 ease-out-soft active:scale-[0.98] [&>svg]:size-4 [&>svg]:shrink-0',
+    'disabled:cursor-default disabled:opacity-50 disabled:shadow-none disabled:active:scale-100',
     size === 'md' ? 'min-h-11 px-4 py-2.5 text-base' : 'min-h-11 px-3 py-1.5 text-sm md:min-h-9',
     block && 'w-full',
     VARIANTS[variant],

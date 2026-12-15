@@ -19,8 +19,6 @@
     "refresh": "Actualiser",
     "optional": "(facultatif)",
     "dismiss": "Fermer",
-    "comingSoon": "Disponible dans une prochaine étape",
-    "comingSoonHint": "Cette page fait partie du plan de l'application et sera construite dans une prochaine étape.",
     "notFoundTitle": "Page introuvable",
     "notFoundBody": "La page que vous cherchez n'existe pas ou a été déplacée.",
     "goHome": "Aller à l'accueil",
@@ -77,7 +75,10 @@
     "terms": "Conditions générales",
     "privacy": "Politique de confidentialité",
     "signOut": "Se déconnecter",
-    "signIn": "Se connecter"
+    "signIn": "Se connecter",
+    "changePassword": "Changer le mot de passe",
+    "changePasswordHint": "Vos autres appareils sont déconnectés à l'enregistrement.",
+    "changePasswordDone": "Mot de passe enregistré. Vos autres appareils ont été déconnectés."
   },
   "auth": {
     "signInTitle": "Se connecter",
@@ -139,7 +140,17 @@
     "confirmPasswordLabel": "Répétez le nouveau mot de passe",
     "passwordMismatch": "Les deux mots de passe ne sont pas identiques.",
     "savePassword": "Enregistrer le mot de passe",
-    "savingPassword": "Enregistrement…"
+    "savingPassword": "Enregistrement…",
+    "hero": {
+      "customerTitle": "Rechargez votre voiture électrique partout au Rwanda",
+      "customer1": "Voyez en direct sur la carte les bornes libres",
+      "customer2": "Payez avec votre portefeuille, rechargé par mobile money",
+      "customer3": "Suivez l'énergie et le coût pendant la recharge",
+      "staffTitle": "Tout le réseau au même endroit",
+      "staff1": "L'état en direct de chaque borne et connecteur",
+      "staff2": "Revenus, paiements et énergie, jour par jour",
+      "staff3": "Les alertes à traiter, dès qu'elles surviennent"
+    }
   },
   "errors": {
     "generic": "Une erreur s'est produite.",
@@ -168,7 +179,8 @@
     "password_change_required": "Choisissez un nouveau mot de passe pour continuer.",
     "invalid_current_password": "Le mot de passe actuel n'est pas correct.",
     "current_password_required": "Saisissez votre mot de passe actuel.",
-    "password_unchanged": "Le nouveau mot de passe doit être différent du mot de passe actuel."
+    "password_unchanged": "Le nouveau mot de passe doit être différent du mot de passe actuel.",
+    "password_managed": "Le mot de passe de ce compte est défini dans la configuration du serveur. Demandez à la personne qui gère le serveur de le changer."
   },
   "states": {
     "loadFailed": "Chargement impossible.",
@@ -182,7 +194,6 @@
     "station": "Station",
     "qr": "Borne",
     "scan": "Scanner une borne",
-    "scanHint": "Scannez le code QR de la borne pour commencer. Le scanner par caméra arrive dans une prochaine étape.",
     "wallet": "Portefeuille",
     "topup": "Recharger le portefeuille",
     "charge": "Démarrer la recharge",

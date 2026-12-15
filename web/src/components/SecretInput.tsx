@@ -72,7 +72,7 @@ export function SecretInput({ kind = 'password', className, ref, ...rest }: Secr
         type="button"
         aria-label={t(visible ? (kind === 'pin' ? 'auth.hidePin' : 'auth.hidePassword') : kind === 'pin' ? 'auth.showPin' : 'auth.showPassword')}
         onClick={() => setVisible((v) => !v)}
-        className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-lg text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
+        className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-lg text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700"
       >
         <Icon className="size-5" />
       </button>

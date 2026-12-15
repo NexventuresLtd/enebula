@@ -425,5 +425,25 @@
     "topUpNow": "Shyiramo amafaranga none",
     "verified": "Yemejwe",
     "notVerified": "Ntirayemezwa"
+  },
+  "scan": {
+    "title": "Sikana imashini",
+    "intro": "Erekeza kamera kuri QR code iri ku mashini.",
+    "open": "Fungura kamera",
+    "starting": "Kamera irafunguka…",
+    "aim": "Gumisha code mu gakiramende. Irisoma ubwayo.",
+    "stop": "Funga kamera",
+    "privacy": "Ishusho isomerwa kuri telefoni yawe gusa. Ntibikwa kandi ntiyoherezwa.",
+    "deniedTitle": "Kamera irafunze",
+    "deniedBody": "Emerera uru rubuga gukoresha kamera mu igenamiterere rya mushakisha yawe, cyangwa wandike code hasi aha.",
+    "noneTitle": "Nta kamera yakoreshwa hano",
+    "noneBody": "Iki gikoresho cyangwa mushakisha ntitanga kamera kuri uru rupapuro. Andika code hasi aha, cyangwa usikane ikirango ukoresheje kamera isanzwe ya telefoni yawe.",
+    "busyTitle": "Kamera ntiyafungutse",
+    "busyBody": "Birashoboka ko indi porogaramu iyikoresha. Yifunge wongere ugerageze.",
+    "notOurs": "Iyo si code ya Enebula Charge. Sikana ikirango kiri ku mashini.",
+    "manualTitle": "Cyangwa wandike code",
+    "manualLabel": "Code cyangwa umurongo uri ku kirango",
+    "manualInvalid": "Ibyo ntibisa na code y’imashini. Andukura umurongo uri ku kirango.",
+    "go": "Komeza"
   }
 }

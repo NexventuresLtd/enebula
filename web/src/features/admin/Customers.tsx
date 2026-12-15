@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Ban, KeyRound, RotateCcw, Scale, Search, Undo2 } from 'lucide-react'
 import { useAuth } from '../../app/auth.store'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -14,11 +15,12 @@ import { api } from '../../lib/api'
 import { formatDateTime, formatRwf, formatSignedRwf } from '../../lib/format'
 import { IntentKey, isDefinitiveRefusal } from '../customer/idempotency'
 import { adminError, useTranslation } from './i18n'
+import { SecretCard } from './SecretCard'
 import type { CustomerDetail, CustomerRow } from './types'
 import { withQuery } from './usePaged'
 import { BackLink, DataTable, ReasonDialog, Row, SimulatedTag, TableSkeleton } from './ui'
 
-type Dialog = 'adjust' | 'suspend' | 'unsuspend' | 'pin' | null
+type Dialog = 'adjust' | 'suspend' | 'unsuspend' | 'pin' | 'password' | null
 
 function CustomerPanel({ id }: { id: string }) {
   const { t, i18n } = useTranslation()
@@ -30,11 +32,14 @@ function CustomerPanel({ id }: { id: string }) {
   const [dialog, setDialog] = useState<Dialog>(null)
   const [amount, setAmount] = useState('')
   const intent = useRef(new IntentKey())
+  // The temporary password of a reset: only here, until "I have saved it" or leaving the page.
+  const [secret, setSecret] = useState<string | null>(null)
 
   const parsed = /^-?\d+$/.test(amount.trim()) ? Number(amount.trim()) : NaN
   const amountOk = Number.isSafeInteger(parsed) && parsed !== 0
 
   const act = useMutation({
+    gcTime: 0, // a reset's answer holds a password: do not keep it
     mutationFn: async ({ kind, reason }: { kind: Exclude<Dialog, null>; reason: string }) => {
       const base = `/admin/customers/${encodeURIComponent(id)}`
       if (kind === 'adjust') {
@@ -48,6 +53,10 @@ function CustomerPanel({ id }: { id: string }) {
           if (isDefinitiveRefusal(e)) intent.current.settle()
           throw e
         }
+      }
+      if (kind === 'password') {
+        setSecret((await api.post<{ temporary_password: string }>(`${base}/password/reset`, { reason })).temporary_password)
+        return
       }
       if (kind === 'pin') return api.post(`${base}/pin/reset`, { reason })
       return api.post(`${base}/${kind}`, { reason })
@@ -77,25 +86,36 @@ function CustomerPanel({ id }: { id: string }) {
           canAdjust ? (
             <>
               <Button variant="outline" onClick={() => setDialog('adjust')}>
+                <Scale aria-hidden="true" />
                 {t('admin.customer.adjust')}
               </Button>
               <Button variant="outline" onClick={() => setDialog(c.suspended ? 'unsuspend' : 'suspend')}>
+                {c.suspended ? <Undo2 aria-hidden="true" /> : <Ban aria-hidden="true" />}
                 {c.suspended ? t('admin.customer.unsuspend') : t('admin.customer.suspend')}
               </Button>
               <Button variant="outline" onClick={() => setDialog('pin')}>
+                <RotateCcw aria-hidden="true" />
                 {t('admin.customer.resetPin')}
+              </Button>
+              <Button variant="outline" onClick={() => setDialog('password')}>
+                <KeyRound aria-hidden="true" />
+                {t('admin.customer.resetPassword')}
               </Button>
             </>
           ) : undefined
         }
       />
+      {secret && <SecretCard label={t('admin.customer.passwordOnce')} secret={secret} onDone={() => setSecret(null)} />}
       <Card>
-        <dl>
+        <dl className="gap-x-12 md:columns-2">
           <Row label={t('admin.col.status')}>{c.suspended ? <Badge tone="danger">{t('admin.customer.suspended')}</Badge> : <Badge tone="success">{t('admin.customer.active')}</Badge>}</Row>
           <Row label={t('admin.customer.balance')}>{wallet ? formatRwf(wallet.balance_rwf, lng) : '—'}</Row>
           <Row label={t('admin.customer.available')}>{wallet ? formatRwf(wallet.available_rwf, lng) : '—'}</Row>
           <Row label={t('admin.customer.held')}>{wallet ? formatRwf(wallet.held_rwf, lng) : '—'}</Row>
           <Row label={t('admin.customer.pin')}>{c.pin.locked ? t('admin.customer.pinLocked') : c.pin.has_pin ? t('admin.customer.pinSet') : t('admin.customer.pinNone')}</Row>
+          <Row label={t('admin.customer.password')}>{c.must_change_password ? t('admin.customer.passwordTemp') : c.has_password ? t('admin.customer.pinSet') : t('admin.customer.pinNone')}</Row>
+          <Row label={t('admin.customer.phoneVerified')}>{c.phone_verified_at ? t('admin.customer.verified') : t('admin.customer.notVerified')}</Row>
+          {c.sign_in_locked_until && <Row label={t('admin.customer.signInLocked')}>{formatDateTime(c.sign_in_locked_until, lng)}</Row>}
           <Row label={t('admin.customer.lastLogin')}>{formatDateTime(c.last_login_at, lng) || '—'}</Row>
         </dl>
       </Card>
@@ -194,7 +214,7 @@ export default function Customers() {
     return (
       <>
         <BackLink to="/admin/customers">{t('nav.customers')}</BackLink>
-        <CustomerPanel id={id} />
+        <CustomerPanel key={id} id={id} />
       </>
     )
   }
@@ -204,7 +224,7 @@ export default function Customers() {
       <PageHeader title={t('nav.customers')} />
       <form
         role="search"
-        className="mb-4 flex max-w-lg items-end gap-2"
+        className="mb-4 flex max-w-lg items-start gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           setTerm(q.trim())
@@ -213,7 +233,11 @@ export default function Customers() {
         <Field label={t('admin.customer.search')} hint={t('admin.customer.searchHint')} className="mb-0 flex-1">
           {(c) => <TextInput {...c} type="search" value={q} onChange={(e) => setQ(e.target.value)} />}
         </Field>
-        <Button type="submit">{t('admin.search')}</Button>
+        {/* Level with the field, below its label. */}
+        <Button type="submit" className="mt-6">
+          <Search aria-hidden="true" />
+          {t('admin.search')}
+        </Button>
       </form>
       {list.isPending ? (
         <TableSkeleton />
@@ -231,7 +255,7 @@ export default function Customers() {
               key: 'name',
               header: t('admin.col.customer'),
               cell: (r) => (
-                <button type="button" className="min-h-11 text-left font-semibold text-brand-700 underline underline-offset-2" onClick={() => setParams({ id: r.id })}>
+                <button type="button" className="min-h-11 text-left font-semibold text-brand-800 underline underline-offset-2" onClick={() => setParams({ id: r.id })}>
                   {r.full_name || r.phone}
                 </button>
               ),

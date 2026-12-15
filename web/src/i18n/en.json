@@ -19,8 +19,6 @@
     "refresh": "Refresh",
     "optional": "(optional)",
     "dismiss": "Dismiss",
-    "comingSoon": "Coming in a later step",
-    "comingSoonHint": "This page is part of the app's plan and will be built in a later step.",
     "notFoundTitle": "Page not found",
     "notFoundBody": "The page you are looking for does not exist or has moved.",
     "goHome": "Go to the home page",
@@ -77,7 +75,10 @@
     "terms": "Terms & Conditions",
     "privacy": "Privacy Policy",
     "signOut": "Sign out",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "changePassword": "Change password",
+    "changePasswordHint": "Your other devices are signed out when you save.",
+    "changePasswordDone": "Password saved. Your other devices were signed out."
   },
   "auth": {
     "signInTitle": "Sign in",
@@ -139,7 +140,17 @@
     "confirmPasswordLabel": "Repeat the new password",
     "passwordMismatch": "The two passwords are not the same.",
     "savePassword": "Save password",
-    "savingPassword": "Saving…"
+    "savingPassword": "Saving…",
+    "hero": {
+      "customerTitle": "Charge your electric car across Rwanda",
+      "customer1": "See which chargers are free, live on the map",
+      "customer2": "Pay from your wallet, topped up with mobile money",
+      "customer3": "Follow the energy and the cost while you charge",
+      "staffTitle": "The whole network in one place",
+      "staff1": "Live status of every charger and connector",
+      "staff2": "Revenue, payments and energy, day by day",
+      "staff3": "Alerts that need someone, as they happen"
+    }
   },
   "errors": {
     "generic": "Something went wrong.",
@@ -168,7 +179,8 @@
     "password_change_required": "Choose a new password to continue.",
     "invalid_current_password": "The current password is not correct.",
     "current_password_required": "Enter your current password.",
-    "password_unchanged": "The new password must be different from the current one."
+    "password_unchanged": "The new password must be different from the current one.",
+    "password_managed": "The password of this account is set in the server configuration. Ask the person who runs the server to change it."
   },
   "states": {
     "loadFailed": "Could not load this.",
@@ -182,7 +194,6 @@
     "station": "Station",
     "qr": "Charger",
     "scan": "Scan a charger",
-    "scanHint": "Scan the QR code on the charger to start. The camera scanner comes in a later step.",
     "wallet": "Wallet",
     "topup": "Top up",
     "charge": "Start charging",

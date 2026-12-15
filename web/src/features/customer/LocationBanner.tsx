@@ -12,7 +12,7 @@ export function LocationBanner({ state, onRetry, retrying }: { state: GeoState; 
   if (state === 'granted' || state === 'idle') return null
   const message = state === 'prompt' ? t('geo.prompt') : t(`geo.${state}`)
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-warning-600/30 bg-warning-50 px-3 py-2 text-xs text-warning-800 sm:text-sm">
+    <div role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-warning-600/30 bg-warning-50 px-3 py-2 text-xs text-warning-800 sm:text-sm">
       <p className="min-w-0 flex-[1_1_14rem]">{message}</p>
       {state !== 'prompt' && (
         <Button variant="outline" size="sm" onClick={onRetry} busy={retrying}>

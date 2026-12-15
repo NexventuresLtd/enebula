@@ -43,6 +43,30 @@ describe('Customers', () => {
     expect(opener).toHaveFocus()
   })
 
+  it('resets a password with a reason and shows the temporary one until it is saved', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      http.get('*/api/v1/admin/customers/u-1', () => apiOk({ ...detail, customer: { ...detail.customer, has_password: true, must_change_password: true, phone_verified_at: '2026-12-02T10:00:00Z' } })),
+      http.post('*/api/v1/admin/customers/u-1/password/reset', async ({ request }) => {
+        bodies.push(await request.json())
+        return apiOk({ id: 'u-1', temporary_password: 'temp-1234-abcd' })
+      }),
+    )
+    signInAs('enebula_admin', ALL_PERMS)
+    renderApp('/admin/customers?id=u-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Reset password' }))
+    expect(screen.getByText('Temporary, to be changed at sign-in')).toBeInTheDocument()
+    expect(screen.getByText('Verified')).toBeInTheDocument()
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled()
+    await userEvent.type(dialog.getByLabelText('Reason'), 'Called from own number')
+    await userEvent.click(dialog.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('temp-1234-abcd')).toBeInTheDocument()
+    expect(bodies).toEqual([{ reason: 'Called from own number' }])
+    await userEvent.click(screen.getByRole('button', { name: 'I have saved it' }))
+    expect(screen.queryByText('temp-1234-abcd')).toBeNull()
+  })
+
   it('a retry after a server error reuses the same Idempotency-Key', async () => {
     const keys: (string | null)[] = []
     server.use(

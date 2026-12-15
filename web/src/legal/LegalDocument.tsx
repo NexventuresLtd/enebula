@@ -17,13 +17,13 @@ export function LegalDocument({ docKey, sections }: { docKey: 'legal.terms' | 'l
   const part = (section: string, name: string) => list(t(`${docKey}.sections.${section}.${name}`, { returnObjects: true, defaultValue: [] }))
 
   return (
-    <article className="mx-auto max-w-3xl">
+    <article className="glass-card mx-auto max-w-3xl animate-rise rounded-3xl p-5 md:p-10">
       <h1 className="text-3xl font-bold tracking-tight text-navy-900">{t(`${docKey}.title`)}</h1>
-      <p className="mt-2 text-sm text-slate-500">
+      <p className="mt-2 text-sm text-slate-600">
         <time dateTime={LEGAL_LAST_UPDATED}>{t('legal.lastUpdated', { date: formatDate(LEGAL_LAST_UPDATED, lng) })}</time>
       </p>
       {/* LEGAL-REVIEW: draft text pending counsel review. */}
-      <p role="note" className="mt-4 rounded-lg border border-warning-600/40 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-800">
+      <p role="note" className="mt-4 rounded-xl border border-warning-600/40 bg-warning-50 px-3 py-2 text-sm font-medium text-warning-800">
         {t('legal.draftNotice')}
       </p>
       <p className="mt-6 text-base leading-7 text-slate-700">{t(`${docKey}.intro`)}</p>

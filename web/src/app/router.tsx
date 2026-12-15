@@ -1,9 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router'
-import { ComingSoon } from '../components/ComingSoon'
 import { CustomerShell } from '../components/CustomerShell'
 import { LoadingBlock } from '../components/Skeleton'
-import SignIn from '../features/auth/SignIn'
 import { LegalLayout } from '../legal/LegalLayout'
 import { AppRoot } from './AppRoot'
 import { PublicOnly, RequireArea, RequirePermission } from './guards'
@@ -12,14 +10,17 @@ import { NotFound } from './NotFound'
 // Staff and partner frames stay out of the customer's first download.
 const AdminShell = lazy(() => import('../components/AdminShell').then((m) => ({ default: m.AdminShell })))
 const PartnerShell = lazy(() => import('../components/PartnerShell').then((m) => ({ default: m.PartnerShell })))
+const SignIn = lazy(() => import('../features/auth/SignIn'))
 const StaffSignIn = lazy(() => import('../features/auth/StaffSignIn'))
 const ChangePasswordRequired = lazy(() => import('../features/auth/ChangePasswordRequired'))
+const StaffPassword = lazy(() => import('../features/auth/StaffPassword'))
 const Terms = lazy(() => import('../legal/Terms'))
 const Privacy = lazy(() => import('../legal/Privacy'))
 // The map pulls in Leaflet: loaded only when the customer opens it.
 const MapPage = lazy(() => import('../features/customer/MapPage'))
 const StationDetail = lazy(() => import('../features/customer/StationDetail'))
 const QrLanding = lazy(() => import('../features/customer/QrLanding'))
+const Scan = lazy(() => import('../features/customer/Scan'))
 const Wallet = lazy(() => import('../features/customer/Wallet'))
 const PinSettings = lazy(() => import('../features/customer/PinSettings'))
 const TopUp = lazy(() => import('../features/customer/TopUp'))
@@ -48,17 +49,9 @@ const PartnerSessions = lazy(() => import('../features/partner/Sessions'))
 const AdminChargerDetail = lazy(() => import('../features/admin/ChargerDetail'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
-const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
 const perm = (permission: string, node: ReactNode) => <RequirePermission permission={permission}>{node}</RequirePermission>
 
-/**
- * The complete route table. Pages owned by later tasks are "coming in a
- * later step" placeholders; those tasks replace the element, not the route:
- *   Task 23 — `/c/:token`, `/wallet`, `/wallet/topup`, `/charge/:connectorId`,
- *             `/session/:id`, `/receipts/:id`, `/history`, `/scan`, `/account`
- *   Task 24 — `/admin/**`
- *   Task 25 — `/partner/**`
- */
+/** The complete route table. */
 export const routes: RouteObject[] = [
   {
     element: <AppRoot />,
@@ -76,7 +69,7 @@ export const routes: RouteObject[] = [
       {
         element: <PublicOnly />,
         children: [
-          { path: 'signin', element: <SignIn /> },
+          { path: 'signin', element: page(<SignIn />) },
           { path: 'staff/signin', element: page(<StaffSignIn />) },
         ],
       },
@@ -93,7 +86,7 @@ export const routes: RouteObject[] = [
           { index: true, element: page(<MapPage />), handle: { fullBleed: true } },
           { path: 'stations/:id', element: page(<StationDetail />) },
           { path: 'c/:token', element: page(<QrLanding />) },
-          { path: 'scan', element: soon('pages.scan', 'pages.scanHint') },
+          { path: 'scan', element: page(<Scan />) },
           // Signed-in customers only.
           {
             element: <RequireArea area="customer" />,
@@ -130,6 +123,7 @@ export const routes: RouteObject[] = [
               { path: 'customers', element: perm('customers:read', page(<AdminCustomers />)) },
               { path: 'organizations', element: perm('tariffs:write', page(<AdminOrganizations />)) },
               { path: 'tariffs', element: perm('tariffs:write', page(<AdminTariffs />)) },
+              { path: 'password', element: page(<StaffPassword />) },
               { path: 'audit', element: perm('audit:read', page(<AdminAudit />)) },
             ],
           },
@@ -147,6 +141,7 @@ export const routes: RouteObject[] = [
               { index: true, element: page(<PartnerSummary />) },
               { path: 'chargers', element: page(<PartnerChargers />) },
               { path: 'sessions', element: page(<PartnerSessions />) },
+              { path: 'password', element: page(<StaffPassword />) },
             ],
           },
         ],

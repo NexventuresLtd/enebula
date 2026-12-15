@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Banknote, CircleMinus, CirclePlus, Download, Hourglass, ReceiptText, ShieldCheck, TrendingUp, TriangleAlert, Undo2, Wallet } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { Card, SectionHeader } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
@@ -53,16 +54,16 @@ export default function Payments() {
         s && (
           <>
             <SectionHeader>{t('admin.fin.revenueSection')}</SectionHeader>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <Money lng={lng} label={t('admin.fin.revenue')} rwf={s.recognized_revenue_rwf} hint={t('admin.fin.revenueHint', { count: s.completed_sessions, energy: formatKwh(s.energy_wh, lng) })} />
-              <Money lng={lng} label={t('admin.fin.volume')} rwf={s.payment_volume_rwf} hint={t('admin.fin.volumeHint', { count: s.successful_payments })} />
-              <Money lng={lng} label={t('admin.fin.liabilities')} rwf={s.wallet_liabilities_rwf} hint={t('admin.fin.liabilitiesHint', { count: s.wallets })} />
-              <Money lng={lng} label={t('admin.fin.refunds')} rwf={s.refunds_rwf} hint={t('admin.fin.refundsHint', { count: s.refunded_payments })} />
-              <Money lng={lng} label={t('admin.fin.notReversed')} rwf={s.refunds_not_reversed_rwf} hint={t('admin.fin.notReversedHint')} />
-              <Money lng={lng} label={t('admin.fin.unbilled')} rwf={s.unbilled_rwf} hint={t('admin.fin.unbilledHint')} />
-              <Money lng={lng} label={t('admin.fin.unfinished')} rwf={s.billed_unfinished_rwf} hint={t('admin.fin.unfinishedHint')} />
-              <Money lng={lng} label={t('admin.fin.credits')} rwf={s.adjustment_credits_rwf} hint={t('admin.fin.creditsHint')} />
-              <Money lng={lng} label={t('admin.fin.debits')} rwf={s.adjustment_debits_rwf} hint={t('admin.fin.debitsHint')} />
+            <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Money lng={lng} icon={TrendingUp} label={t('admin.fin.revenue')} rwf={s.recognized_revenue_rwf} hint={t('admin.fin.revenueHint', { count: s.completed_sessions, energy: formatKwh(s.energy_wh, lng) })} />
+              <Money lng={lng} icon={Banknote} tone="azure" label={t('admin.fin.volume')} rwf={s.payment_volume_rwf} hint={t('admin.fin.volumeHint', { count: s.successful_payments })} />
+              <Money lng={lng} icon={Wallet} tone="navy" label={t('admin.fin.liabilities')} rwf={s.wallet_liabilities_rwf} hint={t('admin.fin.liabilitiesHint', { count: s.wallets })} />
+              <Money lng={lng} icon={Undo2} tone="neutral" label={t('admin.fin.refunds')} rwf={s.refunds_rwf} hint={t('admin.fin.refundsHint', { count: s.refunded_payments })} />
+              <Money lng={lng} icon={TriangleAlert} tone={s.refunds_not_reversed_rwf > 0 ? 'warning' : 'neutral'} label={t('admin.fin.notReversed')} rwf={s.refunds_not_reversed_rwf} hint={t('admin.fin.notReversedHint')} />
+              <Money lng={lng} icon={ReceiptText} tone="neutral" label={t('admin.fin.unbilled')} rwf={s.unbilled_rwf} hint={t('admin.fin.unbilledHint')} />
+              <Money lng={lng} icon={Hourglass} tone="neutral" label={t('admin.fin.unfinished')} rwf={s.billed_unfinished_rwf} hint={t('admin.fin.unfinishedHint')} />
+              <Money lng={lng} icon={CirclePlus} tone="neutral" label={t('admin.fin.credits')} rwf={s.adjustment_credits_rwf} hint={t('admin.fin.creditsHint')} />
+              <Money lng={lng} icon={CircleMinus} tone="neutral" label={t('admin.fin.debits')} rwf={s.adjustment_debits_rwf} hint={t('admin.fin.debitsHint')} />
             </div>
 
             <SectionHeader>{t('admin.fin.walletSection')}</SectionHeader>
@@ -102,6 +103,7 @@ export default function Payments() {
             />
             <div className="mt-3">
               <Button variant="outline" size="sm" onClick={() => void summaryCsv.download('/admin/finance/summary', 'finance-summary.csv', range)}>
+                <Download aria-hidden="true" />
                 {t('admin.downloadCsv')}
               </Button>
             </div>
@@ -115,10 +117,10 @@ export default function Payments() {
       ) : recon.isError ? (
         <ErrorState title={t('admin.loadFailed')} message={adminError(t, recon.error)} onRetry={() => void recon.refetch()} />
       ) : recon.data.rows.length === 0 ? (
-        <EmptyState title={t('admin.fin.reconciled')} description={recon.data.checkedAt ? t('admin.fin.checkedAt', { time: formatDateTime(recon.data.checkedAt, lng) }) : undefined} />
+        <EmptyState icon={ShieldCheck} title={t('admin.fin.reconciled')} description={recon.data.checkedAt ? t('admin.fin.checkedAt', { time: formatDateTime(recon.data.checkedAt, lng) }) : undefined} />
       ) : (
         <>
-          <p role="alert" className="mb-3 rounded-lg bg-danger-50 px-3 py-2 text-sm font-semibold text-danger-700">
+          <p role="alert" className="mb-3 rounded-xl bg-danger-50 px-3 py-2 text-sm font-semibold text-danger-700">
             {t('admin.fin.differences', { count: recon.data.rows.length })}
           </p>
           {recon.data.truncated && <Notice>{t('admin.truncated.recon', { limit: recon.data.limit })}</Notice>}
@@ -136,6 +138,7 @@ export default function Payments() {
           />
           <div className="mt-3">
             <Button variant="outline" size="sm" onClick={() => void reconCsv.download('/admin/finance/reconciliation', 'reconciliation.csv')}>
+              <Download aria-hidden="true" />
               {t('admin.downloadCsv')}
             </Button>
           </div>

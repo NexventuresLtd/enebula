@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge } from '../../components/Badge'
+import { Plus } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { Card, SectionHeader } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -213,7 +214,7 @@ function TariffDetail({ id }: { id: string }) {
       </Card>
       <SectionHeader>{t('admin.tariff.prices')}</SectionHeader>
       {versions.length === 0 ? (
-        <p role="status" className="rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-800">
+        <p role="status" className="rounded-xl bg-warning-50 px-3 py-2 text-sm text-warning-800">
           {t('admin.tariff.noPrice')}
         </p>
       ) : (
@@ -229,7 +230,7 @@ function TariffDetail({ id }: { id: string }) {
               cell: (v) => (
                 <>
                   <span className="tabular font-semibold">{formatRwf(v.sell_per_kwh, lng)}</span>
-                  <div className="text-xs text-slate-500">{t(v.tax_inclusive ? 'admin.tariff.inclVat' : 'admin.tariff.exclVat', { vat: formatBpsPercent(v.vat_bps, lng) })}</div>
+                  <div className="text-xs text-slate-600">{t(v.tax_inclusive ? 'admin.tariff.inclVat' : 'admin.tariff.exclVat', { vat: formatBpsPercent(v.vat_bps, lng) })}</div>
                 </>
               ),
             },
@@ -262,7 +263,7 @@ function TariffList({ onOpen }: { onOpen: (id: string) => void }) {
   const [adding, setAdding] = useState(false)
   return (
     <>
-      <PageHeader title={t('nav.tariffs')} subtitle={t('admin.tariff.intro')} actions={<Button onClick={() => setAdding(true)}>{t('admin.tariff.add')}</Button>} />
+      <PageHeader title={t('nav.tariffs')} subtitle={t('admin.tariff.intro')} actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('admin.tariff.add')}</Button>} />
       <PagedView paged={paged} empty={t('admin.tariff.empty')}>
         {(rows) => (
           <DataTable
@@ -274,7 +275,7 @@ function TariffList({ onOpen }: { onOpen: (id: string) => void }) {
                 key: 'n',
                 header: t('admin.col.name'),
                 cell: (r) => (
-                  <Link className="font-semibold text-brand-700 underline underline-offset-2" to={`/admin/tariffs?id=${encodeURIComponent(r.id)}`}>
+                  <Link className="font-semibold text-brand-800 underline underline-offset-2" to={`/admin/tariffs?id=${encodeURIComponent(r.id)}`}>
                     {r.name}
                   </Link>
                 ),

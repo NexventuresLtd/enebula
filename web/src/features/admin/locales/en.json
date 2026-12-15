@@ -92,14 +92,6 @@
       "warning": "Warning",
       "critical": "Critical"
     },
-    "chart": {
-      "title": "Network health",
-      "chargers": "Chargers",
-      "connectors": "Connectors",
-      "good": "Online or available",
-      "other": "Offline or in use",
-      "summary": "{{online}} chargers online, {{offline}} offline. {{available}} of {{total}} connectors available."
-    },
     "charger": {
       "protocol": "Protocol",
       "vendor": "Vendor and model",
@@ -177,15 +169,25 @@
         "adjust": "Adjust this wallet?",
         "suspend": "Suspend this customer?",
         "unsuspend": "Unsuspend this customer?",
-        "pin": "Reset this customer's PIN?"
+        "pin": "Reset this customer's PIN?",
+        "password": "Reset this customer's password?"
       },
       "dialogDesc": {
         "adjust": "The customer sees \"Adjustment by Enebula support\", never the reason.",
         "suspend": "The customer is signed out everywhere and blocked.",
         "unsuspend": "The customer can sign in again.",
-        "pin": "The PIN and its lock are cleared; the customer sets a new one."
+        "pin": "The PIN and its lock are cleared; the customer sets a new one.",
+        "password": "Check who is asking first. The customer is signed out everywhere and gets a temporary password, shown to you once."
       },
-      "available": "Available"
+      "available": "Available",
+      "phoneVerified": "Phone number",
+      "verified": "Verified",
+      "notVerified": "Not verified yet",
+      "password": "Password",
+      "passwordTemp": "Temporary, to be changed at sign-in",
+      "signInLocked": "Sign-in locked until",
+      "resetPassword": "Reset password",
+      "passwordOnce": "Temporary password, shown this once. Give it to the customer yourself: it must be changed at the next sign-in."
     },
     "ledger": {
       "deposit": "Top-up",
@@ -281,7 +283,10 @@
       "suspendTitle": "Suspend {{name}}?",
       "unsuspendTitle": "Unsuspend {{name}}?",
       "suspendDesc": "This account is signed out everywhere and blocked until it is unsuspended.",
-      "unsuspendDesc": "This person can sign in again."
+      "unsuspendDesc": "This person can sign in again.",
+      "resetTitle": "Reset the password of {{name}}?",
+      "resetDesc": "Check who is asking first. This account is signed out everywhere and gets a temporary password, shown to you once.",
+      "resetOnce": "Temporary password for {{name}}, shown this once. It must be changed at the next sign-in."
     },
     "audit": {
       "action": "Action",
@@ -323,7 +328,9 @@
       "tariff_conflict": "This one already has a tariff. Add a price to it instead.",
       "customer_suspended": "This customer was suspended after authorizing, so the session cannot be started.",
       "cannot_suspend_self": "You cannot suspend your own account.",
-      "last_super_admin": "This is the last super admin. Make another one first."
+      "last_super_admin": "This is the last super admin. Make another one first.",
+      "cannot_reset_own_password": "Use \"Change password\" in your account menu for your own password.",
+      "password_managed": "The password of this account is set in the server configuration."
     },
     "viewAll": "View all",
     "session": {
@@ -466,6 +473,20 @@
       "sessions": "This file is not complete: it holds only the newest 10,000 sessions. Choose a state to get a smaller list.",
       "recon": "This list is not complete: at most {{limit}} differences are shown for each reason. Fix these, then check again.",
       "file": "The downloaded file is not complete. Its last row says what is missing."
+    },
+    "trend": {
+      "title": "Last 14 days",
+      "show": "Show",
+      "energy": "Energy",
+      "sessions": "Sessions",
+      "revenue": "Revenue",
+      "real": "Real",
+      "simulated": "Simulated tests",
+      "day": "Day",
+      "total": "{{value}} in 14 days",
+      "totalNote": "Real activity only.",
+      "none": "No activity in these 14 days.",
+      "table": "Show as a table"
     }
   }
 }

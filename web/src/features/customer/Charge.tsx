@@ -150,7 +150,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
           {t(`connectorType.${connector.type}`, { defaultValue: connector.type })} · {formatKw(connector.max_power_kw, lng)} ·{' '}
           {price === null ? t('station.priceUnknown') : formatPricePerKwh(price, lng)}
         </p>
-        {price !== null && <p className="text-xs text-slate-500">{t('charge.vatIncluded')}</p>}
+        {price !== null && <p className="text-xs text-slate-600">{t('charge.vatIncluded')}</p>}
         <div className="mt-3">
           <ButtonLink to={stationPath(station.id)} variant="outline" size="sm">
             {t('station.details')}
@@ -166,12 +166,12 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
       )}
 
       <div className="mt-4 flex items-baseline justify-between gap-3 px-1">
-        <span className="text-sm text-slate-500">{t('charge.balance')}</span>
+        <span className="text-sm text-slate-600">{t('charge.balance')}</span>
         <span className="tabular text-sm font-semibold text-slate-900">{w ? formatRwf(w.balance.available, lng) : '…'}</span>
       </div>
 
       {occupied && (
-        <div role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+        <div role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('charge.notFree')}</p>
           <ButtonLink to={chooseAnother} variant="outline" size="sm" className="mt-2">
             {t('charge.chooseAnother')}
@@ -179,7 +179,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         </div>
       )}
       {noPin && (
-        <div role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+        <div role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('wallet.pinNeeded')}</p>
           <ButtonLink to="/wallet/pin" variant="outline" size="sm" className="mt-2">
             {t('wallet.setPin')}
@@ -187,7 +187,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         </div>
       )}
       {locked && (
-        <div role="status" className="mt-4 rounded-lg bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+        <div role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('errors.pin_locked')}</p>
         </div>
       )}
@@ -217,7 +217,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         <Button type="submit" block busy={busy} disabled={blocked}>
           {busy ? t('charge.starting') : t('charge.start')}
         </Button>
-        <p className="mt-3 text-xs leading-5 text-slate-500">{t('charge.holdNote')}</p>
+        <p className="mt-3 text-xs leading-5 text-slate-600">{t('charge.holdNote')}</p>
       </form>
     </>
   )

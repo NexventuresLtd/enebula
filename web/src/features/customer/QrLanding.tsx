@@ -53,7 +53,7 @@ export default function QrLanding() {
       <p className="mb-3 text-sm text-slate-700">{t('qr.stationHint')}</p>
       <Card className="py-2">
         <ConnectorChoice connectors={station.connectors} hrefFor={(c) => chargePath(c.id, { qr: token })} />
-        {!free && <p className="border-t border-slate-100 pt-3 pb-1 text-sm text-slate-700">{t('qr.nothingFree')}</p>}
+        {!free && <p className="border-t border-slate-200/70 pt-3 pb-1 text-sm text-slate-700">{t('qr.nothingFree')}</p>}
       </Card>
     </>
   )

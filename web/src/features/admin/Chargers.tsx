@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../app/auth.store'
+import { Plus } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { Badge } from '../../components/Badge'
 import { PageHeader } from '../../components/PageHeader'
@@ -27,7 +28,7 @@ export default function Chargers() {
 
   return (
     <>
-      <PageHeader title={t('nav.chargers')} actions={canWrite ? <Button onClick={() => setAdding(true)}>{t('admin.charger.add')}</Button> : undefined} />
+      <PageHeader title={t('nav.chargers')} actions={canWrite ? <Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('admin.charger.add')}</Button> : undefined} />
       {created && <SecretCard label={t('admin.charger.passwordOnce', { identity: created.identity })} secret={created.password} onDone={() => setCreated(null)} />}
       {adding && (
         <NewChargerDialog
@@ -62,12 +63,12 @@ export default function Chargers() {
                 header: t('admin.col.charger'),
                 cell: (r) => (
                   <>
-                    <Link className="font-semibold text-brand-700 underline underline-offset-2" to={`/admin/chargers/${r.id}`}>
+                    <Link className="font-semibold text-brand-800 underline underline-offset-2" to={`/admin/chargers/${r.id}`}>
                       {r.identity}
                     </Link>
                     {r.is_simulated && <SimulatedTag />}
                     {!r.enabled && <Badge className="ml-1.5">{t('admin.charger.disabledBadge')}</Badge>}
-                    <div className="text-xs text-slate-500">{r.name}</div>
+                    <div className="text-xs text-slate-600">{r.name}</div>
                   </>
                 ),
               },

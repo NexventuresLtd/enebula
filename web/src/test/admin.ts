@@ -19,6 +19,7 @@ export function makeDashboard(over: Partial<Dashboard> = {}): Dashboard {
     failed_payments_today: 1,
     simulated: { active_sessions: 0, energy_today_wh: 0, revenue_today_rwf: 0, revenue_month_rwf: 0, failed_payments_today: 0 },
     alerts: { open: 0, latest: [] },
+    daily: Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}`, sessions: 1, energy_wh: 1000, revenue_rwf: 100, simulated: { sessions: 0, energy_wh: 0, revenue_rwf: 0 } })),
     ...over,
   }
 }

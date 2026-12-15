@@ -15,7 +15,7 @@ export function OpeningHours({ hours, now }: { hours: OpeningHoursDto | null; no
   return (
     <table className="w-full text-sm">
       <caption className="sr-only">{t('station.hours')}</caption>
-      <tbody className="divide-y divide-slate-100">
+      <tbody className="divide-y divide-slate-200/70">
         {WEEKDAYS.map((day) => {
           const h = hours[day]
           const isToday = day === today

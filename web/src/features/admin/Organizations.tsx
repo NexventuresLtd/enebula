@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Ban, Building2, FileText, KeyRound, Undo2, UserPlus, Users } from 'lucide-react'
 import { useAuth } from '../../app/auth.store'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -21,17 +22,18 @@ const ROLES = ['partner_admin', 'partner_staff', 'station_manager'] as const
 
 function Members({ orgId }: { orgId: string }) {
   const { t } = useTranslation()
+  const ownId = useAuth((s) => s.user?.id)
   const qc = useQueryClient()
   const toast = useToast()
   const paged = usePaged<Member>(`members-${orgId}`, `/admin/organizations/${encodeURIComponent(orgId)}/members`)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ email: '', full_name: '', role: 'partner_admin' as string })
-  const [secret, setSecret] = useState<string | null>(null)
+  const [secret, setSecret] = useState<{ label: string; value: string } | null>(null)
   const add = useMutation({
     gcTime: 0, // the answer holds a password: do not keep it
     mutationFn: (reason: string) => api.post<{ initial_password: string }>(`/admin/organizations/${encodeURIComponent(orgId)}/members`, { ...form, email: form.email.trim(), full_name: form.full_name.trim(), reason }),
     onSuccess: (res) => {
-      setSecret(res.initial_password)
+      setSecret({ label: t('admin.org.passwordOnce'), value: res.initial_password })
       setOpen(false)
       setForm({ email: '', full_name: '', role: 'partner_admin' })
       void qc.invalidateQueries({ queryKey: ['admin', `members-${orgId}`] })
@@ -46,12 +48,35 @@ function Members({ orgId }: { orgId: string }) {
       void qc.invalidateQueries({ queryKey: ['admin', `members-${orgId}`] })
     },
   })
+  const [resetting, setResetting] = useState<Member | null>(null)
+  const reset = useMutation({
+    gcTime: 0, // the answer holds a password: do not keep it
+    mutationFn: ({ m, reason }: { m: Member; reason: string }) => api.post<{ temporary_password: string }>(`/admin/users/${encodeURIComponent(m.id)}/password/reset`, { reason }),
+    onSuccess: (res, { m }) => {
+      setSecret({ label: t('admin.org.resetOnce', { name: m.full_name }), value: res.temporary_password })
+      setResetting(null)
+    },
+  })
   const formOk = /\S+@\S+\.\S+/.test(form.email) && form.full_name.trim() !== ''
   return (
     <>
       <BackLink to="/admin/organizations">{t('nav.organizations')}</BackLink>
-      <PageHeader title={t('admin.org.members')} actions={<Button onClick={() => setOpen(true)}>{t('admin.org.addMember')}</Button>} />
-      {secret && <SecretCard label={t('admin.org.passwordOnce')} secret={secret} onDone={() => setSecret(null)} />}
+      <PageHeader title={t('admin.org.members')} actions={<Button onClick={() => setOpen(true)}>
+            <UserPlus aria-hidden="true" />
+            {t('admin.org.addMember')}
+          </Button>} />
+      {secret && (
+        <SecretCard
+          label={secret.label}
+          secret={secret.value}
+          onDone={() => {
+            setSecret(null)
+            // The mutations hold the same password until they are reset.
+            add.reset()
+            reset.reset()
+          }}
+        />
+      )}
       <PagedView paged={paged} empty={t('admin.org.noMembers')}>
         {(rows) => (
           <DataTable
@@ -67,9 +92,19 @@ function Members({ orgId }: { orgId: string }) {
                 key: 'a',
                 header: t('admin.col.actions'),
                 cell: (r) => (
-                  <Button size="sm" variant="outline" onClick={() => setTarget(r)}>
-                    {r.suspended ? t('admin.customer.unsuspend') : t('admin.customer.suspend')}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setTarget(r)}>
+                      {r.suspended ? <Undo2 aria-hidden="true" /> : <Ban aria-hidden="true" />}
+                      {r.suspended ? t('admin.customer.unsuspend') : t('admin.customer.suspend')}
+                    </Button>
+                    {/* One's own password is changed from the account menu. */}
+                    {r.id !== ownId && (
+                      <Button size="sm" variant="outline" onClick={() => setResetting(r)}>
+                        <KeyRound aria-hidden="true" />
+                        {t('admin.customer.resetPassword')}
+                      </Button>
+                    )}
+                  </div>
                 ),
               },
             ]}
@@ -89,6 +124,19 @@ function Members({ orgId }: { orgId: string }) {
           setTarget(null)
         }}
         onConfirm={(reason) => target && toggle.mutate({ m: target, reason })}
+      />
+      <ReasonDialog
+        open={resetting !== null}
+        title={t('admin.org.resetTitle', { name: resetting?.full_name ?? '' })}
+        description={t('admin.org.resetDesc')}
+        confirmLabel={t('admin.customer.resetPassword')}
+        busy={reset.isPending}
+        error={reset.error}
+        onCancel={() => {
+          reset.reset()
+          setResetting(null)
+        }}
+        onConfirm={(reason) => resetting && reset.mutate({ m: resetting, reason })}
       />
       <ReasonDialog
         open={open}
@@ -150,7 +198,7 @@ export default function Organizations() {
 
   return (
     <>
-      <PageHeader title={t('nav.organizations')} actions={canOrgs ? <Button onClick={() => setOpen(true)}>{t('admin.org.add')}</Button> : undefined} />
+      <PageHeader title={t('nav.organizations')} actions={canOrgs ? <Button onClick={() => setOpen(true)}><Building2 aria-hidden="true" />{t('admin.org.add')}</Button> : undefined} />
       <PagedView paged={paged} empty={t('admin.org.empty')}>
         {(rows) => (
           <DataTable
@@ -169,10 +217,12 @@ export default function Organizations() {
                   r.kind === 'partner' ? (
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="outline" onClick={() => setParams({ org: r.id, view: 'agreements' })}>
+                        <FileText aria-hidden="true" />
                         {t('admin.agreement.open')}
                       </Button>
                       {canOrgs && (
                         <Button size="sm" variant="outline" onClick={() => setParams({ org: r.id })}>
+                          <Users aria-hidden="true" />
                           {t('admin.org.members')}
                         </Button>
                       )}
