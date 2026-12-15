@@ -49,6 +49,10 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Equal(t, 30*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 1000, cfg.OCPPMaxConnections)
 	assert.Equal(t, 60, cfg.QRResolvePerMinute)
+	assert.Equal(t, 20, cfg.AuthLoginPerIP)
+	assert.Equal(t, 10, cfg.AuthLoginPerPhone)
+	assert.Equal(t, 5, cfg.AuthRegisterPerIP)
+	assert.Equal(t, 3, cfg.AuthRegisterPerPhone)
 	assert.Equal(t, 5*time.Minute, cfg.AuthLifetime)
 	assert.Equal(t, 120*time.Second, cfg.StartTimeout)
 	assert.Equal(t, int64(0), cfg.MaxHoldRWF, "0: a hold is the whole available balance")
@@ -105,6 +109,10 @@ func TestLoad_EnvNames(t *testing.T) {
 		"OCPP_COMMAND_TIMEOUT":        "45s",
 		"OCPP_MAX_CONNECTIONS":        "250",
 		"QR_RESOLVE_PER_MINUTE":       "12",
+		"AUTH_LOGIN_PER_IP":           "40",
+		"AUTH_LOGIN_PER_PHONE":        "8",
+		"AUTH_REGISTER_PER_IP":        "6",
+		"AUTH_REGISTER_PER_PHONE":     "2",
 		"AUTH_LIFETIME":               "4m",
 		"START_TIMEOUT":               "90s",
 		"MAX_HOLD_RWF":                "20000",
@@ -148,6 +156,10 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, 45*time.Second, cfg.OCPPCommandTimeout)
 	assert.Equal(t, 250, cfg.OCPPMaxConnections)
 	assert.Equal(t, 12, cfg.QRResolvePerMinute)
+	assert.Equal(t, 40, cfg.AuthLoginPerIP)
+	assert.Equal(t, 8, cfg.AuthLoginPerPhone)
+	assert.Equal(t, 6, cfg.AuthRegisterPerIP)
+	assert.Equal(t, 2, cfg.AuthRegisterPerPhone)
 	assert.Equal(t, 4*time.Minute, cfg.AuthLifetime)
 	assert.Equal(t, 90*time.Second, cfg.StartTimeout)
 	assert.Equal(t, int64(20000), cfg.MaxHoldRWF)
@@ -229,6 +241,10 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"zero max connections":   {"OCPP_MAX_CONNECTIONS", "0"},
 		"bad max connections":    {"OCPP_MAX_CONNECTIONS", "many"},
 		"zero qr resolve limit":  {"QR_RESOLVE_PER_MINUTE", "0"},
+		"zero login ip limit":    {"AUTH_LOGIN_PER_IP", "0"},
+		"bad login phone limit":  {"AUTH_LOGIN_PER_PHONE", "lots"},
+		"zero register ip limit": {"AUTH_REGISTER_PER_IP", "0"},
+		"bad register phone":     {"AUTH_REGISTER_PER_PHONE", "-2"},
 		"bad auth lifetime":      {"AUTH_LIFETIME", "0s"},
 		"bad start timeout":      {"START_TIMEOUT", "never"},
 		"negative max hold":      {"MAX_HOLD_RWF", "-1"},

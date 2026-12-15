@@ -70,6 +70,32 @@ func TestBootstrapIdentity_RefusesOpsEmailOwnedByNonAdmin(t *testing.T) {
 	assert.NotNil(t, svc)
 }
 
+// R107(3): no SMS provider. One-time codes exist only in development with
+// OTP_DEV_ECHO; production boots without a sender and offers passwords only.
+func TestBootstrapIdentity_OTPOnlyWithDevEcho(t *testing.T) {
+	pool := dbtest.New(t)
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	quiet := zerolog.Nop()
+	ctx := context.Background()
+
+	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123"}
+	svc, err := bootstrapIdentity(ctx, cfg, pool, rdb, quiet)
+	require.NoError(t, err)
+	assert.False(t, svc.OTPAvailable(), "development without the echo")
+
+	cfg.OTPDevEcho = true
+	svc, err = bootstrapIdentity(ctx, cfg, pool, rdb, quiet)
+	require.NoError(t, err)
+	assert.True(t, svc.OTPAvailable(), "development with the echo")
+
+	cfg.Env = "production"
+	svc, err = bootstrapIdentity(ctx, cfg, pool, rdb, quiet)
+	require.NoError(t, err, "production boots without an SMS sender")
+	assert.False(t, svc.OTPAvailable(), "and never echoes codes")
+}
+
 func TestBuildPayments(t *testing.T) {
 	pool := dbtest.New(t)
 	quiet := zerolog.Nop()

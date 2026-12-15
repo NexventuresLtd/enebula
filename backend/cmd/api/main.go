@@ -331,13 +331,18 @@ func redisClient(cfg config.Config, logger zerolog.Logger) (*redis.Client, error
 
 // bootstrapIdentity builds the identity service and ensures the ops admin.
 // An error (for example OPS_ADMIN_EMAIL owned by a non-admin account) stops
-// the boot. No SMS gateway is integrated yet: LogSender only logs codes and
-// NewService refuses it in production. The bcrypt cost is the production
-// default (12).
+// the boot. There is no SMS provider (R107(3)): customers sign in with phone
+// number and password, and one-time codes exist only in development with
+// OTP_DEV_ECHO (the LogSender logs them and the API echoes them; NewService
+// refuses it in production). Otherwise /auth/otp/request answers 503
+// otp_unavailable. The bcrypt cost is the production default (12).
 func bootstrapIdentity(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, logger zerolog.Logger) (*identity.Service, error) {
+	var sender identity.Sender
+	if cfg.OTPDevEcho && !cfg.IsProduction() {
+		sender = identity.LogSender{Logger: logger}
+	}
 	svc, err := identity.NewService(identity.Options{
-		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real,
-		Sender: identity.LogSender{Logger: logger}, Logger: &logger,
+		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Sender: sender, Logger: &logger,
 	})
 	if err != nil {
 		return nil, err
