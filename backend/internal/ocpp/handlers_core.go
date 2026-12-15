@@ -262,8 +262,9 @@ func (v *v16) OnStatusNotification(key string, req *core.StatusNotificationReque
 // never be authorized, so it is refused without a query.
 var idTagFormat = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
-// OnAuthorize accepts only an idTag with an unexpired charging authorization
-// for this charger. Unknown tags are Invalid: there is no free charging.
+// OnAuthorize accepts only an idTag with an unexpired, unused charging
+// authorization for this charger. Unknown, expired and used tags are
+// Invalid: there is no free charging.
 func (v *v16) OnAuthorize(key string, req *core.AuthorizeRequest) (conf *core.AuthorizeConfirmation, err error) {
 	defer v.recovered("Authorize", &err)
 	c, ctx, end, err := v.begin(key, "Authorize")
@@ -286,8 +287,11 @@ func (v *v16) OnAuthorize(key string, req *core.AuthorizeRequest) (conf *core.Au
 	return core.NewAuthorizationConfirmation(types.NewIdTagInfo(status)), nil
 }
 
-// tagAuthorized: an unexpired (injected clock) charging authorization for
-// this charger, and for this connector when connectorNo > 0.
+// tagAuthorized: an unexpired (injected clock), unused charging authorization
+// for this charger, and for this connector when connectorNo > 0. A used tag
+// is refused (one use: the session side marks it used at first use); a
+// REPLAY of an accepted StartTransaction never gets here (see
+// OnStartTransaction).
 func (g *Gateway) tagAuthorized(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, c *conn, tag string, connectorNo int) (bool, error) {
@@ -298,6 +302,7 @@ func (g *Gateway) tagAuthorized(ctx context.Context, q interface {
 	err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM charging_authorizations a
 		JOIN connectors cn ON cn.id = a.connector_id
 		WHERE a.id_tag = $1 AND a.charger_id = $2 AND cn.charger_id = $2 AND a.expires_at > $3
+		  AND a.used_at IS NULL
 		  AND ($4 = 0 OR cn.connector_no = $4))`, tag, c.chargerID, g.clock.Now(), connectorNo).Scan(&ok)
 	return ok, err
 }

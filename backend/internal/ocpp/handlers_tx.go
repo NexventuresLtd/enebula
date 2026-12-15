@@ -3,6 +3,7 @@ package ocpp
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,21 +50,30 @@ func (v *v16) OnStartTransaction(key string, req *core.StartTransactionRequest) 
 	)
 	err = db.WithTx(ctx, v.g.pool, func(tx pgx.Tx) error {
 		notify = false
-		if validTag {
-			err := tx.QueryRow(ctx, `SELECT ocpp_tx_id FROM ocpp_transactions WHERE charger_id = $1 AND connector_no = $2
-				AND id_tag = $3 AND started_at = $4 AND meter_start_wh = $5`,
-				c.chargerID, req.ConnectorId, tag, startedAt, meterStart).Scan(&txID)
-			if err == nil {
-				status = types.AuthorizationStatusAccepted
-				return nil // replay
-			}
-			if !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
+		// 1. A duplicate is answered first, whatever the tag's state now
+		// (used or expired): Invalid would make the charger stop a
+		// legitimate session.
+		replay, err := v.g.startReplay(ctx, tx, c, req.ConnectorId, tag, startedAt, meterStart, validTag)
+		if err != nil || replay != 0 {
+			txID, status = replay, types.AuthorizationStatusAccepted
+			return err
+		}
+		// 2. Only a new transaction is authorized.
+		if hook := testHookBeforeStartAuth.Load(); hook != nil {
+			(*hook)()
 		}
 		ok, err := v.g.tagAuthorized(ctx, tx, c, tag, req.ConnectorId)
 		if err != nil {
 			return err
+		}
+		if !ok {
+			// A duplicate whose original committed (and whose tag the sink
+			// then marked used) after step 1 read: a new statement sees it.
+			replay, err := v.g.startReplay(ctx, tx, c, req.ConnectorId, tag, startedAt, meterStart, validTag)
+			if err != nil || replay != 0 {
+				txID, status = replay, types.AuthorizationStatusAccepted
+				return err
+			}
 		}
 		if ok {
 			var busy bool
@@ -294,4 +304,25 @@ func (g *Gateway) storeMeterValues(ctx context.Context, tx pgx.Tx, c *conn, conn
 		}
 	}
 	return out, nil
+}
+
+// testHookBeforeStartAuth, when set, runs between a StartTransaction's
+// duplicate lookup and its authorization. Tests only.
+var testHookBeforeStartAuth atomic.Pointer[func()]
+
+// startReplay returns the transaction id of an earlier StartTransaction with
+// the same charger, connector, idTag, timestamp and meterStart (0: none).
+func (g *Gateway) startReplay(ctx context.Context, tx pgx.Tx, c *conn, connectorNo int, tag string,
+	startedAt time.Time, meterStart int64, validTag bool) (int, error) {
+	if !validTag { // never stored
+		return 0, nil
+	}
+	var id int
+	err := tx.QueryRow(ctx, `SELECT ocpp_tx_id FROM ocpp_transactions WHERE charger_id = $1 AND connector_no = $2
+		AND id_tag = $3 AND started_at = $4 AND meter_start_wh = $5`,
+		c.chargerID, connectorNo, tag, startedAt, meterStart).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
 }
