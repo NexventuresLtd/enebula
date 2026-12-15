@@ -908,4 +908,9 @@ func TestCustomerPasswordsBackfill(t *testing.T) {
 
 	_, err = pool.Exec(ctx, `UPDATE users SET password_failed_attempts = -1 WHERE id = $1`, customer)
 	requirePgError(t, err, "23514", "users_password_failed_attempts_nonnegative")
+	var tv int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT token_version FROM users WHERE id = $1`, customer).Scan(&tv))
+	assert.Zero(t, tv, "existing access tokens (no tv claim = 0) stay valid")
+	_, err = pool.Exec(ctx, `UPDATE users SET token_version = -1 WHERE id = $1`, customer)
+	requirePgError(t, err, "23514", "users_token_version_nonnegative")
 }

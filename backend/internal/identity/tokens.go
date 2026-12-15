@@ -27,10 +27,11 @@ type TokenPair struct {
 }
 
 // accessClaims are the access JWT's claims: sub (user id), role, org
-// (optional), iat and exp.
+// (optional), tv (token version, optional), iat and exp.
 type accessClaims struct {
 	Role string `json:"role"`
 	Org  string `json:"org,omitempty"`
+	TV   int    `json:"tv,omitempty"` // users.token_version at issue (absent = 0)
 	jwt.RegisteredClaims
 }
 
@@ -46,6 +47,7 @@ func (t tokens) issue(p Principal) (string, error) {
 	now := t.clock.Now().Truncate(time.Second)
 	c := accessClaims{
 		Role: string(p.Role),
+		TV:   p.TokenVersion,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   p.UserID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -80,8 +82,8 @@ func (t tokens) parse(s string) (Principal, error) {
 	if err != nil {
 		return Principal{}, errBadToken
 	}
-	p := Principal{UserID: id, Role: Role(c.Role)}
-	if !validRole(p.Role) {
+	p := Principal{UserID: id, Role: Role(c.Role), TokenVersion: c.TV}
+	if !validRole(p.Role) || c.TV < 0 {
 		return Principal{}, errBadToken
 	}
 	if c.Org != "" {

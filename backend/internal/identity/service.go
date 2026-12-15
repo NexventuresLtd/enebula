@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -106,6 +107,9 @@ type Service struct {
 
 	cost  int    // bcrypt cost for new hashes and the upgrade threshold
 	dummy []byte // hash at cost, compared against for unknown emails so they take as long as a wrong password
+
+	compareHook func(real bool, hash []byte) // tests: called before every customer password comparison
+	limiterWarn atomic.Int64                 // unix seconds of the last "limiter unavailable" warning
 
 	// Password sign-in limits (config AUTH_*; the defaults when zero).
 	loginPerIP, loginPerPhone, registerPerIP, registerPerPhone int
@@ -303,10 +307,12 @@ func (s *Service) VerifyOTP(ctx context.Context, rawPhone, code string) (TokenPa
 			result = errSuspended
 			return nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE users SET last_login_at = $2 WHERE id = $1`, userID, now); err != nil {
+		// Before the users row is locked by the update below: lock order
+		// profile, then user (as the top-up credit's UnlockPIN, MarkVerified).
+		if err := markVerifiedByOTP(ctx, tx, userID, now); err != nil {
 			return err
 		}
-		if err := markVerifiedByOTP(ctx, tx, userID, now); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET last_login_at = $2 WHERE id = $1`, userID, now); err != nil {
 			return err
 		}
 		p, err := principalFor(ctx, tx, userID, role)
@@ -541,19 +547,17 @@ func revokeFamily(ctx context.Context, q db.Querier, family uuid.UUID, now time.
 }
 
 // principalFor builds the principal for userID, with the user's organization
-// (the earliest membership) when there is one.
+// (the earliest membership) when there is one and the current token version.
+// Inside a transaction that bumped the version it reads the new one.
 func principalFor(ctx context.Context, q db.Querier, userID uuid.UUID, role Role) (Principal, error) {
 	p := Principal{UserID: userID, Role: role}
-	var org uuid.UUID
 	err := q.QueryRow(ctx, `
-		SELECT organization_id FROM organization_members
-		WHERE user_id = $1 ORDER BY created_at, organization_id LIMIT 1`, userID).Scan(&org)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-	case err != nil:
+		SELECT u.token_version,
+		       (SELECT m.organization_id FROM organization_members m
+		        WHERE m.user_id = u.id ORDER BY m.created_at, m.organization_id LIMIT 1)
+		FROM users u WHERE u.id = $1`, userID).Scan(&p.TokenVersion, &p.OrgID)
+	if err != nil {
 		return Principal{}, err
-	default:
-		p.OrgID = &org
 	}
 	return p, nil
 }
@@ -561,7 +565,9 @@ func principalFor(ctx context.Context, q db.Querier, userID uuid.UUID, role Role
 // verifyAccess checks an access token and the user's current state: the user
 // must still exist, not be suspended and still hold the token's role. The
 // organization is read fresh from the database, and so is
-// must_change_password (returned for Require's gate).
+// must_change_password (returned for Require's gate). The token's version must
+// equal users.token_version: a bump (password change, OTP claim, admin
+// recovery) rejects every older access token with 401 (R116).
 func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, bool, error) {
 	p, err := s.tokens.parse(tok)
 	if err != nil {
@@ -571,13 +577,14 @@ func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, bool
 		role       string
 		suspended  bool
 		mustChange bool
+		version    int
 		org        *uuid.UUID
 	)
 	err = s.pool.QueryRow(ctx, `
-		SELECT u.role, u.suspended, u.must_change_password,
+		SELECT u.role, u.suspended, u.must_change_password, u.token_version,
 		       (SELECT m.organization_id FROM organization_members m
 		        WHERE m.user_id = u.id ORDER BY m.created_at, m.organization_id LIMIT 1)
-		FROM users u WHERE u.id = $1`, p.UserID).Scan(&role, &suspended, &mustChange, &org)
+		FROM users u WHERE u.id = $1`, p.UserID).Scan(&role, &suspended, &mustChange, &version, &org)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Principal{}, false, errUnauthorized
 	}
@@ -587,7 +594,7 @@ func (s *Service) verifyAccess(ctx context.Context, tok string) (Principal, bool
 	if suspended {
 		return Principal{}, false, errSuspended
 	}
-	if Role(role) != p.Role {
+	if Role(role) != p.Role || p.TokenVersion != version {
 		return Principal{}, false, errUnauthorized
 	}
 	p.OrgID = org

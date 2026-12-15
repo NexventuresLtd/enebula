@@ -117,8 +117,9 @@ func positiveOr(v, def int) int {
 }
 
 // softLimit applies one password-endpoint limit. Unlike the OTP limits it
-// fails open when Redis is unreachable (logged): the per-account lockout in
-// the database still bounds guessing, and sign-in must not depend on Redis.
+// fails open when Redis is unreachable (R117): the per-account lockout in the
+// database still bounds guessing, and sign-in must not depend on Redis. The
+// warning is logged at most once a minute.
 func (s *Service) softLimit(ctx context.Context, name, key string, n int, window time.Duration) error {
 	if s.rdb == nil {
 		return nil
@@ -127,7 +128,10 @@ func (s *Service) softLimit(ctx context.Context, name, key string, n int, window
 	defer cancel()
 	ok, retry, err := ratelimit.Allow(ctx, s.rdb, name, key, n, window)
 	if err != nil {
-		s.log.Warn().Err(err).Str("limiter", name).Msg("identity: limiter unavailable; allowing")
+		now := s.clock.Now().Unix()
+		if last := s.limiterWarn.Load(); now-last >= 60 && s.limiterWarn.CompareAndSwap(last, now) {
+			s.log.Warn().Err(err).Str("limiter", name).Msg("identity: sign-in limiter unavailable; allowing (logged once a minute)")
+		}
 		return nil
 	}
 	if !ok {
@@ -140,8 +144,11 @@ func (s *Service) softLimit(ctx context.Context, name, key string, n int, window
 // can never match (none is ever stored); it still costs one comparison.
 func (s *Service) matches(hash []byte, password string) bool {
 	if len(password) > PasswordMaxBytes {
-		_ = bcrypt.CompareHashAndPassword(s.dummy, []byte(password[:PasswordMaxBytes]))
+		s.burn(password)
 		return false
+	}
+	if s.compareHook != nil {
+		s.compareHook(true, hash)
 	}
 	return bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
 }
@@ -151,6 +158,9 @@ func (s *Service) matches(hash []byte, password string) bool {
 func (s *Service) burn(password string) {
 	if len(password) > PasswordMaxBytes {
 		password = password[:PasswordMaxBytes]
+	}
+	if s.compareHook != nil {
+		s.compareHook(false, s.dummy)
 	}
 	_ = bcrypt.CompareHashAndPassword(s.dummy, []byte(password))
 }
@@ -213,7 +223,11 @@ func (s *Service) Register(ctx context.Context, rawPhone, password, fullName str
 		if err := audit.Write(ctx, tx, id, "auth.register", "user:"+id.String(), map[string]any{"method": "password"}); err != nil {
 			return err
 		}
-		pair, err = s.issue(ctx, tx, Principal{UserID: id, Role: RoleCustomer}, uuid.New())
+		p, err := principalFor(ctx, tx, id, RoleCustomer)
+		if err != nil {
+			return err
+		}
+		pair, err = s.issue(ctx, tx, p, uuid.New())
 		return err
 	})
 	if err != nil {
@@ -225,36 +239,66 @@ func (s *Service) Register(ctx context.Context, rawPhone, password, fullName str
 	return pair, nil
 }
 
-// passwordAccount is what a password check needs to know about a user.
-type passwordAccount struct {
-	id          uuid.UUID
-	role        Role
-	hash        *string
-	suspended   bool
-	lockedUntil *time.Time
-	phone       string
-	mustChange  bool
+// passwordAttempt is an account whose password may be tried now: the attempt
+// has already been counted (claimAttempt).
+type passwordAttempt struct {
+	id         uuid.UUID
+	hash       string
+	suspended  bool
+	failed     int // failures in a row, this attempt included
+	phone      string
+	mustChange bool
 }
 
-func (a passwordAccount) locked(now time.Time) bool {
-	return a.lockedUntil != nil && now.Before(*a.lockedUntil)
+// lockedNow reports whether this attempt was the one that locked the sign-in.
+func (a passwordAttempt) lockedNow() bool { return a.failed%PasswordLockAfter == 0 }
+
+// claimAttempt counts one password attempt for the customer account matched
+// by where (a users column = $1) BEFORE any comparison, in one statement:
+// the account must be a customer with a password and not locked at now. If
+// this is the PasswordLockAfter-th attempt in a row it also locks the sign-in
+// (lockDuration), so every later claim finds it locked: concurrent guesses get
+// at most PasswordLockAfter real comparisons (I1). found is false for an
+// unknown, locked, staff or password-less account. A correct password then
+// resets the count, lock included.
+func (s *Service) claimAttempt(ctx context.Context, where string, arg any, now time.Time) (passwordAttempt, bool, error) {
+	var a passwordAttempt
+	err := s.pool.QueryRow(ctx, `
+		UPDATE users SET password_failed_attempts = password_failed_attempts + 1,
+		       password_locked_until = CASE WHEN (password_failed_attempts + 1) % $3 = 0
+		           THEN $2::timestamptz + make_interval(secs => least($4 * power(2, (password_failed_attempts + 1) / $3 - 1), $5))
+		           ELSE password_locked_until END
+		WHERE `+where+` = $1 AND role = 'customer' AND password_hash IS NOT NULL
+		  AND (password_locked_until IS NULL OR password_locked_until <= $2)
+		RETURNING id, password_hash, suspended, password_failed_attempts, coalesce(phone, ''), must_change_password`,
+		arg, now, PasswordLockAfter, PasswordLockFor.Seconds(), PasswordLockMax.Seconds()).
+		Scan(&a.id, &a.hash, &a.suspended, &a.failed, &a.phone, &a.mustChange)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return passwordAttempt{}, false, nil
+	}
+	if err != nil {
+		return passwordAttempt{}, false, fmt.Errorf("identity: counting a password attempt: %w", err)
+	}
+	return a, true, nil
 }
 
-const passwordAccountColumns = `id, role, password_hash, suspended, password_locked_until, coalesce(phone, ''), must_change_password`
-
-func scanPasswordAccount(row pgx.Row) (passwordAccount, error) {
-	var (
-		a    passwordAccount
-		role string
-	)
-	err := row.Scan(&a.id, &role, &a.hash, &a.suspended, &a.lockedUntil, &a.phone, &a.mustChange)
-	a.role = Role(role)
-	return a, err
+// failed finishes a wrong-password attempt: the claim already counted it and,
+// on the locking attempt, locked; that lock gets its one audit row (single
+// failures are not audited, so guessing cannot flood the table).
+func (s *Service) failed(ctx context.Context, a passwordAttempt) error {
+	if !a.lockedNow() {
+		return nil
+	}
+	return audit.Write(ctx, s.pool, uuid.Nil, "auth.login_locked", "user:"+a.id.String(),
+		map[string]any{"failed_attempts": a.failed, "locked_minutes": int(lockDuration(a.failed) / time.Minute)})
 }
 
 // PasswordLogin signs a customer in with phone and password. Every failure is
 // errLoginFailed (see the package comment on password accounts); an
 // unparsable number is invalid_phone, which reveals nothing about accounts.
+// Every attempt runs the same claim statement and exactly one bcrypt
+// comparison (the dummy one when no account may be tried), so the paths cost
+// the same; only the failure that sets a lock writes one audit row more.
 func (s *Service) PasswordLogin(ctx context.Context, rawPhone, password string) (TokenPair, error) {
 	e164, err := phone.Normalize(rawPhone)
 	if err != nil {
@@ -264,18 +308,16 @@ func (s *Service) PasswordLogin(ctx context.Context, rawPhone, password string) 
 		return TokenPair{}, err
 	}
 	now := s.clock.Now()
-	a, err := scanPasswordAccount(s.pool.QueryRow(ctx,
-		`SELECT `+passwordAccountColumns+` FROM users WHERE phone = $1`, e164))
-	found := err == nil
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return TokenPair{}, fmt.Errorf("identity: password login: %w", err)
+	a, found, err := s.claimAttempt(ctx, "phone", e164, now)
+	if err != nil {
+		return TokenPair{}, err
 	}
-	if !found || a.role != RoleCustomer || a.hash == nil || a.locked(now) {
+	if !found {
 		s.burn(password)
 		return TokenPair{}, errLoginFailed
 	}
-	if !s.matches([]byte(*a.hash), password) {
-		if err := s.recordFailure(ctx, a.id, now); err != nil {
+	if !s.matches([]byte(a.hash), password) {
+		if err := s.failed(ctx, a); err != nil {
 			return TokenPair{}, err
 		}
 		return TokenPair{}, errLoginFailed
@@ -285,18 +327,29 @@ func (s *Service) PasswordLogin(ctx context.Context, rawPhone, password string) 
 	}
 
 	var newHash string
-	if cost, err := bcrypt.Cost([]byte(*a.hash)); err != nil || cost < s.cost {
+	if cost, err := bcrypt.Cost([]byte(a.hash)); err != nil || cost < s.cost {
 		if newHash, err = s.hashPassword(password); err != nil {
 			return TokenPair{}, err
 		}
 	}
-	var pair TokenPair
+	var (
+		pair   TokenPair
+		result error
+	)
 	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `
+		// Only if the password is still the one compared above: a one-time
+		// code claim or a password change in between wins, and the old
+		// password gets no session.
+		tag, err := tx.Exec(ctx, `
 			UPDATE users SET password_failed_attempts = 0, password_locked_until = NULL, last_login_at = $2,
 			       password_hash = coalesce(nullif($3, ''), password_hash)
-			WHERE id = $1`, a.id, now, newHash); err != nil {
+			WHERE id = $1 AND password_hash = $4`, a.id, now, newHash, a.hash)
+		if err != nil {
 			return err
+		}
+		if tag.RowsAffected() != 1 {
+			result = errLoginFailed
+			return nil
 		}
 		if err := audit.Write(ctx, tx, a.id, "auth.login", "user:"+a.id.String(), map[string]any{"method": "password"}); err != nil {
 			return err
@@ -311,40 +364,15 @@ func (s *Service) PasswordLogin(ctx context.Context, rawPhone, password string) 
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("identity: password login: %w", err)
 	}
-	return pair, nil
-}
-
-// recordFailure counts one wrong password for userID and, on every
-// PasswordLockAfter-th failure in a row, locks the sign-in (progressively
-// longer) and writes one audit row. Single failures are not audited, so a
-// guessing run cannot flood the table.
-func (s *Service) recordFailure(ctx context.Context, userID uuid.UUID, now time.Time) error {
-	err := db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		var n int
-		if err := tx.QueryRow(ctx, `
-			UPDATE users SET password_failed_attempts = password_failed_attempts + 1
-			WHERE id = $1 RETURNING password_failed_attempts`, userID).Scan(&n); err != nil {
-			return err
-		}
-		if n%PasswordLockAfter != 0 {
-			return nil
-		}
-		d := lockDuration(n)
-		if _, err := tx.Exec(ctx, `UPDATE users SET password_locked_until = $2 WHERE id = $1`, userID, now.Add(d)); err != nil {
-			return err
-		}
-		return audit.Write(ctx, tx, uuid.Nil, "auth.login_locked", "user:"+userID.String(),
-			map[string]any{"failed_attempts": n, "locked_minutes": int(d / time.Minute)})
-	})
-	if err != nil {
-		return fmt.Errorf("identity: recording a failed password: %w", err)
+	if result != nil {
+		return TokenPair{}, result
 	}
-	return nil
+	return pair, nil
 }
 
 // lockDuration is the lock after n failures in a row (n a multiple of
 // PasswordLockAfter): PasswordLockFor, doubled for every further round, at
-// most PasswordLockMax.
+// most PasswordLockMax. claimAttempt computes the same in SQL.
 func lockDuration(n int) time.Duration {
 	d := PasswordLockFor
 	for round := n / PasswordLockAfter; round > 1 && d < PasswordLockMax; round-- {
@@ -357,8 +385,9 @@ func lockDuration(n int) time.Duration {
 // account) sets it without a current password; otherwise the current one is
 // required and checked (wrong answers count towards the sign-in lock). The new
 // password follows the policy and, when there was one, differs from it. On
-// success must_change_password is cleared, every refresh family of the user
-// is revoked and a new session is returned.
+// success must_change_password is cleared, every session of the user is
+// revoked (refresh families and, through token_version, every access token
+// issued before) and a new session is returned.
 func (s *Service) ChangePassword(ctx context.Context, p Principal, current *string, newPassword string) (TokenPair, error) {
 	if p.Role != RoleCustomer {
 		return TokenPair{}, errForbidden
@@ -367,34 +396,50 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current *stri
 		return TokenPair{}, err
 	}
 	now := s.clock.Now()
-	a, err := scanPasswordAccount(s.pool.QueryRow(ctx,
-		`SELECT `+passwordAccountColumns+` FROM users WHERE id = $1`, p.UserID))
+	var (
+		phoneE164  string
+		oldHash    *string
+		mustChange bool
+	)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(phone, ''), password_hash, must_change_password FROM users
+		WHERE id = $1 AND role = 'customer'`, p.UserID).Scan(&phoneE164, &oldHash, &mustChange)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return TokenPair{}, errUnauthorized
+		return TokenPair{}, errForbidden
 	}
 	if err != nil {
 		return TokenPair{}, fmt.Errorf("identity: password change: %w", err)
 	}
-	if a.role != RoleCustomer {
-		return TokenPair{}, errForbidden
-	}
-	if a.hash != nil {
-		switch {
-		case current == nil || *current == "":
+	if oldHash != nil {
+		if current == nil || *current == "" {
 			return TokenPair{}, errCurrentPasswordRequired
-		case a.locked(now):
+		}
+		// The current password is checked like a sign-in: claimed first, so
+		// a stolen access token cannot guess faster than the lock allows.
+		a, found, err := s.claimAttempt(ctx, "id", p.UserID, now)
+		if err != nil {
+			return TokenPair{}, err
+		}
+		switch {
+		case !found:
 			s.burn(*current)
 			return TokenPair{}, errInvalidCurrentPassword
-		case !s.matches([]byte(*a.hash), *current):
-			if err := s.recordFailure(ctx, a.id, now); err != nil {
+		case !s.matches([]byte(a.hash), *current):
+			if err := s.failed(ctx, a); err != nil {
 				return TokenPair{}, err
 			}
 			return TokenPair{}, errInvalidCurrentPassword
-		case newPassword == *current:
+		}
+		// Right: the claimed attempt must not count (nor lock).
+		if _, err := s.pool.Exec(ctx, `UPDATE users SET password_failed_attempts = 0, password_locked_until = NULL
+			WHERE id = $1`, a.id); err != nil {
+			return TokenPair{}, fmt.Errorf("identity: password change: %w", err)
+		}
+		if newPassword == *current {
 			return TokenPair{}, errPasswordUnchanged
 		}
+		oldHash, mustChange = &a.hash, a.mustChange
 	}
-	if err := checkPassword(newPassword, a.phone); err != nil {
+	if err := checkPassword(newPassword, phoneE164); err != nil {
 		return TokenPair{}, err
 	}
 	hash, err := s.hashPassword(newPassword)
@@ -407,12 +452,14 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current *stri
 		result error
 	)
 	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		// Only if the password is still the one checked above: a concurrent
-		// change wins and this one is refused.
+		// Only if the password is still the one checked above and the
+		// caller's token is still current: a concurrent change or one-time
+		// code claim wins and this one is refused.
 		tag, err := tx.Exec(ctx, `
 			UPDATE users SET password_hash = $2, password_changed_at = $3, must_change_password = false,
 			       password_failed_attempts = 0, password_locked_until = NULL
-			WHERE id = $1 AND password_hash IS NOT DISTINCT FROM $4`, a.id, hash, now, a.hash)
+			WHERE id = $1 AND password_hash IS NOT DISTINCT FROM $4 AND token_version = $5`,
+			p.UserID, hash, now, oldHash, p.TokenVersion)
 		if err != nil {
 			return err
 		}
@@ -420,16 +467,16 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current *stri
 			result = errInvalidCurrentPassword
 			return nil
 		}
-		revoked, err := revokeAllFamilies(ctx, tx, a.id, now)
+		revoked, err := revokeSessions(ctx, tx, p.UserID, now)
 		if err != nil {
 			return err
 		}
-		if err := audit.Write(ctx, tx, a.id, "auth.password_change", "user:"+a.id.String(), map[string]any{
-			"first_password": a.hash == nil, "forced": a.mustChange, "revoked_sessions": revoked,
+		if err := audit.Write(ctx, tx, p.UserID, "auth.password_change", "user:"+p.UserID.String(), map[string]any{
+			"first_password": oldHash == nil, "forced": mustChange, "revoked_sessions": revoked,
 		}); err != nil {
 			return err
 		}
-		pr, err := principalFor(ctx, tx, a.id, RoleCustomer)
+		pr, err := principalFor(ctx, tx, p.UserID, RoleCustomer) // the bumped token version
 		if err != nil {
 			return err
 		}
@@ -445,9 +492,22 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current *stri
 	return pair, nil
 }
 
-// revokeAllFamilies revokes every live refresh token of userID and returns
-// how many families (signed-in devices) that ended.
-func revokeAllFamilies(ctx context.Context, q db.Querier, userID uuid.UUID, now time.Time) (int, error) {
+// RevokeAllSessions signs userID out everywhere: every access token issued
+// so far is refused from the next request (token_version is bumped) and every
+// refresh family is revoked. It runs on q, so it commits with the caller's
+// change. The admin-assisted recovery (Task 18) calls it with the temporary
+// password; suspending an account should too.
+func RevokeAllSessions(ctx context.Context, q db.Querier, userID uuid.UUID, now time.Time) error {
+	_, err := revokeSessions(ctx, q, userID, now)
+	return err
+}
+
+// revokeSessions is RevokeAllSessions returning how many refresh families
+// (signed-in devices) ended.
+func revokeSessions(ctx context.Context, q db.Querier, userID uuid.UUID, now time.Time) (int, error) {
+	if _, err := q.Exec(ctx, `UPDATE users SET token_version = token_version + 1 WHERE id = $1`, userID); err != nil {
+		return 0, err
+	}
 	var n int
 	err := q.QueryRow(ctx, `
 		WITH r AS (UPDATE refresh_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL RETURNING family_id)
@@ -458,9 +518,20 @@ func revokeAllFamilies(ctx context.Context, q db.Querier, userID uuid.UUID, now 
 // markVerifiedByOTP records that a correct one-time code proved control of the
 // customer's number, inside VerifyOTP's transaction. The first proof on an
 // account registered with a password (by someone who never proved the
-// number) hands the account to the code's holder: the password, every refresh
-// family and the wallet PIN set without that proof are dropped.
+// number) hands the account to the code's holder (R116): the password, the
+// wallet PIN and the name set without that proof are dropped and every
+// session is revoked, access tokens included (token_version), so the
+// registrant cannot set a new password or PIN with a token still in hand. The
+// balance and the payment history (payer numbers shown masked) stay with the
+// account.
+//
+// Lock order: the customer profile first, then the users row, the same order
+// as a top-up credit (wallet.UnlockPIN, then PhoneVerifier.MarkVerified). The
+// caller must not have locked the users row before.
 func markVerifiedByOTP(ctx context.Context, tx pgx.Tx, userID uuid.UUID, now time.Time) error {
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM customer_profiles WHERE user_id = $1 FOR UPDATE`, userID); err != nil {
+		return err
+	}
 	var (
 		verified    *time.Time
 		hadPassword bool
@@ -484,11 +555,12 @@ func markVerifiedByOTP(ctx context.Context, tx pgx.Tx, userID uuid.UUID, now tim
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-			UPDATE customer_profiles SET pin_hash = NULL, pin_failed_attempts = 0, pin_locked_at = NULL, pin_updated_at = NULL
+			UPDATE customer_profiles SET pin_hash = NULL, pin_failed_attempts = 0, pin_locked_at = NULL, pin_updated_at = NULL,
+			       full_name = ''
 			WHERE user_id = $1`, userID); err != nil {
 			return err
 		}
-		revoked, err := revokeAllFamilies(ctx, tx, userID, now)
+		revoked, err := revokeSessions(ctx, tx, userID, now)
 		if err != nil {
 			return err
 		}

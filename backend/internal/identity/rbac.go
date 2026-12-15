@@ -108,6 +108,9 @@ type Principal struct {
 	UserID uuid.UUID
 	Role   Role
 	OrgID  *uuid.UUID // the user's organization (organization_members); nil when none
+	// TokenVersion is users.token_version when the access token was issued
+	// ("tv" claim); a token whose version is behind the user's is refused.
+	TokenVersion int
 }
 
 const (

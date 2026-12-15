@@ -388,22 +388,7 @@ func TestPassword_HashIsBcrypt12AndPlaintextNeverStoredOrLogged(t *testing.T) {
 		assert.NotContains(t, logs.String(), pw)
 	}
 	assert.NotEmpty(t, logs.String(), "the logger did capture the requests")
-
-	// Every failure pays for a bcrypt comparison at cost 12, so none answers
-	// measurably faster than a wrong password.
-	timed := func(phone, pw string) time.Duration {
-		began := time.Now()
-		r := h.login(phone, pw)
-		require.Equal(t, "invalid_credentials", r.errCode())
-		return time.Since(began)
-	}
-	assert.Greater(t, timed("0780000020", pwGood), 20*time.Millisecond, "unknown phone")
-	require.Equal(t, http.StatusOK, h.register("0780000021", pwGood).status)
-	h.suspend(h.userIDByPhone("+250780000021"))
-	assert.Greater(t, timed("0780000021", pwGood), 20*time.Millisecond, "suspended")
-	_, err = h.pool.Exec(ctx, `UPDATE users SET password_locked_until = $2 WHERE phone = $1`, pwE164, h.clk.Now().Add(time.Hour))
-	require.NoError(t, err)
-	assert.Greater(t, timed(pwPhone, pwChanged), 20*time.Millisecond, "locked")
+	// Equal work on the failure paths: TestLogin_FailurePathsDoTheSameWork.
 }
 
 func TestOTPVerify_MarksPhoneVerified(t *testing.T) {
@@ -516,7 +501,7 @@ func TestMustChangePassword_GatesEverythingButThePasswordChange(t *testing.T) {
 	r = h.do(http.MethodGet, "/api/v1/test/mine", nil, withBearer(accessToken(t, r)))
 	assert.Equal(t, http.StatusOK, r.status, "%s", r.raw)
 	r = h.do(http.MethodGet, "/api/v1/test/mine", nil, withBearer(tok))
-	assert.Equal(t, http.StatusOK, r.status, "the flag is read per request, not from the token")
+	assert.Equal(t, http.StatusUnauthorized, r.status, "R116: the token from before the change is dead")
 
 	r = h.do(http.MethodPost, "/api/v1/auth/logout", nil, withCookie(rt), withCSRF())
 	assert.Equal(t, http.StatusOK, r.status)
