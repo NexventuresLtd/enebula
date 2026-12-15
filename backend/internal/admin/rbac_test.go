@@ -25,9 +25,8 @@ var (
 		identity.RolePartnerAdmin, identity.RolePartnerStaff, identity.RoleCustomer, identity.RoleSupportAgent,
 	}
 	chargersRead  = roles(R.super, R.enebula, R.ops, R.station, R.pAdmin, R.pStaff, R.support)
-	staffRead     = roles(R.super, R.enebula, R.ops, R.support) // chargers:read + staff only
+	staffRead     = roles(R.super, R.enebula, R.ops, R.support) // chargers:read + the whole network
 	control       = roles(R.super, R.enebula, R.ops, R.station) // chargers:control (tenant scoped)
-	staffControl  = roles(R.super, R.enebula, R.ops)            // chargers:control + staff only
 	networkWrite  = roles(R.super, R.enebula, R.ops)            // stations:write
 	tariffsWrite  = roles(R.super, R.enebula, R.ops)            // tariffs:write
 	orgsWrite     = roles(R.super, R.enebula)                   // orgs:write
@@ -80,13 +79,16 @@ var adminAccess = map[string]map[identity.Role]bool{
 	"GET /api/v1/admin/dashboard":                         staffRead,
 	"GET /api/v1/admin/fleet":                             chargersRead,
 	"GET /api/v1/admin/fleet/:id":                         chargersRead,
-	"GET /api/v1/admin/sessions":                          staffRead,
+	"GET /api/v1/admin/sessions":                          chargersRead,
+	"GET /api/v1/admin/sessions/:id":                      chargersRead,
+	"POST /api/v1/admin/sessions/:id/resolve":             walletAdjust,
+	"GET /api/v1/admin/receipts/:id":                      chargersRead,
 	"POST /api/v1/admin/chargers/:id/remote-start":        control,
 	"POST /api/v1/admin/chargers/:id/remote-stop":         control,
 	"POST /api/v1/admin/chargers/:id/reset":               control,
 	"POST /api/v1/admin/chargers/:id/change-availability": control,
-	"GET /api/v1/admin/alerts":                            staffRead,
-	"POST /api/v1/admin/alerts/:id/resolve":               staffControl,
+	"GET /api/v1/admin/alerts":                            chargersRead,
+	"POST /api/v1/admin/alerts/:id/acknowledge":           control,
 	"GET /api/v1/admin/customers":                         customersRead,
 	"GET /api/v1/admin/customers/:id":                     customersRead,
 	"POST /api/v1/admin/customers/:id/wallet/adjust":      walletAdjust,

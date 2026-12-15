@@ -2,26 +2,19 @@ package admin
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
 )
 
-// ChargerController sends commands to a connected charger. The OCPP gateway
-// satisfies it through a small adapter in cmd/api that turns the gateway's
-// ErrRejected, ErrTimeout and ErrOffline into the errors below.
-type ChargerController interface {
-	RemoteStart(ctx context.Context, chargerID uuid.UUID, connectorNo int, idTag string) error
-	RemoteStop(ctx context.Context, chargerID uuid.UUID, ocppTxID int) error
-	ChangeAvailability(ctx context.Context, chargerID uuid.UUID, connectorNo int, available bool) error
+// ChargerCommander sends the console's direct charger commands. The OCPP
+// gateway (*ocpp.Gateway) satisfies it; its errors wrap ocpp.ErrRejected,
+// ocpp.ErrTimeout (R90: the outcome is unknown) and ocpp.ErrOffline. Remote
+// start and stop are not here: they go through the sessions service, which
+// owns the session state machine and sends them from its own goroutine.
+//
+// The admin handlers call these from a request, never from a gateway sink
+// callback (R97).
+type ChargerCommander interface {
 	Reset(ctx context.Context, chargerID uuid.UUID, hard bool) error
-	Disconnect(ctx context.Context, chargerID uuid.UUID) error
+	ChangeAvailability(ctx context.Context, chargerID uuid.UUID, connectorNo int, available bool) error
 }
-
-// Controller outcomes other than success. The API answers 409
-// charger_rejected, 504 charger_timeout and 409 charger_offline.
-var (
-	ErrControllerRejected = errors.New("admin: the charger rejected the command")
-	ErrControllerTimeout  = errors.New("admin: the charger did not answer in time")
-	ErrControllerOffline  = errors.New("admin: the charger is not connected")
-)

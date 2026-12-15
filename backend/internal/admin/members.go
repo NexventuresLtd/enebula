@@ -28,8 +28,10 @@ const initialPasswordBytes = 18
 // emailPattern is a plain sanity check; the address is proven by use.
 var emailPattern = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]{1,189}\.[^@\s]{2,63}$`)
 
-// memberRoles are the roles of a partner (hotel) account.
-var memberRoles = map[identity.Role]bool{identity.RolePartnerAdmin: true, identity.RolePartnerStaff: true}
+// memberRoles are the roles of an organization's (hotel) staff account; all
+// of them are scoped to the organization (stations.ScopeFor).
+var memberRoles = map[identity.Role]bool{identity.RolePartnerAdmin: true, identity.RolePartnerStaff: true,
+	identity.RoleStationManager: true}
 
 // Member is a user of an organization.
 type Member struct {
@@ -51,17 +53,28 @@ func newPassword() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// CreateMember creates a partner account (partner_admin or partner_staff) in
-// an organization, with a generated password returned once. The display name
-// is kept in customer_profiles.full_name, where /auth/me reads it. Only the
-// bcrypt hash of the password is stored.
+// CreateMember creates an organization staff account (a hotel manager:
+// partner_admin, partner_staff or station_manager) with a generated
+// temporary password returned once, to the caller only: it is never logged,
+// audited or stored (only its bcrypt hash is). The display name is kept in
+// customer_profiles.full_name, where /auth/me reads it. The account, its
+// membership and the audit row commit together.
+//
+// Known gap: there is no must_change_password flag and no staff password
+// change endpoint yet (Task A1 adds the column), so nothing forces the
+// manager to replace the temporary password; the console must tell the
+// administrator to hand it over privately.
 func (s *Service) CreateMember(ctx context.Context, actor uuid.UUID, orgID uuid.UUID, email, fullName string,
-	role identity.Role) (Member, string, error) {
+	role identity.Role, reason string) (Member, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	fullName = strings.TrimSpace(fullName)
+	reason, err := cleanReason(reason)
+	if err != nil {
+		return Member{}, "", err
+	}
 	switch {
 	case !memberRoles[role]:
-		return Member{}, "", invalid("role must be partner_admin or partner_staff")
+		return Member{}, "", invalid("role must be partner_admin, partner_staff or station_manager")
 	case len(email) > 254 || !emailPattern.MatchString(email):
 		return Member{}, "", invalid("email must be a valid email address")
 	case fullName == "" || utf8.RuneCountInString(fullName) > 120:
@@ -98,8 +111,8 @@ func (s *Service) CreateMember(ctx context.Context, actor uuid.UUID, orgID uuid.
 			orgID, m.ID, role); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, actor, "organization.member_create", "user:"+m.ID.String(),
-			map[string]any{"organization_id": orgID.String(), "role": role})
+		return s.audit(ctx, tx, actor, "organization.member_create", "organization:"+orgID.String(),
+			map[string]any{"user_id": m.ID.String(), "role": role, "reason": redact(reason)})
 	})
 	if err != nil {
 		return Member{}, "", err
@@ -121,11 +134,12 @@ func (s *Service) handleCreateMember(c fiber.Ctx) error {
 		Email    string        `json:"email"`
 		FullName string        `json:"full_name"`
 		Role     identity.Role `json:"role"`
+		Reason   string        `json:"reason"`
 	}
 	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
-	m, password, err := s.CreateMember(c.Context(), p.UserID, orgID, body.Email, body.FullName, body.Role)
+	m, password, err := s.CreateMember(c.Context(), p.UserID, orgID, body.Email, body.FullName, body.Role, body.Reason)
 	if err != nil {
 		return err
 	}

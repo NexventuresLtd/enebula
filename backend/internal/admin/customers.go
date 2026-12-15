@@ -14,6 +14,7 @@ import (
 
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/phone"
+	"github.com/enebula/charge/internal/stations"
 )
 
 // customerSearchLimit caps a customer search.
@@ -28,7 +29,7 @@ type CustomerSummary struct {
 	Email      *string   `json:"email"`
 	FullName   string    `json:"full_name"`
 	Suspended  bool      `json:"suspended"`
-	BalanceRWF int64     `json:"balance_rwf"`
+	BalanceRWF *int64    `json:"balance_rwf"` // the wallet balance; null for an organization's caller
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -62,10 +63,12 @@ func phonePrefix(q string) (string, bool) {
 	return "+250" + d, true
 }
 
-// SearchCustomers finds customers by phone (a full number in any spelling,
-// or a prefix) or by name or email (case-insensitive substring, wildcards
-// taken literally). An empty query lists the newest customers. At most 100.
-func (s *Service) SearchCustomers(ctx context.Context, q string) ([]CustomerSummary, error) {
+// SearchCustomers finds customers visible in sc by phone (a full number in
+// any spelling, or a prefix) or by name or email (case-insensitive substring,
+// wildcards taken literally). An empty query lists the newest customers. At
+// most 100. An organization sees only the customers who charged at its
+// stations.
+func (s *Service) SearchCustomers(ctx context.Context, sc stations.Scope, q string) ([]CustomerSummary, error) {
 	q = strings.TrimSpace(q)
 	if utf8.RuneCountInString(q) > 100 {
 		return nil, invalid("q must be at most 100 characters")
@@ -84,6 +87,7 @@ func (s *Service) SearchCustomers(ctx context.Context, q string) ([]CustomerSumm
 			where = `(cp.full_name ILIKE $1 ESCAPE '\' OR u.email::text ILIKE $1 ESCAPE '\')`
 		}
 	}
+	where += " AND " + customerInScope(sc, "u.id", &args)
 	args = append(args, customerSearchLimit)
 	rows, err := s.pool.Query(ctx, `
 		SELECT u.id, coalesce(u.phone, ''), u.email::text, coalesce(cp.full_name, ''), u.suspended,
@@ -98,6 +102,9 @@ func (s *Service) SearchCustomers(ctx context.Context, q string) ([]CustomerSumm
 		err := r.Scan(&c.ID, &c.Phone, &c.Email, &c.FullName, &c.Suspended, &c.BalanceRWF, &c.CreatedAt)
 		c.Phone = maskPhone(c.Phone)
 		c.CreatedAt = c.CreatedAt.UTC()
+		if !sc.All() {
+			c.BalanceRWF = nil
+		}
 		return c, err
 	})
 }
@@ -110,7 +117,9 @@ func maskPhone(e164 string) string {
 }
 
 // CustomerDetail is everything support needs about one customer, without
-// secrets: no PIN hash, no idempotency keys, a masked phone.
+// secrets: no PIN hash, no idempotency keys, a masked phone. Wallet, ledger
+// and payments are network matters: an organization's caller gets only the
+// customer and their sessions at its stations.
 type CustomerDetail struct {
 	Customer struct {
 		CustomerSummary
@@ -168,17 +177,19 @@ type PaymentView struct {
 const detailRows = 20
 
 // Customer returns one customer's detail; errNotFound for anyone who is not
-// a customer.
-func (s *Service) Customer(ctx context.Context, id uuid.UUID) (CustomerDetail, error) {
+// a customer or not visible in sc.
+func (s *Service) Customer(ctx context.Context, sc stations.Scope, id uuid.UUID) (CustomerDetail, error) {
 	var d CustomerDetail
 	c := &d.Customer
 	var walletID *uuid.UUID
+	args := []any{id}
+	visible := customerInScope(sc, "u.id", &args)
 	err := s.pool.QueryRow(ctx, `
 		SELECT u.id, coalesce(u.phone, ''), u.email::text, coalesce(cp.full_name, ''), u.suspended,
 		       coalesce(w.balance, 0), u.created_at, u.suspended_at, u.last_login_at,
 		       coalesce(cp.pin_hash IS NOT NULL, false), coalesce(cp.pin_locked_at IS NOT NULL, false), w.id
 		FROM users u LEFT JOIN customer_profiles cp ON cp.user_id = u.id LEFT JOIN wallets w ON w.user_id = u.id
-		WHERE u.id = $1 AND u.role = 'customer'`, id).Scan(&c.ID, &c.Phone, &c.Email, &c.FullName, &c.Suspended,
+		WHERE u.id = $1 AND u.role = 'customer' AND `+visible, args...).Scan(&c.ID, &c.Phone, &c.Email, &c.FullName, &c.Suspended,
 		&c.BalanceRWF, &c.CreatedAt, &c.SuspendedAt, &c.LastLoginAt, &c.PIN.HasPIN, &c.PIN.Locked, &walletID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CustomerDetail{}, errNotFound
@@ -189,6 +200,14 @@ func (s *Service) Customer(ctx context.Context, id uuid.UUID) (CustomerDetail, e
 	c.Phone = maskPhone(c.Phone)
 	c.CreatedAt = c.CreatedAt.UTC()
 	d.Ledger = []LedgerEntry{}
+	d.Payments = []PaymentView{}
+	if d.Sessions, _, err = listSessions(ctx, s.pool, sc, "", id, detailRows, 0); err != nil {
+		return CustomerDetail{}, err
+	}
+	if !sc.All() {
+		c.BalanceRWF = nil
+		return d, nil
+	}
 	if walletID != nil {
 		b, err := s.wallet.Balance(ctx, *walletID)
 		if err != nil {
@@ -210,9 +229,6 @@ func (s *Service) Customer(ctx context.Context, id uuid.UUID) (CustomerDetail, e
 			return CustomerDetail{}, err
 		}
 	}
-	if d.Sessions, _, err = listSessions(ctx, s.pool, "", id, detailRows, 0); err != nil {
-		return CustomerDetail{}, err
-	}
 	rows, err := s.pool.Query(ctx, `SELECT id, reference, provider, channel, amount, credited_amount, status,
 		failure_code, coalesce(phone, ''), created_at, status_changed_at FROM payments WHERE user_id = $1
 		ORDER BY created_at DESC, id DESC LIMIT $2`, id, detailRows)
@@ -232,7 +248,11 @@ func (s *Service) Customer(ctx context.Context, id uuid.UUID) (CustomerDetail, e
 }
 
 func (s *Service) handleSearchCustomers(c fiber.Ctx) error {
-	list, err := s.SearchCustomers(c.Context(), c.Query("q"))
+	sc, err := scopeOf(c)
+	if err != nil {
+		return err
+	}
+	list, err := s.SearchCustomers(c.Context(), sc, c.Query("q"))
 	if err != nil {
 		return err
 	}
@@ -240,11 +260,15 @@ func (s *Service) handleSearchCustomers(c fiber.Ctx) error {
 }
 
 func (s *Service) handleCustomer(c fiber.Ctx) error {
+	sc, err := scopeOf(c)
+	if err != nil {
+		return err
+	}
 	id, err := pathID(c)
 	if err != nil {
 		return err
 	}
-	d, err := s.Customer(c.Context(), id)
+	d, err := s.Customer(c.Context(), sc, id)
 	if err != nil {
 		return err
 	}

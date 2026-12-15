@@ -48,12 +48,12 @@ func validRole(r identity.Role) bool {
 // the role on every request.
 func (s *Service) ChangeRole(ctx context.Context, actor identity.Principal, target uuid.UUID, role identity.Role,
 	reason string) (RoleChange, error) {
-	if !validRole(role) {
-		return RoleChange{}, errBadRole
-	}
 	reason, err := cleanReason(reason)
 	if err != nil {
 		return RoleChange{}, err
+	}
+	if !validRole(role) {
+		return RoleChange{}, errBadRole
 	}
 	if actor.UserID == target {
 		return RoleChange{}, errOwnRole

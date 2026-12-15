@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	errKeyRequired = httpx.NewError(http.StatusBadRequest, "idempotency_key_required",
+	errKeyRequired = httpx.NewError(http.StatusUnprocessableEntity, "idempotency_key_required",
 		"Send an Idempotency-Key header (1 to 128 visible characters) so a retry cannot apply the change twice.")
 	errInsufficientFunds = conflict("insufficient_funds", "The wallet does not hold enough to take that amount.")
 	errKeyConflict       = conflict("idempotency_conflict", "This Idempotency-Key was already used for a different change.")
@@ -35,20 +35,24 @@ func idempotencyKey(c fiber.Ctx) (string, error) {
 	return k, nil
 }
 
+// adjustNote is the ledger note of a staff adjustment, as the customer sees
+// it in their wallet history. The staff reason stays in the audit trail.
+const adjustNote = "Adjustment by Enebula support"
+
 // handleAdjust applies a signed staff correction to a customer's wallet with
-// wallet.Adjust, audited in the same transaction. The wallet row is locked
-// before the key is looked up, so a retry (even a concurrent one) returns the
-// original entry and writes neither a second entry nor a second audit row.
+// wallet.Adjust (an adjustment entry under the deterministic key
+// admin-adjust:<customer>:<Idempotency-Key>), audited in the same
+// transaction. A debit never takes the balance below zero (409
+// insufficient_funds). The wallet row is locked before the key is looked up,
+// so a retry (even a concurrent one) returns the original entry and writes
+// neither a second entry nor a second audit row; the same key with another
+// amount or reason is 409 idempotency_conflict.
 func (s *Service) handleAdjust(c fiber.Ctx) error {
 	p, err := principal(c)
 	if err != nil {
 		return err
 	}
 	id, err := pathID(c)
-	if err != nil {
-		return err
-	}
-	key, err := idempotencyKey(c)
 	if err != nil {
 		return err
 	}
@@ -59,12 +63,18 @@ func (s *Service) handleAdjust(c fiber.Ctx) error {
 	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
-	if body.Amount == nil || *body.Amount == 0 {
-		return invalid("amount must be a non-zero whole number of RWF (negative to debit)")
-	}
 	reason, err := cleanReason(body.Reason)
 	if err != nil {
 		return err
+	}
+	reason = redact(reason)
+	key, err := idempotencyKey(c)
+	if err != nil {
+		return err
+	}
+	if body.Amount == nil || *body.Amount == 0 {
+		return httpx.NewError(http.StatusUnprocessableEntity, "validation_error",
+			"amount must be a non-zero whole number of RWF (negative to debit)")
 	}
 	amount := *body.Amount
 	ledgerKey := "admin-adjust:" + id.String() + ":" + key
@@ -87,19 +97,27 @@ func (s *Service) handleAdjust(c fiber.Ctx) error {
 		if _, err := tx.Exec(c.Context(), `SELECT 1 FROM wallets WHERE id = $1 FOR UPDATE`, walletID); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(c.Context(), `SELECT EXISTS (SELECT 1 FROM wallet_ledger_entries WHERE idempotency_key = $1)`,
-			ledgerKey).Scan(&replayed); err != nil {
+		var prevReason *string
+		if err := tx.QueryRow(c.Context(), `SELECT a.detail->>'reason' FROM wallet_ledger_entries e
+			LEFT JOIN audit_logs a ON a.action = 'wallet.adjust' AND a.target = $2
+			     AND a.detail->>'entry_id' = e.id::text
+			WHERE e.idempotency_key = $1`, ledgerKey, "user:"+id.String()).Scan(&prevReason); err == nil {
+			replayed = true
+			if prevReason == nil || *prevReason != reason {
+				return errKeyConflict
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		entry, err = s.wallet.Adjust(c.Context(), tx, walletID, amount, ledgerKey,
-			wallet.Ref{Note: "Adjustment: " + redact(reason), CreatedBy: &p.UserID})
+			wallet.Ref{Note: adjustNote, CreatedBy: &p.UserID})
 		switch {
 		case errors.Is(err, wallet.ErrInsufficientFunds):
 			return errInsufficientFunds
 		case errors.Is(err, wallet.ErrIdempotencyConflict):
 			return errKeyConflict
 		case errors.Is(err, wallet.ErrBalanceOverflow), errors.Is(err, wallet.ErrInvalidAmount):
-			return invalid("amount is out of range")
+			return httpx.NewError(http.StatusUnprocessableEntity, "validation_error", "amount is out of range")
 		case err != nil:
 			return err
 		}
@@ -108,19 +126,19 @@ func (s *Service) handleAdjust(c fiber.Ctx) error {
 		}
 		return s.audit(c.Context(), tx, p.UserID, "wallet.adjust", "user:"+id.String(), map[string]any{
 			"wallet_id": walletID.String(), "entry_id": entry.ID, "amount": amount,
-			"balance_after": entry.BalanceAfter, "reason": redact(reason),
+			"balance_after": entry.BalanceAfter, "reason": reason,
 		})
 	})
 	if err != nil {
 		return err
 	}
-	status := http.StatusCreated
+	status, createdBy := http.StatusCreated, &p.UserID
 	if replayed {
-		status = http.StatusOK
+		status, createdBy = http.StatusOK, nil
 	}
 	return httpx.Respond(c, status, fiber.Map{
 		"entry": LedgerEntry{ID: entry.ID, Type: entry.Type, AmountRWF: entry.Amount, BalanceAfterRWF: entry.BalanceAfter,
-			Note: entry.Note, CreatedBy: &p.UserID, CreatedAt: entry.CreatedAt},
+			Note: entry.Note, CreatedBy: createdBy, CreatedAt: entry.CreatedAt},
 		"balance_rwf": entry.BalanceAfter,
 		"replayed":    replayed,
 	})

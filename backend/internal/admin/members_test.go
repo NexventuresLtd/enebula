@@ -23,6 +23,11 @@ func TestMemberCreation_PasswordShownOnceAndWorksForStaffLogin(t *testing.T) {
 
 	r := e.do(http.MethodPost, path, tok, map[string]any{
 		"email": "Manager@Dove.example", "full_name": "Dove Manager", "role": "partner_admin"})
+	assert.Equal(t, http.StatusUnprocessableEntity, r.status, "a reason is required")
+	assert.Zero(t, e.count(`SELECT count(*) FROM users WHERE email = 'manager@dove.example'`))
+	r = e.do(http.MethodPost, path, tok, map[string]any{
+		"email": "Manager@Dove.example", "full_name": "Dove Manager", "role": "partner_admin",
+		"reason": "Hotel manager onboarding"})
 	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
 	assert.Equal(t, "no-store", r.header.Get("Cache-Control"))
 	d := r.data()
@@ -53,7 +58,8 @@ func TestMemberCreation_PasswordShownOnceAndWorksForStaffLogin(t *testing.T) {
 	rows := e.auditRows("organization.member_create")
 	require.Len(t, rows, 1)
 	assert.Equal(t, actor.String(), rows[0]["actor_id"])
-	assert.Equal(t, "user:"+userID.String(), rows[0]["target"])
+	assert.Equal(t, "organization:"+s.org.ID.String(), rows[0]["target"])
+	assert.Equal(t, userID.String(), rows[0]["detail"].(map[string]any)["user_id"])
 	for _, v := range rows[0]["detail"].(map[string]any) {
 		assert.NotEqual(t, password, v)
 	}
@@ -68,20 +74,31 @@ func TestMemberCreation_PasswordShownOnceAndWorksForStaffLogin(t *testing.T) {
 	assert.NotContains(t, string(r.raw), "initial_password")
 
 	// Duplicate email (any case): 409. Invalid role or email: 400. Unknown org: 404.
-	r = e.do(http.MethodPost, path, tok, map[string]any{"email": "MANAGER@dove.example", "full_name": "X", "role": "partner_staff"})
+	r = e.do(http.MethodPost, path, tok, map[string]any{"email": "MANAGER@dove.example", "full_name": "X",
+		"role": "partner_staff", "reason": "second account"})
 	assert.Equal(t, http.StatusConflict, r.status)
 	assert.Equal(t, "email_taken", r.code())
 	for _, b := range []map[string]any{
-		{"email": "a@b.example", "full_name": "X", "role": "super_admin"},
-		{"email": "a@b.example", "full_name": "X", "role": "customer"},
-		{"email": "not-an-email", "full_name": "X", "role": "partner_staff"},
-		{"email": "a@b.example", "full_name": "", "role": "partner_staff"},
+		{"email": "a@b.example", "full_name": "X", "role": "super_admin", "reason": "onboarding"},
+		{"email": "a@b.example", "full_name": "X", "role": "customer", "reason": "onboarding"},
+		{"email": "not-an-email", "full_name": "X", "role": "partner_staff", "reason": "onboarding"},
+		{"email": "a@b.example", "full_name": "", "role": "partner_staff", "reason": "onboarding"},
 	} {
 		r = e.do(http.MethodPost, path, tok, b)
 		assert.Equal(t, http.StatusBadRequest, r.status, "%v: %s", b, r.raw)
 	}
 	r = e.do(http.MethodPost, "/api/v1/admin/organizations/"+uuid.NewString()+"/members", tok,
-		map[string]any{"email": "z@b.example", "full_name": "Z", "role": "partner_staff"})
+		map[string]any{"email": "z@b.example", "full_name": "Z", "role": "partner_staff", "reason": "onboarding"})
+	assert.Equal(t, http.StatusNotFound, r.status)
+
+	// A station manager account is scoped to its organization too.
+	r = e.do(http.MethodPost, path, tok, map[string]any{"email": "night@dove.example", "full_name": "Night Desk",
+		"role": "station_manager", "reason": "night shift"})
+	require.Equal(t, http.StatusCreated, r.status, "%s", r.raw)
+	other := e.site("Not Dove Hotel")
+	pair, err = e.ids.StaffLogin(context.Background(), "night@dove.example", r.data()["initial_password"].(string))
+	require.NoError(t, err)
+	r = e.do(http.MethodGet, "/api/v1/admin/fleet/"+other.charger.ID.String(), pair.AccessToken, nil)
 	assert.Equal(t, http.StatusNotFound, r.status)
 }
 
@@ -124,6 +141,8 @@ func TestRoleChange_RevokesRefreshTokensAndFollowsRules(t *testing.T) {
 	// Unknown roles are refused.
 	r = e.do(http.MethodPatch, rolePath(target), superTok, map[string]any{"role": "root", "reason": "nope"})
 	assert.Equal(t, http.StatusBadRequest, r.status)
+	r = e.do(http.MethodPatch, rolePath(target), superTok, map[string]any{"role": "support_agent"})
+	assert.Equal(t, http.StatusUnprocessableEntity, r.status, "a reason is required")
 	r = e.do(http.MethodPatch, rolePath(uuid.New()), superTok, map[string]any{"role": "support_agent", "reason": "who"})
 	assert.Equal(t, http.StatusNotFound, r.status)
 }

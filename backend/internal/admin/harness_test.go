@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,8 +32,11 @@ import (
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/db/dbtest"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/ocpp"
 	"github.com/enebula/charge/internal/qr"
+	"github.com/enebula/charge/internal/receipts"
 	"github.com/enebula/charge/internal/server"
+	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/tariff"
 	"github.com/enebula/charge/internal/wallet"
@@ -76,53 +80,79 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-// call is one command the fake controller received.
+// fakeCmd is the sessions service's Commander: it records RemoteStart and
+// RemoteStop and answers Accepted (or the error set).
+type fakeCmd struct {
+	mu      sync.Mutex
+	starts  []uuid.UUID // charger ids
+	stops   []int       // OCPP transaction ids
+	stopErr error
+}
+
+func (f *fakeCmd) RemoteStart(_ context.Context, chargerID uuid.UUID, _ int, _ string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.starts = append(f.starts, chargerID)
+	return nil
+}
+
+func (f *fakeCmd) RemoteStop(_ context.Context, _ uuid.UUID, txID int) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stops = append(f.stops, txID)
+	return f.stopErr
+}
+
+func (f *fakeCmd) stopCalls() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int(nil), f.stops...)
+}
+
+func (f *fakeCmd) startCalls() []uuid.UUID {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]uuid.UUID(nil), f.starts...)
+}
+
+// call is one command the fake gateway received.
 type call struct {
 	Op          string
 	ChargerID   uuid.UUID
 	ConnectorNo int
-	TxID        int
 	Hard        bool
 	Available   bool
 }
 
-// fakeController records commands and answers err.
-type fakeController struct {
+// fakeGW is the admin ChargerCommander (the gateway's Reset and
+// ChangeAvailability): it records commands and answers err.
+type fakeGW struct {
 	mu    sync.Mutex
 	calls []call
 	err   error
 }
 
-func (f *fakeController) record(c call) error {
+func (f *fakeGW) record(c call) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, c)
 	return f.err
 }
 
-func (f *fakeController) RemoteStart(_ context.Context, id uuid.UUID, connectorNo int, _ string) error {
-	return f.record(call{Op: "start", ChargerID: id, ConnectorNo: connectorNo})
-}
-func (f *fakeController) RemoteStop(_ context.Context, id uuid.UUID, txID int) error {
-	return f.record(call{Op: "stop", ChargerID: id, TxID: txID})
-}
-func (f *fakeController) ChangeAvailability(_ context.Context, id uuid.UUID, connectorNo int, available bool) error {
+func (f *fakeGW) ChangeAvailability(_ context.Context, id uuid.UUID, connectorNo int, available bool) error {
 	return f.record(call{Op: "availability", ChargerID: id, ConnectorNo: connectorNo, Available: available})
 }
-func (f *fakeController) Reset(_ context.Context, id uuid.UUID, hard bool) error {
+func (f *fakeGW) Reset(_ context.Context, id uuid.UUID, hard bool) error {
 	return f.record(call{Op: "reset", ChargerID: id, Hard: hard})
 }
-func (f *fakeController) Disconnect(_ context.Context, id uuid.UUID) error {
-	return f.record(call{Op: "disconnect", ChargerID: id})
-}
 
-func (f *fakeController) setErr(err error) {
+func (f *fakeGW) setErr(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.err = err
 }
 
-func (f *fakeController) recorded() []call {
+func (f *fakeGW) recorded() []call {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]call(nil), f.calls...)
@@ -137,7 +167,9 @@ type env struct {
 	st   *stations.Service
 	ws   *wallet.Service
 	svc  *admin.Service
-	ctl  *fakeController
+	ss   *sessions.Service
+	cmd  *fakeCmd
+	ctl  *fakeGW
 	sms  *smsBox
 	app  *fiber.App
 	logs *syncBuffer
@@ -146,9 +178,8 @@ type env struct {
 
 type envOpt func(*admin.Options)
 
-// withoutController builds the service with no charger controller, as main
-// does until the OCPP gateway is wired.
-func withoutController() envOpt { return func(o *admin.Options) { o.Controller = nil } }
+// withoutController builds the service with no gateway commander.
+func withoutController() envOpt { return func(o *admin.Options) { o.Commander = nil } }
 
 func newEnv(t *testing.T, opts ...envOpt) *env {
 	t.Helper()
@@ -160,7 +191,9 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	logger := zerolog.New(logs).Level(zerolog.DebugLevel)
 	clk := clock.NewFake(now)
 	cfg := config.Config{Env: "development", JWTSecret: "test-jwt-secret-0123456789abcdef0123456789",
-		OfflineAfter: offlineAfter, PublicBaseURL: "https://charge.example.test"}
+		OfflineAfter: offlineAfter, PublicBaseURL: "https://charge.example.test", LowBalanceStopRWF: 100,
+		AuthLifetime: 5 * time.Minute, StartTimeout: 120 * time.Second, OCPPCommandTimeout: 5 * time.Second,
+		InterruptedGrace: 10 * time.Minute, ReconcileInterval: 5 * time.Minute}
 	box := &smsBox{last: map[string]string{}}
 	ids, err := identity.NewService(identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Sender: box, Logger: &logger, BcryptCost: bcrypt.MinCost,
@@ -174,10 +207,17 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	require.NoError(t, err)
 	ws, err := wallet.NewService(wallet.Options{Pool: pool, Clock: clk, BcryptCost: bcrypt.MinCost})
 	require.NoError(t, err)
-	ctl := &fakeController{}
+	rs, err := receipts.NewService(receipts.Options{Pool: pool, Clock: clk})
+	require.NoError(t, err)
+	cmd := &fakeCmd{}
+	ss, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: ws, QR: qs, Commander: cmd, Receipts: rs,
+		Clock: clk, Cfg: cfg, Logger: &logger})
+	require.NoError(t, err)
+	t.Cleanup(ss.Close)
+	ctl := &fakeGW{}
 	o := admin.Options{
 		Pool: pool, Clock: clk, OfflineAfter: offlineAfter, Identity: ids, Wallet: ws, Stations: st,
-		Controller: ctl, Logger: &logger,
+		Sessions: ss, Receipts: rs, Commander: ctl, Logger: &logger,
 	}
 	for _, fn := range opts {
 		fn(&o)
@@ -188,7 +228,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Logger: &logger},
 		identity.Mount(ids), stations.Mount(st), tariff.Mount(tf), qr.Mount(qs, st, rdb), admin.Mount(svc))
 	return &env{t: t, ctx: context.Background(), pool: pool, clk: clk, ids: ids, st: st, ws: ws, svc: svc,
-		ctl: ctl, sms: box, app: app, logs: logs}
+		ss: ss, cmd: cmd, ctl: ctl, sms: box, app: app, logs: logs}
 }
 
 func randomPhone() string {
@@ -374,6 +414,11 @@ func (e *env) site(name string) site {
 			{ConnectorNo: 1, Type: stations.ConnectorGBTAC}, {ConnectorNo: 2, Type: stations.ConnectorGBTAC}},
 	})
 	require.NoError(e.t, err)
+	var tariffID uuid.UUID
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO tariffs (name, scope, organization_id)
+		VALUES ('Standard', 'organization', $1) RETURNING id`, org.ID).Scan(&tariffID))
+	e.exec(`INSERT INTO tariff_versions (tariff_id, sell_per_kwh, vat_bps, max_session_minutes, max_session_wh, valid_from)
+		VALUES ($1, 350, 1800, 240, 60000, $2)`, tariffID, now.Add(-24*time.Hour))
 	return site{org: org, station: st, charger: ch, connectors: ch.Connectors}
 }
 
@@ -456,3 +501,99 @@ func (e *env) charge(walletID, sessionID uuid.UUID, amount int64) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+var txSeq atomic.Int32
+
+// charging takes the customer (user, wallet) through the real path on
+// connector 1 of s: PIN set, Authorize, Start (RemoteStart accepted),
+// StartTransaction at meter 1000 Wh. The charger is marked online first. It
+// returns the session and its OCPP transaction id.
+func (e *env) charging(s site, user uuid.UUID) (uuid.UUID, int) {
+	e.t.Helper()
+	e.online(s.charger, time.Second, "Available")
+	_ = e.ws.SetPIN(e.ctx, user, "1234")
+	sess, err := e.ss.Authorize(e.ctx, sessions.AuthorizeInput{UserID: user, ConnectorID: s.connectors[0].ID,
+		PIN: "1234", IdempotencyKey: uuid.NewString()})
+	require.NoError(e.t, err)
+	require.NoError(e.t, e.ss.Start(e.ctx, sess.ID))
+	e.ss.Wait()
+	txID := int(txSeq.Add(1)) + 1000
+	var tag string
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `SELECT id_tag FROM charging_authorizations WHERE session_id = $1`,
+		sess.ID).Scan(&tag))
+	e.exec(`INSERT INTO ocpp_transactions (ocpp_tx_id, charger_id, connector_no, id_tag, meter_start_wh, started_at)
+		VALUES ($1, $2, 1, $3, 1000, $4)`, txID, s.charger.ID, tag, e.clk.Now())
+	require.NoError(e.t, e.ss.OnTransactionStarted(e.ctx, ocpp.StartTx{ChargerID: s.charger.ID, ConnectorNo: 1,
+		IDTag: tag, MeterStartWh: 1000, At: e.clk.Now(), OCPPTxID: txID}))
+	require.Equal(e.t, "charging", e.state(sess.ID))
+	return sess.ID, txID
+}
+
+// meter feeds an energy register sample (Wh) for txID on connector 1.
+func (e *env) meter(s site, txID int, registerWh int64) {
+	e.t.Helper()
+	require.NoError(e.t, e.ss.OnMeter(e.ctx, ocpp.MeterSample{ChargerID: s.charger.ID, ConnectorNo: 1,
+		OCPPTxID: txID, EnergyWh: registerWh, PowerW: 7000, At: e.clk.Now()}))
+}
+
+// stopTx sends the charger's StopTransaction for txID at meterStopWh.
+func (e *env) stopTx(s site, txID int, meterStopWh int64) {
+	e.t.Helper()
+	e.exec(`UPDATE ocpp_transactions SET stopped_at = $2, meter_stop_wh = $3, stop_reason = 'Local'
+		WHERE ocpp_tx_id = $1 AND stopped_at IS NULL`, txID, e.clk.Now(), meterStopWh)
+	require.NoError(e.t, e.ss.OnTransactionStopped(e.ctx, ocpp.StopTx{ChargerID: s.charger.ID, OCPPTxID: txID,
+		MeterStopWh: meterStopWh, Reason: "Local", At: e.clk.Now()}))
+}
+
+// completed charges energyWh on connector 1 of s and settles: one completed
+// session at the clock's now (start meter 1000 Wh).
+func (e *env) completed(s site, user uuid.UUID, energyWh int64) uuid.UUID {
+	e.t.Helper()
+	id, txID := e.charging(s, user)
+	e.stopTx(s, txID, 1000+energyWh)
+	require.Equal(e.t, "completed", e.state(id))
+	return id
+}
+
+// pending takes a charging session to reconciliation_pending the way the
+// system does: the charger goes silent (interrupted), the grace passes, the
+// reconciler runs. The charger stays disconnected, so no orphan stop is sent.
+func (e *env) pending(s site, user uuid.UUID, registerWh int64) (uuid.UUID, int) {
+	e.t.Helper()
+	id, txID := e.charging(s, user)
+	if registerWh > 1000 {
+		e.meter(s, txID, registerWh)
+	}
+	e.exec(`UPDATE chargers SET connected = false WHERE id = $1`, s.charger.ID)
+	require.NoError(e.t, e.ss.OnDisconnected(e.ctx, s.charger.ID))
+	require.Equal(e.t, "interrupted", e.state(id))
+	e.clk.Advance(11 * time.Minute)
+	_, err := e.ss.ReconcileInterrupted(e.ctx)
+	require.NoError(e.t, err)
+	require.Equal(e.t, "reconciliation_pending", e.state(id))
+	return id, txID
+}
+
+func (e *env) state(id uuid.UUID) string {
+	e.t.Helper()
+	var s string
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `SELECT state FROM charging_sessions WHERE id = $1`, id).Scan(&s))
+	return s
+}
+
+// balance is the wallet's balance.
+func (e *env) balance(walletID uuid.UUID) wallet.Balance {
+	e.t.Helper()
+	b, err := e.ws.Balance(e.ctx, walletID)
+	require.NoError(e.t, err)
+	return b
+}
+
+// topUp records a successful top-up of amount credited to the wallet the
+// way the payments service does (key payment:<id>:credit).
+func (e *env) topUp(user, walletID uuid.UUID, amount int64) uuid.UUID {
+	e.t.Helper()
+	p := e.payment(user, amount, "successful", e.clk.Now())
+	e.credit(p, walletID, amount)
+	return p
+}

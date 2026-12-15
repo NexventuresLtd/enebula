@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/enebula/charge/internal/admin"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/wallet"
 )
 
@@ -33,7 +33,7 @@ func TestWalletAdjust_AuditedAndIdempotent(t *testing.T) {
 	body := map[string]any{"amount": 1500, "reason": "Goodwill credit after a failed session"}
 
 	r := e.do(http.MethodPost, adjustPath(u), tok, body)
-	assert.Equal(t, http.StatusBadRequest, r.status, "an Idempotency-Key is required")
+	assert.Equal(t, http.StatusUnprocessableEntity, r.status, "an Idempotency-Key is required")
 	assert.Equal(t, "idempotency_key_required", r.code())
 
 	key := header("Idempotency-Key", "adj-0001")
@@ -57,12 +57,17 @@ func TestWalletAdjust_AuditedAndIdempotent(t *testing.T) {
 	assert.EqualValues(t, 1500, d["balance_after"])
 	assert.Equal(t, "Goodwill credit after a failed session", d["reason"])
 	assert.Equal(t, 1, e.count(`SELECT count(*) FROM wallet_ledger_entries WHERE wallet_id = $1 AND created_by = $2
-		AND type = 'adjustment'`, w, actor))
+		AND type = 'adjustment' AND idempotency_key = $3 AND note = 'Adjustment by Enebula support'`,
+		w, actor, "admin-adjust:"+u.String()+":adj-0001"), "deterministic key; the staff reason stays in the audit trail")
 
-	// The same key with another amount is a conflict.
-	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": 99, "reason": "Different amount"}, key)
-	assert.Equal(t, http.StatusConflict, r.status, "%s", r.raw)
-	assert.Equal(t, "idempotency_conflict", r.code())
+	// The same key with another body (amount or reason) is a conflict.
+	for _, b := range []map[string]any{{"amount": 99, "reason": "Goodwill credit after a failed session"},
+		{"amount": 1500, "reason": "A different reason"}} {
+		r = e.do(http.MethodPost, adjustPath(u), tok, b, key)
+		assert.Equal(t, http.StatusConflict, r.status, "%v: %s", b, r.raw)
+		assert.Equal(t, "idempotency_conflict", r.code())
+	}
+	assert.Len(t, e.auditRows("wallet.adjust"), 1)
 
 	// A debit that would go below zero.
 	r = e.do(http.MethodPost, adjustPath(u), tok, map[string]any{"amount": -1501, "reason": "Too much"},
@@ -80,12 +85,18 @@ func TestWalletAdjust_AuditedAndIdempotent(t *testing.T) {
 		map[string]any{"amount": 0, "reason": "zero"},
 		map[string]any{"amount": 10, "reason": "no"},
 		map[string]any{"amount": 10},
+	} {
+		r := e.do(http.MethodPost, adjustPath(u), tok, b, header("Idempotency-Key", uuid.NewString()))
+		assert.Equal(t, http.StatusUnprocessableEntity, r.status, "%v: %s", b, r.raw)
+	}
+	for _, b := range []any{
 		map[string]any{"amount": 1.5, "reason": "fraction"},
 		`{"amount": 10, "reason": "fine reason", "note": "x"}`,
 	} {
 		r := e.do(http.MethodPost, adjustPath(u), tok, b, header("Idempotency-Key", uuid.NewString()))
 		assert.Equal(t, http.StatusBadRequest, r.status, "%v: %s", b, r.raw)
 	}
+	assert.EqualValues(t, 0, e.balanceOf(w))
 	// Unknown customers and staff accounts are not found.
 	r = e.do(http.MethodPost, adjustPath(uuid.New()), tok, body, header("Idempotency-Key", uuid.NewString()))
 	assert.Equal(t, http.StatusNotFound, r.status)
@@ -187,9 +198,9 @@ func TestPINReset(t *testing.T) {
 
 func TestCustomers_SearchAndDetail(t *testing.T) {
 	e := newEnv(t)
-	u, w, _ := e.customerWithPhone("+250788123456")
+	u, w, _ := e.customerWithPhone("+250780000001")
 	e.exec(`UPDATE customer_profiles SET full_name = 'Alice 100%_Real' WHERE user_id = $1`, u)
-	other, _, _ := e.customerWithPhone("+250789000111")
+	other, _, _ := e.customerWithPhone("+250780000002")
 	e.exec(`UPDATE customer_profiles SET full_name = 'Bob Plain' WHERE user_id = $1`, other)
 	require.NoError(t, e.ws.SetPIN(e.ctx, u, "1234"))
 	s := e.site("Detail Hotel")
@@ -210,9 +221,9 @@ func TestCustomers_SearchAndDetail(t *testing.T) {
 		}
 		return out
 	}
-	assert.Equal(t, []string{u.String()}, search("0788123456"), "a full phone in any spelling")
-	assert.Equal(t, []string{u.String()}, search("%2B250%20788%20123%20456"))
-	assert.Equal(t, []string{u.String()}, search("078812"), "a phone prefix")
+	assert.Equal(t, []string{u.String()}, search("0780000001"), "a full phone in any spelling")
+	assert.Equal(t, []string{u.String()}, search("%2B250%20780%20000%20001"))
+	assert.ElementsMatch(t, []string{u.String(), other.String()}, search("078000"), "a phone prefix")
 	assert.Equal(t, []string{u.String()}, search("alice"), "a name, case-insensitive")
 	assert.Equal(t, []string{u.String()}, search("100%25_"), "wildcards are literal")
 	assert.Empty(t, search("A%25e"), "% is not a wildcard (it would match Alice)")
@@ -221,14 +232,14 @@ func TestCustomers_SearchAndDetail(t *testing.T) {
 
 	r := e.do(http.MethodGet, "/api/v1/admin/customers?q=alice", tok, nil)
 	item := r.list()[0].(map[string]any)
-	assert.Equal(t, "+25078*****56", item["phone"])
-	assert.NotContains(t, string(r.raw), "+250788123456")
+	assert.Equal(t, "+25078*****01", item["phone"])
+	assert.NotContains(t, string(r.raw), "+250780000001")
 
 	r = e.do(http.MethodGet, "/api/v1/admin/customers/"+u.String(), tok, nil)
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
 	d := r.data()
 	c := d["customer"].(map[string]any)
-	assert.Equal(t, "+25078*****56", c["phone"])
+	assert.Equal(t, "+25078*****01", c["phone"])
 	assert.Equal(t, true, c["pin"].(map[string]any)["has_pin"])
 	wl := d["wallet"].(map[string]any)
 	assert.EqualValues(t, 4800, wl["balance_rwf"])
@@ -236,14 +247,47 @@ func TestCustomers_SearchAndDetail(t *testing.T) {
 	assert.Len(t, d["sessions"], 1)
 	pays := d["payments"].([]any)
 	require.Len(t, pays, 1)
-	assert.Equal(t, "+25078*****56", pays[0].(map[string]any)["phone"])
-	for _, secret := range []string{"pin_hash", "password_hash", "idempotency_key", "+250788123456", "$2a$"} {
+	assert.Equal(t, "+25078*****01", pays[0].(map[string]any)["phone"])
+	for _, secret := range []string{"pin_hash", "password_hash", "idempotency_key", "+250780000001", "$2a$"} {
 		assert.NotContains(t, string(r.raw), secret)
 	}
 
 	r = e.do(http.MethodGet, "/api/v1/admin/customers/"+uuid.NewString(), tok, nil)
 	assert.Equal(t, http.StatusNotFound, r.status)
-	r = e.do(http.MethodGet, "/api/v1/admin/customers?q="+string(make([]byte, 0))+"x", e.token(identity.RolePartnerAdmin, &s.org.ID), nil)
+	r = e.do(http.MethodGet, "/api/v1/admin/customers?q=x", e.token(identity.RolePartnerAdmin, &s.org.ID), nil)
 	assert.Equal(t, http.StatusForbidden, r.status)
-	_ = time.Second
+}
+
+// The service scopes customers too (R54): an organization sees only the
+// customers who charged at its stations, without their wallet, ledger or
+// payments.
+func TestCustomers_ServiceScope(t *testing.T) {
+	e := newEnv(t)
+	a := e.site("Scope A Hotel")
+	b := e.site("Scope B Hotel")
+	ua, wa, _ := e.customer()
+	ub, _, _ := e.customer()
+	e.topUp(ua, wa, 5000)
+	e.session(sessionRow{user: ua, connector: a.connectors[0].ID, state: "completed", stoppedAt: ptr(now)})
+	e.session(sessionRow{user: ub, connector: b.connectors[0].ID, state: "completed", stoppedAt: ptr(now)})
+
+	list, err := e.svc.SearchCustomers(e.ctx, stations.ScopeOrg(a.org.ID), "")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, ua, list[0].ID)
+	assert.Nil(t, list[0].BalanceRWF)
+	_, err = e.svc.Customer(e.ctx, stations.ScopeOrg(a.org.ID), ub)
+	assert.Error(t, err, "another organization's customer is not found")
+	d, err := e.svc.Customer(e.ctx, stations.ScopeOrg(a.org.ID), ua)
+	require.NoError(t, err)
+	assert.Nil(t, d.Wallet)
+	assert.Empty(t, d.Ledger)
+	assert.Empty(t, d.Payments)
+	assert.Len(t, d.Sessions, 1)
+	_, err = e.svc.Customer(e.ctx, stations.Scope{}, ua)
+	assert.Error(t, err, "the zero scope sees nothing")
+	d, err = e.svc.Customer(e.ctx, stations.ScopeAll(), ua)
+	require.NoError(t, err)
+	require.NotNil(t, d.Wallet)
+	assert.EqualValues(t, 5000, d.Wallet.BalanceRWF)
 }

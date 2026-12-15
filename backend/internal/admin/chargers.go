@@ -7,7 +7,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
@@ -198,29 +197,4 @@ func (s *Service) scopedCharger(c fiber.Ctx) (stations.Charger, error) {
 		return stations.Charger{}, errNotFound
 	}
 	return ch, err
-}
-
-// activeSession is the session a remote stop ends.
-type activeSession struct {
-	id          uuid.UUID
-	txID        *int
-	connectorNo int
-}
-
-// activeSessions lists the charger's sessions that are not final, optionally
-// on one connector.
-func activeSessions(ctx context.Context, q db.Querier, chargerID uuid.UUID, connectorNo int) ([]activeSession, error) {
-	rows, err := q.Query(ctx, `
-		SELECT cs.id, cs.ocpp_tx_id, cn.connector_no
-		FROM charging_sessions cs JOIN connectors cn ON cn.id = cs.connector_id
-		WHERE cn.charger_id = $1 AND cs.state NOT IN `+finalStates+` AND ($2 = 0 OR cn.connector_no = $2)
-		ORDER BY cs.created_at`, chargerID, connectorNo)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (activeSession, error) {
-		var a activeSession
-		err := r.Scan(&a.id, &a.txID, &a.connectorNo)
-		return a, err
-	})
 }

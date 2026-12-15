@@ -11,8 +11,12 @@ import (
 	"github.com/enebula/charge/internal/stations"
 )
 
-// Dashboard is the command center's first screen. Revenue is recognized
-// revenue: the cost of completed sessions, never payment volume.
+// Dashboard is the command center's first screen, for the whole network.
+// Revenue is recognized revenue: what completed sessions actually charged
+// (cost_rwf - unbilled_rwf, the amount their receipts and the ledger show),
+// never payment volume. Today and this month are Africa/Kigali periods
+// (UTC+2) on the injected clock; energy and revenue count sessions by the
+// time they stopped. The organization view is the partner dashboard (Task 19).
 type Dashboard struct {
 	AsOf                time.Time       `json:"as_of"`
 	Timezone            string          `json:"timezone"`
@@ -58,9 +62,6 @@ func (s *Service) Dashboard(ctx context.Context) (Dashboard, error) {
 	now := s.clock.Now().UTC()
 	day, month := dayStart(now), monthStart(now)
 	d := Dashboard{AsOf: now, Timezone: kigali.String(), DayStart: day, MonthStart: month}
-	if d.Timezone == "CAT" {
-		d.Timezone = "Africa/Kigali"
-	}
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 		  (SELECT count(*) FROM stations),
@@ -69,9 +70,9 @@ func (s *Service) Dashboard(ctx context.Context) (Dashboard, error) {
 		  (SELECT count(*) FROM charging_sessions WHERE state NOT IN `+finalStates+`),
 		  (SELECT coalesce(sum(energy_wh), 0)::bigint FROM charging_sessions
 		     WHERE state = 'completed' AND stopped_at >= $2 AND stopped_at < $3),
-		  (SELECT coalesce(sum(cost_rwf), 0)::bigint FROM charging_sessions
+		  (SELECT coalesce(sum(cost_rwf - unbilled_rwf), 0)::bigint FROM charging_sessions
 		     WHERE state = 'completed' AND stopped_at >= $2 AND stopped_at < $3),
-		  (SELECT coalesce(sum(cost_rwf), 0)::bigint FROM charging_sessions
+		  (SELECT coalesce(sum(cost_rwf - unbilled_rwf), 0)::bigint FROM charging_sessions
 		     WHERE state = 'completed' AND stopped_at >= $4 AND stopped_at < $3),
 		  (SELECT count(*) FROM users WHERE role = 'customer'),
 		  (SELECT count(*) FROM payments WHERE status = 'failed' AND status_changed_at >= $2 AND status_changed_at < $3)`,
@@ -94,7 +95,7 @@ func (s *Service) Dashboard(ctx context.Context) (Dashboard, error) {
 		}
 	}
 
-	latest, open, err := listAlerts(ctx, s.pool, false, 5, 0)
+	latest, open, err := listAlerts(ctx, s.pool, stations.ScopeAll(), false, 5, 0)
 	if err != nil {
 		return Dashboard{}, fmt.Errorf("admin: dashboard alerts: %w", err)
 	}

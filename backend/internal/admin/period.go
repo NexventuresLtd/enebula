@@ -6,14 +6,10 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-// kigali is the reporting time zone. Rwanda has no daylight saving time, so
-// the fixed UTC+2 fallback is exact when the tz database is missing.
-var kigali = func() *time.Location {
-	if l, err := time.LoadLocation("Africa/Kigali"); err == nil {
-		return l
-	}
-	return time.FixedZone("CAT", 2*60*60)
-}()
+// kigali is the reporting time zone, Africa/Kigali: UTC+2 all year (Rwanda
+// has no daylight saving time), fixed here so reporting periods never depend
+// on the host's tz database.
+var kigali = time.FixedZone("Africa/Kigali", 2*60*60)
 
 // dayStart is the start (as UTC) of the Kigali day holding t.
 func dayStart(t time.Time) time.Time {

@@ -5,14 +5,19 @@
 //
 // Rules every endpoint follows:
 //
-//   - RBAC is enforced server-side by identity.Require. Routes that serve the
-//     whole network (dashboard, sessions, customers, finance, alerts, audit,
-//     accounts) are also staff only (requireStaff): partner and station roles
-//     hold chargers:read too, but only for their own organization.
-//   - Tenant-scoped reads and controls go through stations.Scope.
-//   - Every write is audited (audit.Write) in the same transaction as the
+//   - RBAC is enforced server-side by identity.Require (the R32 matrix).
+//   - Every read and write is scoped by stations.Scope (R54): Enebula staff
+//     see the whole network; an organization's staff see only their
+//     organization's stations, chargers, sessions, customers (those who
+//     charged there), alerts and audit rows, and another organization's row
+//     answers 404 exactly like an unknown one. Routes about the whole network
+//     (dashboard, finance, money and account changes) need the whole-network
+//     scope (requireNetwork).
+//   - Every state-changing route needs a reason (422 reason_required
+//     otherwise) and is audited (audit.Write) in the same transaction as the
 //     change it describes; audit details never carry secrets, tokens,
-//     passwords or phone numbers.
+//     id_tags, PINs, passwords or phone numbers. Money changes also need an
+//     Idempotency-Key.
 //   - Money is int64 RWF and energy int64 Wh; reporting days are Africa/Kigali
 //     days on the injected clock.
 package admin
@@ -37,7 +42,9 @@ import (
 	"github.com/enebula/charge/internal/clock"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/receipts"
 	"github.com/enebula/charge/internal/server"
+	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/wallet"
 )
@@ -50,11 +57,17 @@ type Options struct {
 	Identity     *identity.Service
 	Wallet       *wallet.Service
 	Stations     *stations.Service
-	// Controller sends commands to chargers (the OCPP gateway). Nil until the
-	// gateway is wired: the control routes then answer 503
+	// Sessions starts, stops and resolves charging sessions: remote start and
+	// remote stop go through it, so the session state machine, settlement and
+	// R90/R97 apply.
+	Sessions *sessions.Service
+	// Receipts reads receipts within the caller's scope.
+	Receipts *receipts.Service
+	// Commander sends Reset and ChangeAvailability to chargers (the OCPP
+	// gateway). Nil when no gateway is wired: those routes answer 503
 	// controller_unavailable.
-	Controller ChargerController
-	Logger     *zerolog.Logger // defaults to the global logger
+	Commander ChargerCommander
+	Logger    *zerolog.Logger // defaults to the global logger
 }
 
 // Service implements the admin API.
@@ -65,7 +78,9 @@ type Service struct {
 	ids          *identity.Service
 	wallet       *wallet.Service
 	stations     *stations.Service
-	ctl          ChargerController
+	sessions     *sessions.Service
+	receipts     *receipts.Service
+	cmd          ChargerCommander
 	log          zerolog.Logger
 
 	// afterAudit, when set (tests only), runs after every audit row is written
@@ -78,8 +93,8 @@ func NewService(o Options) (*Service, error) {
 	switch {
 	case o.Pool == nil:
 		return nil, errors.New("admin: a database pool is required")
-	case o.Identity == nil || o.Wallet == nil || o.Stations == nil:
-		return nil, errors.New("admin: the identity, wallet and stations services are required")
+	case o.Identity == nil || o.Wallet == nil || o.Stations == nil || o.Sessions == nil || o.Receipts == nil:
+		return nil, errors.New("admin: the identity, wallet, stations, sessions and receipts services are required")
 	case o.OfflineAfter <= 0:
 		return nil, errors.New("admin: OfflineAfter must be positive")
 	}
@@ -92,34 +107,39 @@ func NewService(o Options) (*Service, error) {
 		l = *o.Logger
 	}
 	return &Service{pool: o.Pool, clock: clk, offlineAfter: o.OfflineAfter, ids: o.Identity, wallet: o.Wallet,
-		stations: o.Stations, ctl: o.Controller, log: l}, nil
+		stations: o.Stations, sessions: o.Sessions, receipts: o.Receipts, cmd: o.Commander, log: l}, nil
 }
 
 // Mount registers the admin routes. identity.Mount must come first. Network
 // CRUD (organizations, stations, chargers, connectors) and tariffs are served
 // by the stations and tariff packages under the same /admin prefix; the
 // charger list with health lives at /admin/fleet because GET /admin/chargers
-// already belongs to stations.
+// already belongs to stations. "network" marks routes that need the
+// whole-network scope; the others are scoped to the caller's organization.
+// Every POST/PATCH below needs a reason.
 //
-//	GET   /admin/dashboard                       chargers:read, staff
-//	GET   /admin/fleet?station_id, /fleet/:id    chargers:read, tenant scoped
-//	GET   /admin/sessions?state&format=csv       chargers:read, staff
-//	POST  /admin/chargers/:id/remote-start       chargers:control (501 until the sessions service)
-//	POST  /admin/chargers/:id/remote-stop        chargers:control {reason, connector_no?}
+//	GET   /admin/dashboard                       chargers:read, network
+//	GET   /admin/fleet?station_id, /fleet/:id    chargers:read
+//	GET   /admin/sessions?state&format=csv       chargers:read
+//	GET   /admin/sessions/:id                    chargers:read (with its receipt)
+//	GET   /admin/receipts/:id                    chargers:read
+//	POST  /admin/sessions/:id/resolve            wallet:adjust {reason, action: settle|release, final_energy_wh?}
+//	POST  /admin/chargers/:id/remote-start       chargers:control {reason, session_id}
+//	POST  /admin/chargers/:id/remote-stop        chargers:control {reason, session_id? | connector_no?}
 //	POST  /admin/chargers/:id/reset              chargers:control {reason, hard?}
 //	POST  /admin/chargers/:id/change-availability chargers:control {reason, connector_no, available}
-//	GET   /admin/alerts?resolved                 chargers:read, staff
-//	POST  /admin/alerts/:id/resolve {note?}      chargers:control, staff
-//	GET   /admin/customers?q, /customers/:id     customers:read, staff
-//	POST  /admin/customers/:id/wallet/adjust     wallet:adjust (Idempotency-Key) {amount, reason}
-//	POST  /admin/customers/:id/suspend|unsuspend wallet:adjust {reason}
-//	POST  /admin/customers/:id/pin/reset         customers:read and wallet:adjust {reason}
-//	GET   /admin/finance/summary?from&to&format  finance:read, staff
-//	GET   /admin/finance/reconciliation?format   finance:read, staff
-//	GET   /admin/audit-logs?actor_id&action&target&from&to  audit:read, staff
-//	GET   /admin/organizations/:id/members       orgs:write
-//	POST  /admin/organizations/:id/members {email, full_name, role} orgs:write
-//	PATCH /admin/users/:id/role {role, reason}   orgs:write
+//	GET   /admin/alerts?resolved                 chargers:read
+//	POST  /admin/alerts/:id/acknowledge          chargers:control {reason}
+//	GET   /admin/customers?q, /customers/:id     customers:read
+//	POST  /admin/customers/:id/wallet/adjust     wallet:adjust, network (Idempotency-Key) {amount, reason}
+//	POST  /admin/customers/:id/suspend|unsuspend wallet:adjust, network {reason}
+//	POST  /admin/customers/:id/pin/reset         customers:read and wallet:adjust, network {reason}
+//	GET   /admin/finance/summary?from&to&format  finance:read, network
+//	GET   /admin/finance/reconciliation?format   finance:read, network
+//	GET   /admin/audit-logs?actor_id&action&target&from&to  audit:read
+//	GET   /admin/organizations/:id/members       orgs:write, network
+//	POST  /admin/organizations/:id/members {email, full_name, role, reason} orgs:write, network
+//	PATCH /admin/users/:id/role {role, reason}   orgs:write, network
 func Mount(s *Service) server.Mount {
 	return func(r fiber.Router, _ server.Deps) {
 		read := identity.Require(identity.PermChargersRead)
@@ -131,33 +151,37 @@ func Mount(s *Service) server.Mount {
 		orgsWrite := identity.Require(identity.PermOrgsWrite)
 		a := r.Group("/admin")
 
-		a.Get("/dashboard", read, requireStaff, s.handleDashboard)
+		a.Get("/dashboard", read, requireNetwork, s.handleDashboard)
 		a.Get("/fleet", read, s.handleFleet)
 		a.Get("/fleet/:id", read, s.handleFleetCharger)
-		a.Get("/sessions", read, requireStaff, s.handleSessions)
+		a.Get("/sessions", read, s.handleSessions)
+		a.Get("/sessions/:id", read, s.handleSession)
+		a.Post("/sessions/:id/resolve", adjust, s.handleResolve)
+		a.Get("/receipts/:id", read, s.handleReceipt)
 
 		a.Post("/chargers/:id/remote-start", control, s.handleRemoteStart)
 		a.Post("/chargers/:id/remote-stop", control, s.handleRemoteStop)
 		a.Post("/chargers/:id/reset", control, s.handleReset)
 		a.Post("/chargers/:id/change-availability", control, s.handleChangeAvailability)
 
-		a.Get("/alerts", read, requireStaff, s.handleAlerts)
-		a.Post("/alerts/:id/resolve", control, requireStaff, s.handleResolveAlert)
+		a.Get("/alerts", read, s.handleAlerts)
+		a.Post("/alerts/:id/acknowledge", control, s.handleAcknowledgeAlert)
 
-		a.Get("/customers", custRead, requireStaff, s.handleSearchCustomers)
-		a.Get("/customers/:id", custRead, requireStaff, s.handleCustomer)
-		a.Post("/customers/:id/wallet/adjust", adjust, requireStaff, s.handleAdjust)
-		a.Post("/customers/:id/suspend", adjust, requireStaff, s.handleSuspend(true))
-		a.Post("/customers/:id/unsuspend", adjust, requireStaff, s.handleSuspend(false))
-		a.Post("/customers/:id/pin/reset", custRead, requireStaff, requirePerm(identity.PermWalletAdjust), s.handlePINReset)
+		a.Get("/customers", custRead, s.handleSearchCustomers)
+		a.Get("/customers/:id", custRead, s.handleCustomer)
+		a.Post("/customers/:id/wallet/adjust", adjust, requireNetwork, s.handleAdjust)
+		a.Post("/customers/:id/suspend", adjust, requireNetwork, s.handleSuspend(true))
+		a.Post("/customers/:id/unsuspend", adjust, requireNetwork, s.handleSuspend(false))
+		a.Post("/customers/:id/pin/reset", custRead, requirePerm(identity.PermWalletAdjust), requireNetwork,
+			s.handlePINReset)
 
-		a.Get("/finance/summary", finance, requireStaff, s.handleFinanceSummary)
-		a.Get("/finance/reconciliation", finance, requireStaff, s.handleReconciliation)
-		a.Get("/audit-logs", auditRead, requireStaff, s.handleAuditLogs)
+		a.Get("/finance/summary", finance, requireNetwork, s.handleFinanceSummary)
+		a.Get("/finance/reconciliation", finance, requireNetwork, s.handleReconciliation)
+		a.Get("/audit-logs", auditRead, s.handleAuditLogs)
 
-		a.Get("/organizations/:id/members", orgsWrite, requireStaff, s.handleListMembers)
-		a.Post("/organizations/:id/members", orgsWrite, requireStaff, s.handleCreateMember)
-		a.Patch("/users/:id/role", orgsWrite, requireStaff, s.handleChangeRole)
+		a.Get("/organizations/:id/members", orgsWrite, requireNetwork, s.handleListMembers)
+		a.Post("/organizations/:id/members", orgsWrite, requireNetwork, s.handleCreateMember)
+		a.Patch("/users/:id/role", orgsWrite, requireNetwork, s.handleChangeRole)
 	}
 }
 
@@ -165,7 +189,8 @@ func Mount(s *Service) server.Mount {
 var (
 	errNotFound    = httpx.NewError(http.StatusNotFound, "not_found", "We could not find that.")
 	errForbidden   = httpx.NewError(http.StatusForbidden, "forbidden", "You do not have access to this.")
-	errBadReason   = invalid("reason must be 3 to 200 characters")
+	errBadReason   = httpx.NewError(http.StatusUnprocessableEntity, "reason_required",
+		"Give a reason of 3 to 200 characters; it is kept in the audit trail.")
 	errNoPrincipal = errors.New("admin: route reached without an authenticated principal")
 )
 
@@ -177,22 +202,23 @@ func conflict(code, message string) *httpx.APIError {
 	return httpx.NewError(http.StatusConflict, code, message)
 }
 
-// isStaff: the Enebula roles that see the whole network.
-func isStaff(r identity.Role) bool {
-	switch r {
-	case identity.RoleSuperAdmin, identity.RoleEnebulaAdmin, identity.RoleOperationsManager, identity.RoleSupportAgent:
-		return true
-	}
-	return false
-}
-
-// requireStaff runs after identity.Require: only staff roles pass.
-func requireStaff(c fiber.Ctx) error {
+// scopeOf is the caller's organization scope (identity.Require ran first).
+func scopeOf(c fiber.Ctx) (stations.Scope, error) {
 	p, ok := identity.PrincipalFrom(c)
 	if !ok {
-		return errNoPrincipal
+		return stations.Scope{}, errNoPrincipal
 	}
-	if !isStaff(p.Role) {
+	return stations.ScopeFor(p), nil
+}
+
+// requireNetwork runs after identity.Require: only callers whose scope is the
+// whole network (Enebula staff) pass; an organization's staff get 403.
+func requireNetwork(c fiber.Ctx) error {
+	sc, err := scopeOf(c)
+	if err != nil {
+		return err
+	}
+	if !sc.All() {
 		return errForbidden
 	}
 	return c.Next()
