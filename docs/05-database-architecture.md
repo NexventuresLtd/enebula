@@ -193,8 +193,8 @@ views; `chargers(last_seen_at)` for the monitor; `qr_tokens(token_hash)`; `refre
 - **Immutable ledger by trigger.** A trigger protects against application mistakes and ordinary SQL, not against a
   database superuser. Backups, restricted roles and `Verify` (ledger sum equals balance) are the other controls.
 - **Partial-index stuck sessions.** A session that never leaves `reconciliation_pending` blocks its connector. An
-  admin action to resolve it (with an audit row) is required; the plan has the alert but the resolution endpoint
-  should be confirmed in Task 18.
+  admin action resolves it with an audit row: `POST /api/v1/admin/sessions/:id/resolve` (Task 18,
+  `docs/safety-policy.md` section 5b).
 - **Growth.** `charger_events` and `charger_meter_values` grow with every message (a meter sample every few seconds
   per charging session). No retention or partitioning is planned for the pilot; set a retention rule before many sites.
 - **Retention periods** for personal data, receipts and audit logs are undecided (owner and counsel); ledger and
