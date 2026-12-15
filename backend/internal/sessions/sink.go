@@ -249,12 +249,18 @@ func (s *Service) stoppedTx(ctx context.Context, tx pgx.Tx, l live, meterStop in
 	return s.settle(ctx, tx, l, final, stop, reason, false, at)
 }
 
-// lateStop: a StopTransaction for a session already completed as
-// lost_contact (its charger reported the connector Available before the
-// queued stop). Nothing is billed any more (the hold is released and the
+// lateStop: a StopTransaction for a session already completed without one:
+// as lost_contact (its charger reported the connector Available before the
+// queued stop) or by a staff resolution (admin_settled, admin_released).
+// Nothing is billed any more (the hold is released and the
 // receipt issued); energy beyond what was billed raises an alert.
 func (s *Service) lateStop(ctx context.Context, tx pgx.Tx, l live, meterStop int64) error {
-	if l.stopReason == nil || *l.stopReason != stopReasonLostContact || l.meterStart == nil {
+	if l.stopReason == nil || l.meterStart == nil {
+		return nil
+	}
+	switch *l.stopReason {
+	case stopReasonLostContact, stopReasonAdminSettled, stopReasonAdminReleased:
+	default:
 		return nil
 	}
 	extra := meterStop - *l.meterStart - l.energy
@@ -262,8 +268,8 @@ func (s *Service) lateStop(ctx context.Context, tx pgx.Tx, l live, meterStop int
 		return nil
 	}
 	return alerts.Raise(ctx, tx, alertLateStop, sessionSubject(l.id), fmt.Sprintf(
-		"Session %s was completed as lost_contact; the charger's StopTransaction arrived later and reports %d Wh "+
-			"more than was billed. Reconcile with the customer.", l.id, extra))
+		"Session %s was completed as %s; the charger's StopTransaction arrived later and reports %d Wh "+
+			"more than was billed. Reconcile with the customer.", l.id, *l.stopReason, extra))
 }
 
 // settle completes the locked session l with final energy finalWh, in tx:

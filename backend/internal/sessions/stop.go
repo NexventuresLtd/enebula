@@ -101,6 +101,9 @@ func (s *Service) Stop(ctx context.Context, actor Actor, sessionID uuid.UUID, re
 			return nil
 		}
 		detail := map[string]string{"reason": string(reason), "via": "staff"}
+		if actor.note != "" {
+			detail["note"] = actor.note
+		}
 		if actor.system {
 			// "at" (the injected clock) times the automatic-stop backoff.
 			detail["via"], detail["at"] = "system", s.clock.Now().Format(time.RFC3339Nano)

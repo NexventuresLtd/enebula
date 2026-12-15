@@ -99,6 +99,7 @@ func (r StopReason) valid() bool {
 type Actor struct {
 	system    bool
 	principal identity.Principal
+	note      string // a staff member's reason (WithNote), written to the audit row
 }
 
 // System is the actor for automatic decisions.

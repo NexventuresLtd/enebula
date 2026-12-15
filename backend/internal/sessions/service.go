@@ -88,6 +88,9 @@ type Service struct {
 	expireHook    func(id uuid.UUID)                              // tests only: before each stalled start
 	watchdogTicks <-chan time.Time                                // tests only: replaces the 5 s ticker
 	afterPass     func(what string, n int, err error)             // tests only: told after each loop pass
+	// afterStaffAudit, tests only: runs after a staff action's audit row and
+	// can fail its transaction.
+	afterStaffAudit func(action string) error
 }
 
 // NewService checks its options and builds the service.
