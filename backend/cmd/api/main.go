@@ -29,6 +29,7 @@ import (
 	"github.com/enebula/charge/internal/payments/nexpay"
 	"github.com/enebula/charge/internal/payments/simulator"
 	"github.com/enebula/charge/internal/qr"
+	"github.com/enebula/charge/internal/receipts"
 	"github.com/enebula/charge/internal/server"
 	"github.com/enebula/charge/internal/sessions"
 	"github.com/enebula/charge/internal/stations"
@@ -151,17 +152,21 @@ func run() error {
 
 		// Charging sessions. The service is the gateway's SessionSink and
 		// sends its commands through the gateway (GatewayCommander); the
-		// reference is filled before anything can send. Receipts are a no-op
-		// until Task 17.
+		// reference is filled before anything can send. The receipt issuer
+		// runs inside the settlement transaction.
+		receiptSvc, err := receipts.NewService(receipts.Options{Pool: pool, Clock: clock.Real})
+		if err != nil {
+			return err
+		}
 		gwRef := &gatewayRef{}
 		sessionSvc, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: walletSvc, QR: qrSvc,
-			Commander: sessions.GatewayCommander(gwRef), Receipts: sessions.NoReceipts{},
+			Commander: sessions.GatewayCommander(gwRef), Receipts: receiptSvc,
 			Clock: clock.Real, Cfg: cfg, Logger: &logger})
 		if err != nil {
 			return err
 		}
 		defer sessionSvc.Close() // after its workers and the gateway stopped (defers run last-in first-out)
-		mounts = append(mounts, sessions.Mount(sessionSvc, rdb))
+		mounts = append(mounts, sessions.Mount(sessionSvc, rdb), receipts.Mount(receiptSvc))
 		gw := newGateway(cfg, pool, rdb, stationSvc, sessionSvc, logger)
 		gwRef.g = gw
 

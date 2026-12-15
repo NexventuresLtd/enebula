@@ -155,6 +155,22 @@ the watchdog (5-second tick) stops on low balance, max time, max energy or a fau
 when `StopTransaction` arrives -> final settlement rounds, any shortfall is recorded as `unbilled_rwf` with an alert,
 the hold is released and the receipt is issued in the same transaction.
 
+**Receipts** (`backend/internal/receipts`, Task 17). The receipt is written by `receipts.Service.Issue` inside the
+settlement transaction (a failure rolls the settlement back and the watchdog retries; a second call for the same session
+changes nothing: `session_id` is unique). Numbers are `ENB-<Kigali year>-<6 digits>` from `receipt_counters` (row lock,
+so a rolled-back settlement spends no number). The total is what the wallet ledger actually charged the session (billed
+ticks plus settlement, whole RWF, never recomputed from floats); prices are VAT-inclusive, so with the tariff snapshot's
+`vat_bps`: `subtotal = round-half-up(total * 10000 / (10000 + bps))`, `vat = total - subtotal` (bps 0 gives vat 0).
+Station name and address, connector number, unit price, VAT rate and the masked phone are frozen on the row, and the row
+cannot be updated (trigger, migration `0015`). `payment_reference` is `WLT-<settlement ledger entry id>` (`WLT-NONE`
+when nothing was charged). A receipt is a **payment receipt, not an EBM/RRA fiscal invoice**: `fiscal_status` is always
+`not_ebm` and the PDF says so (the RRA/VSDC integration is an open item, `docs/03`). Receipts of simulated chargers carry
+a SIMULATED marker. Customer endpoints: `GET /receipts` (newest first, `limit`/`offset`, `meta.total`),
+`GET /receipts/:id`, `GET /receipts/:id/pdf` (`application/pdf` attachment, `Cache-Control: private, no-store`); another
+customer's receipt is a 404. The PDF is a hand-written one-page A4 file in the standard Helvetica fonts (no dependency,
+no embedded fonts, deterministic bytes; characters outside WinAnsi print as `?`). Staff reads go through
+`Service.GetInScope(stations.Scope, id)`; the admin endpoints belong to Task 18.
+
 **Lost contact.** Disconnect makes the session `interrupted`; a reconnect with a queued `StopTransaction` completes it;
 silence beyond `InterruptedGrace` (10 minutes) makes it `reconciliation_pending` with an alert.
 

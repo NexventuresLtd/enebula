@@ -169,7 +169,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
-	assert.EqualValues(t, 14, version, "the template is migrated to the latest version")
+	assert.EqualValues(t, 15, version, "the template is migrated to the latest version")
 	assert.Equal(t, sortedCopy(append(slices.Clone(expectedTables), gooseTable)), publicTables(t, pool))
 
 	_, err = p.DownTo(ctx, 0)
@@ -788,10 +788,10 @@ func TestReceiptUniques(t *testing.T) {
 
 	insert := func(number, sessionID string) error {
 		_, err := pool.Exec(ctx, `INSERT INTO receipts (number, session_id, user_id, station_id, connector_id,
-			station_name, connector_label, started_at, stopped_at, energy_wh, duration_seconds,
-			unit_price_per_kwh, vat_bps, vat_rwf, total_rwf, payment_reference)
-			VALUES ($1, $2, $3, $4, $5, 'Dove Hotel Kigali', 'SIM #1', now() - interval '1 hour', now(),
-			        1234, 3600, 350, 1800, 66, 432, 'WLT-1')`,
+			station_name, connector_label, connector_no, started_at, stopped_at, energy_wh, duration_seconds,
+			unit_price_per_kwh, vat_bps, vat_rwf, subtotal_rwf, total_rwf, payment_reference)
+			VALUES ($1, $2, $3, $4, $5, 'Dove Hotel Kigali', 'SIM #1', 1, now() - interval '1 hour', now(),
+			        1234, 3600, 350, 1800, 66, 366, 432, 'WLT-1')`,
 			number, sessionID, f.userID, f.stationID, f.connectorID)
 		return err
 	}

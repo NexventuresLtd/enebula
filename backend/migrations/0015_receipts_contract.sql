@@ -1,0 +1,53 @@
+-- 0015_receipts_contract: what the receipt resource (R85) needs that 0001 left out.
+--
+-- subtotal_rwf: the amount before VAT (total - vat); prices are VAT-inclusive.
+-- connector_no, station_address, customer_phone_masked, simulated: frozen at
+-- issue so a receipt never changes when the station is renamed, the connector
+-- is renumbered or the customer changes number. The customer's phone is stored
+-- masked only (never the full number).
+--
+-- A receipt is immutable once issued: UPDATE is refused by a trigger. There are
+-- no receipts before this migration (the issuer was a no-op), so the backfill
+-- only keeps the NOT NULL step safe on a database that has some.
+
+-- +goose Up
+ALTER TABLE receipts
+    ADD COLUMN subtotal_rwf bigint,
+    ADD COLUMN connector_no integer,
+    ADD COLUMN station_address text NOT NULL DEFAULT '',
+    ADD COLUMN customer_phone_masked text NOT NULL DEFAULT '',
+    ADD COLUMN simulated boolean NOT NULL DEFAULT false;
+
+UPDATE receipts r SET subtotal_rwf = r.total_rwf - r.vat_rwf,
+    connector_no = coalesce((SELECT cn.connector_no FROM connectors cn WHERE cn.id = r.connector_id), 1);
+
+ALTER TABLE receipts
+    ALTER COLUMN subtotal_rwf SET NOT NULL,
+    ALTER COLUMN connector_no SET NOT NULL,
+    ADD CONSTRAINT receipts_subtotal_nonnegative CHECK (subtotal_rwf >= 0),
+    ADD CONSTRAINT receipts_connector_no_positive CHECK (connector_no >= 1),
+    ADD CONSTRAINT receipts_total_is_subtotal_plus_vat CHECK (total_rwf = subtotal_rwf + vat_rwf);
+
+-- +goose StatementBegin
+CREATE FUNCTION receipts_forbid_update() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'receipts are immutable once issued' USING ERRCODE = 'integrity_constraint_violation';
+END;
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER receipts_immutable BEFORE UPDATE ON receipts
+    FOR EACH ROW EXECUTE FUNCTION receipts_forbid_update();
+
+-- +goose Down
+DROP TRIGGER receipts_immutable ON receipts;
+DROP FUNCTION receipts_forbid_update();
+ALTER TABLE receipts
+    DROP CONSTRAINT receipts_total_is_subtotal_plus_vat,
+    DROP CONSTRAINT receipts_connector_no_positive,
+    DROP CONSTRAINT receipts_subtotal_nonnegative,
+    DROP COLUMN simulated,
+    DROP COLUMN customer_phone_masked,
+    DROP COLUMN station_address,
+    DROP COLUMN connector_no,
+    DROP COLUMN subtotal_rwf;
