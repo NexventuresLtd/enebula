@@ -3,13 +3,13 @@ import { screen, within } from '@testing-library/react'
 import { http } from 'msw'
 import { renderApp, signInAs } from '../../test/render'
 import { apiError, apiOk, server } from '../../test/server'
-import { ALL_PERMS, makeDashboard } from '../../test/admin'
+import { ALL_PERMS, makeDashboard, makeFinance } from '../../test/admin'
 
 describe('Dashboard', () => {
   it('revenueAndVolumeAreSeparateCards: revenue and payment volume are different, labelled figures', async () => {
     server.use(
       http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard())),
-      http.get('*/api/v1/admin/finance/summary', () => apiOk({ payment_volume_rwf: 5000, successful_payments: 1, recognized_revenue_rwf: 432 })),
+      http.get('*/api/v1/admin/finance/summary', () => apiOk(makeFinance())),
     )
     signInAs('super_admin', ALL_PERMS)
     renderApp('/admin')
@@ -55,5 +55,21 @@ describe('Dashboard', () => {
     const retry = await screen.findByRole('button', { name: 'Try again' })
     retry.click()
     expect(await screen.findByText('Revenue today')).toBeInTheDocument()
+  })
+
+  it('shows simulated activity apart, tagged, and not at all when there is none', async () => {
+    let simulated = { active_sessions: 2, energy_today_wh: 0, revenue_today_rwf: 999 as number | null, revenue_month_rwf: null, failed_payments_today: 0 }
+    server.use(http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard({ simulated }))))
+    signInAs('support_agent', ['chargers:read'])
+    const { unmount } = renderApp('/admin')
+    const sim = within(await screen.findByRole('region', { name: 'Simulated test activity' }))
+    expect(sim.getByText('SIMULATED')).toBeVisible()
+    expect(sim.getByText('999 RWF')).toBeInTheDocument()
+    expect(sim.queryByText('Revenue this month')).toBeNull()
+    unmount()
+    simulated = { active_sessions: 0, energy_today_wh: 0, revenue_today_rwf: null, revenue_month_rwf: null, failed_payments_today: 0 }
+    renderApp('/admin')
+    await screen.findByText('Chargers online')
+    expect(screen.queryByText('SIMULATED')).toBeNull()
   })
 })

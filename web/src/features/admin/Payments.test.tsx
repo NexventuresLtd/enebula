@@ -1,14 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
-import { http } from 'msw'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { renderApp, signInAs } from '../../test/render'
 import { apiOk, server } from '../../test/server'
-import { ALL_PERMS } from '../../test/admin'
+import { ALL_PERMS, makeFinance } from '../../test/admin'
+import * as download from '../../lib/download'
 
-const summary = {
-  from: null, to: null, payment_volume_rwf: 5000, successful_payments: 1, recognized_revenue_rwf: 432, completed_sessions: 1, energy_wh: 1234,
-  unbilled_rwf: 0, wallet_liabilities_rwf: 4568, wallets: 1, refunds_rwf: 0, refunded_payments: 0, refund_shortfall_rwf: 0,
-}
+const summary = makeFinance()
 
 describe('Payments', () => {
   it('reconciliationDifferencesHighlighted: differences raise an alert and name each reason; volume is never labelled revenue', async () => {
@@ -23,9 +22,9 @@ describe('Payments', () => {
     expect(await screen.findByText(/1 differences found/)).toHaveAttribute('role', 'alert')
     expect(screen.getByText('Payment without credit')).toHaveClass('text-danger-700')
     expect(screen.getByText('EBC-AB12CD34EF')).toBeInTheDocument()
-    const volume = screen.getByText('Payment volume').closest('div')!.parentElement!
+    const volume = screen.getAllByText('Payment volume')[0]!.closest('div')!.parentElement!
     expect(within(volume).getByText('5,000')).toBeInTheDocument()
-    const revenue = screen.getByText('Recognised revenue').closest('div')!.parentElement!
+    const revenue = screen.getAllByText('Recognised revenue')[0]!.closest('div')!.parentElement!
     expect(within(revenue).getByText('432')).toBeInTheDocument()
   })
 
@@ -34,5 +33,42 @@ describe('Payments', () => {
     signInAs('operations_manager', ALL_PERMS)
     renderApp('/admin/payments')
     expect(await screen.findByText('The books agree.')).toBeInTheDocument()
+  })
+
+  it('shows simulated figures apart and tagged, and every movement between the opening and closing wallet totals', async () => {
+    const base = makeFinance()
+    server.use(
+      http.get('*/api/v1/admin/finance/summary', () =>
+        apiOk({ ...base, adjustment_debits_rwf: 68, closing_liability_rwf: 5500, simulated: { ...base.simulated, recognized_revenue_rwf: 777, payment_volume_rwf: 1777, completed_sessions: 2, net_wallet_rwf: 1000 } }),
+      ),
+      http.get('*/api/v1/admin/finance/reconciliation', () => apiOk([], { total: 0 })),
+    )
+    signInAs('operations_manager', ALL_PERMS)
+    renderApp('/admin/payments')
+    const sim = within(await screen.findByRole('region', { name: 'Simulated test activity' }))
+    expect(sim.getByText('SIMULATED')).toBeVisible()
+    expect(sim.getByText('777 RWF')).toBeInTheDocument()
+    expect(sim.getByText('+1,000 RWF')).toBeInTheDocument()
+    // 0 + 5,000 - 432 - 68 + 1,000 = 5,500
+    const wallets = within(screen.getByText('In wallets at the end').closest('dl')!)
+    for (const line of ['0 RWF', '+5,000 RWF', '\u2212432 RWF', '\u221268 RWF', '+1,000 RWF', '5,500 RWF']) expect(wallets.getByText(line)).toBeInTheDocument()
+  })
+
+  it('says when the differences or the downloaded file are cut short', async () => {
+    vi.spyOn(download, 'saveBlob').mockImplementation(() => {})
+    server.use(
+      http.get('*/api/v1/admin/finance/summary', () => apiOk(summary)),
+      http.get('*/api/v1/admin/finance/reconciliation', ({ request }) =>
+        new URL(request.url).searchParams.get('format') === 'csv'
+          ? new HttpResponse('a', { headers: { 'Content-Type': 'text/csv', 'X-Truncated': 'true' } })
+          : apiOk([{ reason: 'refund_not_reversed', payment_id: 'p1', reference: 'R', wallet_id: null, expected_rwf: 1, actual_rwf: 0 }], { total: 1, truncated: true, limit_per_reason: 1000 }),
+      ),
+    )
+    signInAs('operations_manager', ALL_PERMS)
+    renderApp('/admin/payments')
+    expect(await screen.findByText(/at most 1000 differences are shown/)).toBeInTheDocument()
+    const buttons = screen.getAllByRole('button', { name: 'Download CSV' })
+    await userEvent.click(buttons[buttons.length - 1]!)
+    expect(await screen.findByText(/The downloaded file is not complete/)).toBeInTheDocument()
   })
 })

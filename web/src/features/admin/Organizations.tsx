@@ -22,6 +22,7 @@ const ROLES = ['partner_admin', 'partner_staff', 'station_manager'] as const
 function Members({ orgId }: { orgId: string }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const toast = useToast()
   const paged = usePaged<Member>(`members-${orgId}`, `/admin/organizations/${encodeURIComponent(orgId)}/members`)
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState({ email: '', full_name: '', role: 'partner_admin' as string })
@@ -33,6 +34,15 @@ function Members({ orgId }: { orgId: string }) {
       setSecret(res.initial_password)
       setOpen(false)
       setForm({ email: '', full_name: '', role: 'partner_admin' })
+      void qc.invalidateQueries({ queryKey: ['admin', `members-${orgId}`] })
+    },
+  })
+  const [target, setTarget] = useState<Member | null>(null)
+  const toggle = useMutation({
+    mutationFn: ({ m, reason }: { m: Member; reason: string }) => api.post(`/admin/users/${encodeURIComponent(m.id)}/${m.suspended ? 'unsuspend' : 'suspend'}`, { reason }),
+    onSuccess: () => {
+      toast.show({ message: t('admin.customer.done'), tone: 'success' })
+      setTarget(null)
       void qc.invalidateQueries({ queryKey: ['admin', `members-${orgId}`] })
     },
   })
@@ -53,10 +63,33 @@ function Members({ orgId }: { orgId: string }) {
               { key: 'e', header: t('admin.col.email'), cell: (r) => r.email },
               { key: 'r', header: t('admin.col.role'), cell: (r) => t(`roles.${r.role}`, { defaultValue: r.role }) },
               { key: 's', header: t('admin.col.status'), cell: (r) => <Badge tone={r.suspended ? 'danger' : 'success'}>{r.suspended ? t('admin.customer.suspended') : t('admin.customer.active')}</Badge> },
+              {
+                key: 'a',
+                header: t('admin.col.actions'),
+                cell: (r) => (
+                  <Button size="sm" variant="outline" onClick={() => setTarget(r)}>
+                    {r.suspended ? t('admin.customer.unsuspend') : t('admin.customer.suspend')}
+                  </Button>
+                ),
+              },
             ]}
           />
         )}
       </PagedView>
+      <ReasonDialog
+        open={target !== null}
+        title={t(target?.suspended ? 'admin.org.unsuspendTitle' : 'admin.org.suspendTitle', { name: target?.full_name ?? '' })}
+        description={t(target?.suspended ? 'admin.org.unsuspendDesc' : 'admin.org.suspendDesc')}
+        confirmLabel={target?.suspended ? t('admin.customer.unsuspend') : t('admin.customer.suspend')}
+        tone={target?.suspended ? 'primary' : 'danger'}
+        busy={toggle.isPending}
+        error={toggle.error}
+        onCancel={() => {
+          toggle.reset()
+          setTarget(null)
+        }}
+        onConfirm={(reason) => target && toggle.mutate({ m: target, reason })}
+      />
       <ReasonDialog
         open={open}
         title={t('admin.org.addMember')}

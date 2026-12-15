@@ -10,23 +10,15 @@ import { Kpi } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api } from '../../lib/api'
-import { formatDateTime, formatKwh, formatRwfParts } from '../../lib/format'
+import { formatDateTime, formatKwh, formatRwf } from '../../lib/format'
 import { adminError, useTranslation } from './i18n'
+import { Money } from './Money'
 import { Severity } from './Severity'
+import { Simulated } from './Simulated'
 import type { Dashboard as DashboardDto, FinanceSummary } from './types'
 import { withQuery } from './usePaged'
 
 const DashboardChart = lazy(() => import('./DashboardChart'))
-
-function Money({ label, rwf, hint, lng }: { label: string; rwf: number; hint?: string; lng: string }) {
-  const p = formatRwfParts(rwf, lng)
-  return (
-    <Card>
-      <Kpi label={label} value={p.value} unit={p.unit} />
-      {hint && <p className="mt-2 text-xs text-slate-500">{hint}</p>}
-    </Card>
-  )
-}
 
 /** /admin: today's picture. Revenue (what sessions charged) and payment volume (what customers paid in) are separate figures. */
 export default function Dashboard() {
@@ -86,6 +78,17 @@ function NetworkDashboard() {
             <Kpi label={t('admin.dash.failedPayments')} value={d.failed_payments_today} />
           </Card>
         </div>
+
+        <Simulated
+          note={t('admin.sim.note')}
+          rows={[
+            { label: t('admin.dash.activeSessions'), value: d.simulated.active_sessions, show: d.simulated.active_sessions > 0 },
+            { label: t('admin.dash.energyToday'), value: formatKwh(d.simulated.energy_today_wh, lng), show: d.simulated.energy_today_wh > 0 },
+            { label: t('admin.dash.revenueToday'), value: formatRwf(d.simulated.revenue_today_rwf ?? 0, lng), show: !!d.simulated.revenue_today_rwf },
+            { label: t('admin.dash.revenueMonth'), value: formatRwf(d.simulated.revenue_month_rwf ?? 0, lng), show: !!d.simulated.revenue_month_rwf },
+            { label: t('admin.dash.failedPayments'), value: d.simulated.failed_payments_today, show: d.simulated.failed_payments_today > 0 },
+          ]}
+        />
 
         <SectionHeader>{t('admin.chart.title')}</SectionHeader>
         <Card>

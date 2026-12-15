@@ -25,23 +25,40 @@ export interface Dashboard {
   revenue_month_rwf: number | null
   customers: number
   failed_payments_today: number
+  /** Simulated chargers and test payments: left out of every other figure. */
+  simulated: { active_sessions: number; energy_today_wh: number; revenue_today_rwf: number | null; revenue_month_rwf: number | null; failed_payments_today: number }
   alerts: { open: number; latest: Alert[] }
 }
 
-export interface FinanceSummary {
-  from: string | null
-  to: string | null
+/** The money and energy flows of a period, for the real network or for the simulated one. */
+export interface FinanceFlows {
   payment_volume_rwf: number
   successful_payments: number
+  refunds_rwf: number
+  refunded_payments: number
+  /** Refunded by the provider but not taken back from the wallet; not part of refunds_rwf. */
+  refunds_not_reversed_rwf: number
   recognized_revenue_rwf: number
   completed_sessions: number
   energy_wh: number
   unbilled_rwf: number
+  billed_unfinished_rwf: number
+  opening_billed_unfinished_rwf: number
+}
+
+export interface FinanceSummary extends FinanceFlows {
+  from: string | null
+  to: string | null
+  adjustment_credits_rwf: number
+  adjustment_debits_rwf: number
+  /** Signed; normally 0. */
+  other_movements_rwf: number
+  opening_liability_rwf: number
+  closing_liability_rwf: number
   wallet_liabilities_rwf: number
   wallets: number
-  refunds_rwf: number
-  refunded_payments: number
-  refund_shortfall_rwf: number
+  /** Left out of every flow above; net_wallet_rwf (signed) is inside the liability figures. */
+  simulated: FinanceFlows & { net_wallet_rwf: number }
 }
 
 export interface ReconciliationRow {

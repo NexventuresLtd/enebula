@@ -184,7 +184,8 @@
         "suspend": "Umukiriya arasohorwa hose kandi akabuzwa.",
         "unsuspend": "Umukiriya ashobora kongera kwinjira.",
         "pin": "PIN n'ifunga biravanwaho; umukiriya ashyiraho indi."
-      }
+      },
+      "available": "Ahari"
     },
     "ledger": {
       "deposit": "Kuzuza",
@@ -212,8 +213,6 @@
       "liabilitiesHint": "Asigaye mu bikofi ubu, mu bikofi {{count}}. Igihe ntikibihindura.",
       "refunds": "Ayasubijwe",
       "refundsHint": "Ubwishyu {{count}} bwasubijwe.",
-      "shortfall": "Ibura ku masubizwa",
-      "shortfallHint": "Amafaranga yasubijwe umukiriya yari yamaze gukoresha.",
       "unbilled": "Ataracibwa",
       "unbilledHint": "Umuriro watanzwe ikofi ritashoboye kwishyura.",
       "reconciliation": "Kugenzura ibitabo",
@@ -226,7 +225,21 @@
         "credited_amount_mismatch": "Amafaranga yinjijwe aratandukanye",
         "refund_not_reversed": "Isubizwa ntiryasubijwe inyuma",
         "ledger_balance_mismatch": "Asigaye mu bitabo aratandukanye"
-      }
+      },
+      "notReversed": "Ayasubijwe atakuwe mu kofi",
+      "notReversedHint": "Yasubijwe n'utanga serivisi, ariko umukiriya yari yamaze kuyakoresha. Ntabarwa mu Yasubijwe.",
+      "unfinished": "Yishyujwe kuri gahunda zitararangira",
+      "unfinishedHint": "Yakuwe mu bikofi ku mpera y'igihe kuri gahunda zitararangizwa. Ntaraba amafaranga yinjiye.",
+      "credits": "Ayongewe n'abakozi",
+      "creditsHint": "Impinduka zongeye amafaranga mu bikofi.",
+      "debits": "Ayakuwe n'abakozi",
+      "debitsHint": "Impinduka zakuye amafaranga mu bikofi.",
+      "walletSection": "Uko ibikofi by'abakiriya byahindutse",
+      "opening": "Ayari mu bikofi mu ntangiriro",
+      "closing": "Ari mu bikofi ku iherezo",
+      "unfinishedChange": "Impinduka ku yishyujwe kuri gahunda zitararangira",
+      "other": "Izindi mpinduka",
+      "simNet": "Ibikorwa by'igerageza"
     },
     "station": {
       "add": "Ongeramo sitasiyo",
@@ -264,7 +277,11 @@
       "addMember": "Ongeramo konti",
       "addMemberDesc": "Ikora konti yo kwinjiramo y'umukozi.",
       "noMembers": "Nta konti ziriho.",
-      "passwordOnce": "Ijambo ry'ibanga rya mbere, ryerekanwa rimwe gusa. Ryandukure none: ntirishobora kongera kwerekanwa."
+      "passwordOnce": "Ijambo ry'ibanga rya mbere, ryerekanwa rimwe gusa. Ryandukure none: ntirishobora kongera kwerekanwa.",
+      "suspendTitle": "Guhagarika {{name}}?",
+      "unsuspendTitle": "Gusubiza {{name}}?",
+      "suspendDesc": "Iyi konti isohorwa hose kandi igafungwa kugeza isubijwe.",
+      "unsuspendDesc": "Uyu muntu ashobora kongera kwinjira."
     },
     "audit": {
       "action": "Igikorwa",
@@ -279,7 +296,7 @@
       "validation_error": "Imwe mu mibare cyangwa amagambo ntiyemewe.",
       "not_found": "Icyo gikoresho ntikibonetse.",
       "conflict": "Icyo kirahari.",
-      "insufficient_funds": "Ikofi ryaba munsi ya zeru.",
+      "insufficient_funds": "Umukiriya nta mafaranga angana atyo afite ahari.",
       "idempotency_conflict": "Iki cyifuzo cyakoreshejwe n'indi mibare. Funga hanyuma utangire bundi bushya.",
       "charging_unavailable": "Gucunga umuriro ntibishoboka ubu.",
       "no_active_session": "Nta gahunda irimo yo guhagarika.",
@@ -289,11 +306,11 @@
       "charger_rejected": "Icyuma cyanze itegeko.",
       "command_failed": "Itegeko ntiryagenze. Genzura icyuma.",
       "controller_unavailable": "Gucunga ibyuma ntibishoboka ubu.",
-      "already_suspended": "Uyu mukiriya yamaze guhagarikwa.",
-      "not_suspended": "Uyu mukiriya ntabwo yahagaritswe.",
+      "already_suspended": "Iyi konti yamaze guhagarikwa.",
+      "not_suspended": "Iyi konti ntiyahagaritswe.",
       "email_taken": "Iyo imeri isanzwe ifite konti.",
       "forbidden": "Nta burenganzira ubifitiye.",
-      "insufficient_funds_detail": "Ikofi ryaba munsi ya zeru. Afatiwe: {{held}} RWF, ahari: {{available}} RWF.",
+      "insufficient_funds_detail": "Ushobora gukura atarenze {{available}} ahari. Andi {{held}} yafatiwe gahunda irimo kandi ntashobora gukurwa itararangira.",
       "session_not_found": "Iyo gahunda ntiyabonetse.",
       "not_startable": "Gahunda umukiriya yemeje kandi itaratangira ni yo yonyine ishobora gutangizwa.",
       "not_reconciliation_pending": "Iyi gahunda ntigitegereje kugenzurwa.",
@@ -303,7 +320,10 @@
       "final_energy_mismatch": "Igipimo cy'icyuma kiratandukanye.",
       "already_acknowledged": "Iyi mpuruza yamaze kwemezwa.",
       "version_closed": "Iki giciro gifite iherezo ridashobora guhindurwa. Ongeramo ikindi.",
-      "tariff_conflict": "Iki gisanzwe gifite igiciro. Cyongeremo amafaranga."
+      "tariff_conflict": "Iki gisanzwe gifite igiciro. Cyongeremo amafaranga.",
+      "customer_suspended": "Uyu mukiriya yahagaritswe amaze kwemeza, gahunda ntishobora gutangizwa.",
+      "cannot_suspend_self": "Ntushobora guhagarika konti yawe.",
+      "last_super_admin": "Uyu ni umuyobozi mukuru wa nyuma. Banza ushyireho undi."
     },
     "viewAll": "Reba byose",
     "session": {
@@ -435,6 +455,17 @@
       "terms": "Ibikubiyemo",
       "period": "Igihe",
       "noEnd": "nta herezo"
+    },
+    "sim": {
+      "title": "Ibikorwa by'igerageza",
+      "note": "Biva ku byuma n'ubwishyu by'igerageza. Si amafaranga nyayo: ntibibarwa mu mibare iri hejuru.",
+      "finNote": "Biva ku byuma n'ubwishyu by'igerageza, ntibibarwa mu mibare iri hejuru. Igiteranyo cy'ibikofi ni cyo cyonyine kirimo ayo byasize mu bikofi.",
+      "netWallet": "Ayasigaye mu bikofi"
+    },
+    "truncated": {
+      "sessions": "Iyi dosiye ntiyuzuye: irimo gahunda 10.000 ziheruka gusa. Hitamo imimerere kugira ngo ubone urutonde ruto.",
+      "recon": "Uru rutonde ntirwuzuye: herekanwa itarenze {{limit}} kuri buri mpamvu. Bikosore, hanyuma wongere ugenzure.",
+      "file": "Dosiye yamanuwe ntiyuzuye. Umurongo wayo wa nyuma uvuga ibibura."
     }
   }
 }

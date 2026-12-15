@@ -162,6 +162,15 @@ export function ReasonDialog({
   )
 }
 
+/** A warning that a list or file leaves something out. */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="my-3 rounded-lg bg-warning-50 px-3 py-2 text-sm text-warning-800">
+      {children}
+    </p>
+  )
+}
+
 /** A key/value row. */
 export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (

@@ -184,7 +184,8 @@
         "suspend": "The customer is signed out everywhere and blocked.",
         "unsuspend": "The customer can sign in again.",
         "pin": "The PIN and its lock are cleared; the customer sets a new one."
-      }
+      },
+      "available": "Available"
     },
     "ledger": {
       "deposit": "Top-up",
@@ -212,8 +213,6 @@
       "liabilitiesHint": "Wallet balances now, across {{count}} wallets. The period does not change it.",
       "refunds": "Refunds",
       "refundsHint": "{{count}} refunded payments.",
-      "shortfall": "Refund shortfall",
-      "shortfallHint": "Refunded money the customer had already spent.",
       "unbilled": "Unbilled",
       "unbilledHint": "Energy delivered that the wallet could not cover.",
       "reconciliation": "Reconciliation",
@@ -226,7 +225,21 @@
         "credited_amount_mismatch": "Credited amount differs",
         "refund_not_reversed": "Refund not reversed",
         "ledger_balance_mismatch": "Ledger balance differs"
-      }
+      },
+      "notReversed": "Refunds not taken back",
+      "notReversedHint": "Refunded by the provider, but the customer had already spent it. Not part of Refunds.",
+      "unfinished": "Charged on unfinished sessions",
+      "unfinishedHint": "Taken from wallets at the end of the period for sessions not yet settled. Not revenue yet.",
+      "credits": "Staff credits",
+      "creditsHint": "Wallet adjustments that added money.",
+      "debits": "Staff debits",
+      "debitsHint": "Wallet adjustments that took money off.",
+      "walletSection": "How customer wallets changed",
+      "opening": "In wallets at the start",
+      "closing": "In wallets at the end",
+      "unfinishedChange": "Change in charges on unfinished sessions",
+      "other": "Other movements",
+      "simNet": "Simulated test activity"
     },
     "station": {
       "add": "Add station",
@@ -264,7 +277,11 @@
       "addMember": "Add account",
       "addMemberDesc": "Creates a sign-in for a partner or station staff member.",
       "noMembers": "No accounts yet.",
-      "passwordOnce": "Initial password, shown this once. Copy it now: it cannot be shown again."
+      "passwordOnce": "Initial password, shown this once. Copy it now: it cannot be shown again.",
+      "suspendTitle": "Suspend {{name}}?",
+      "unsuspendTitle": "Unsuspend {{name}}?",
+      "suspendDesc": "This account is signed out everywhere and blocked until it is unsuspended.",
+      "unsuspendDesc": "This person can sign in again."
     },
     "audit": {
       "action": "Action",
@@ -279,7 +296,7 @@
       "validation_error": "One of the values is not acceptable.",
       "not_found": "That item was not found.",
       "conflict": "That already exists.",
-      "insufficient_funds": "The wallet would go below zero.",
+      "insufficient_funds": "The customer does not have that much available.",
       "idempotency_conflict": "This request was already used with other values. Close this window and start again.",
       "charging_unavailable": "Charging control is not available right now.",
       "no_active_session": "There is no active session to stop.",
@@ -289,11 +306,11 @@
       "charger_rejected": "The charger refused the command.",
       "command_failed": "The command failed. Check the charger.",
       "controller_unavailable": "Charger control is not available right now.",
-      "already_suspended": "This customer is already suspended.",
-      "not_suspended": "This customer is not suspended.",
+      "already_suspended": "This account is already suspended.",
+      "not_suspended": "This account is not suspended.",
       "email_taken": "That email already has an account.",
       "forbidden": "You do not have access to this.",
-      "insufficient_funds_detail": "The wallet would go below zero. Held: {{held}} RWF, available: {{available}} RWF.",
+      "insufficient_funds_detail": "You can take at most the available {{available}}. Another {{held}} is held for a charging session and cannot be taken until it ends.",
       "session_not_found": "That session was not found.",
       "not_startable": "Only a session the customer authorized and that has not started can be started.",
       "not_reconciliation_pending": "This session is no longer waiting for reconciliation.",
@@ -303,7 +320,10 @@
       "final_energy_mismatch": "The charger's own reading is different.",
       "already_acknowledged": "This alert was already acknowledged.",
       "version_closed": "This price already has an end, which cannot be changed. Add a new price instead.",
-      "tariff_conflict": "This one already has a tariff. Add a price to it instead."
+      "tariff_conflict": "This one already has a tariff. Add a price to it instead.",
+      "customer_suspended": "This customer was suspended after authorizing, so the session cannot be started.",
+      "cannot_suspend_self": "You cannot suspend your own account.",
+      "last_super_admin": "This is the last super admin. Make another one first."
     },
     "viewAll": "View all",
     "session": {
@@ -435,6 +455,17 @@
       "terms": "Terms",
       "period": "Period",
       "noEnd": "no end"
+    },
+    "sim": {
+      "title": "Simulated test activity",
+      "note": "From simulated chargers and test payments. No real money: left out of every figure above.",
+      "finNote": "From simulated chargers and test payments, left out of the figures above. Only the wallet totals include what they left in wallets.",
+      "netWallet": "Left in wallets"
+    },
+    "truncated": {
+      "sessions": "This file is not complete: it holds only the newest 10,000 sessions. Choose a state to get a smaller list.",
+      "recon": "This list is not complete: at most {{limit}} differences are shown for each reason. Fix these, then check again.",
+      "file": "The downloaded file is not complete. Its last row says what is missing."
     }
   }
 }

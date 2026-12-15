@@ -93,6 +93,7 @@ function CustomerPanel({ id }: { id: string }) {
         <dl>
           <Row label={t('admin.col.status')}>{c.suspended ? <Badge tone="danger">{t('admin.customer.suspended')}</Badge> : <Badge tone="success">{t('admin.customer.active')}</Badge>}</Row>
           <Row label={t('admin.customer.balance')}>{wallet ? formatRwf(wallet.balance_rwf, lng) : '—'}</Row>
+          <Row label={t('admin.customer.available')}>{wallet ? formatRwf(wallet.available_rwf, lng) : '—'}</Row>
           <Row label={t('admin.customer.held')}>{wallet ? formatRwf(wallet.held_rwf, lng) : '—'}</Row>
           <Row label={t('admin.customer.pin')}>{c.pin.locked ? t('admin.customer.pinLocked') : c.pin.has_pin ? t('admin.customer.pinSet') : t('admin.customer.pinNone')}</Row>
           <Row label={t('admin.customer.lastLogin')}>{formatDateTime(c.last_login_at, lng) || '—'}</Row>

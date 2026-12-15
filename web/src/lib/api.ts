@@ -42,6 +42,8 @@ export interface RequestOptions {
   headers?: Record<string, string>
   /** `blob`: a successful answer is returned as a Blob (a file), not parsed as JSON. Errors are always JSON. */
   responseType?: 'json' | 'blob'
+  /** Sees the successful answer before its body is read, for a header beside a file. */
+  onResponse?: (res: Response) => void
 }
 
 /**
@@ -123,6 +125,7 @@ async function send(method: string, path: string, body: unknown, token: string |
     if (e instanceof DOMException && e.name === 'AbortError') throw e
     throw new ApiError(0, 'network_error', 'Could not reach the server.')
   }
+  if (res.ok) opts.onResponse?.(res)
   if (res.ok && opts.responseType === 'blob') return await res.blob()
   const parsed = await parseBody(res)
   if (!res.ok) throw toError(res.status, parsed, retryAfterSeconds(res))

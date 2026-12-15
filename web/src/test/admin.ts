@@ -1,4 +1,4 @@
-import type { AdminSession, Dashboard, FleetCharger } from '../features/admin/types'
+import type { AdminSession, Dashboard, FinanceSummary, FleetCharger } from '../features/admin/types'
 
 /** Test fixtures: no real phone numbers, masked as the API masks them. */
 export const ALL_PERMS = ['chargers:read', 'chargers:control', 'stations:write', 'tariffs:write', 'finance:read', 'audit:read', 'customers:read', 'wallet:adjust', 'orgs:write']
@@ -17,7 +17,45 @@ export function makeDashboard(over: Partial<Dashboard> = {}): Dashboard {
     revenue_month_rwf: 1482,
     customers: 2,
     failed_payments_today: 1,
+    simulated: { active_sessions: 0, energy_today_wh: 0, revenue_today_rwf: 0, revenue_month_rwf: 0, failed_payments_today: 0 },
     alerts: { open: 0, latest: [] },
+    ...over,
+  }
+}
+
+const NO_FLOWS = {
+  payment_volume_rwf: 0,
+  successful_payments: 0,
+  refunds_rwf: 0,
+  refunded_payments: 0,
+  refunds_not_reversed_rwf: 0,
+  recognized_revenue_rwf: 0,
+  completed_sessions: 0,
+  energy_wh: 0,
+  unbilled_rwf: 0,
+  billed_unfinished_rwf: 0,
+  opening_billed_unfinished_rwf: 0,
+}
+
+/** A period whose figures add up: 5,000 in, 432 charged, so 4,568 left in wallets. */
+export function makeFinance(over: Partial<FinanceSummary> = {}): FinanceSummary {
+  return {
+    ...NO_FLOWS,
+    from: null,
+    to: null,
+    payment_volume_rwf: 5000,
+    successful_payments: 1,
+    recognized_revenue_rwf: 432,
+    completed_sessions: 1,
+    energy_wh: 1234,
+    adjustment_credits_rwf: 0,
+    adjustment_debits_rwf: 0,
+    other_movements_rwf: 0,
+    opening_liability_rwf: 0,
+    closing_liability_rwf: 4568,
+    wallet_liabilities_rwf: 4568,
+    wallets: 1,
+    simulated: { ...NO_FLOWS, net_wallet_rwf: 0 },
     ...over,
   }
 }

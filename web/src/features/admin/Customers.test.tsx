@@ -74,4 +74,19 @@ describe('Customers', () => {
     await screen.findByText('Wallet ledger')
     expect(screen.queryByRole('button', { name: 'Adjust wallet' })).toBeNull()
   })
+
+  it('a debit above the available balance names both the available and the held amount', async () => {
+    server.use(
+      http.get('*/api/v1/admin/customers/u-1', () => apiOk(detail)),
+      http.post('*/api/v1/admin/customers/u-1/wallet/adjust', () => apiError(409, 'insufficient_funds', 'no', { held_rwf: 3000, available_rwf: 2000 })),
+    )
+    signInAs('enebula_admin', ALL_PERMS)
+    renderApp('/admin/customers?id=u-1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Adjust wallet' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    await userEvent.type(dialog.getByLabelText('Amount (RWF)'), '-4000')
+    await userEvent.type(dialog.getByLabelText('Reason'), 'Duplicate credit')
+    await userEvent.click(dialog.getByRole('button', { name: 'Confirm' }))
+    expect(await dialog.findByText(/available 2,000 RWF. Another 3,000 RWF is held/)).toBeInTheDocument()
+  })
 })

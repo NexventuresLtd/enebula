@@ -3,16 +3,14 @@ import { Link, useSearchParams } from 'react-router'
 import { Button } from '../../components/Button'
 import { Field, inputClass } from '../../components/Field'
 import { PageHeader } from '../../components/PageHeader'
-import { useToast } from '../../components/toast-context'
-import { api } from '../../lib/api'
-import { saveBlob } from '../../lib/download'
 import { formatDateTime, formatKwh, formatRwf } from '../../lib/format'
-import { adminError, useTranslation } from './i18n'
+import { useTranslation } from './i18n'
 import { SessionDetail } from './SessionDetail'
 import { SessionState } from './SessionState'
 import type { AdminSession } from './types'
-import { usePaged, withQuery } from './usePaged'
-import { DataTable, PagedView, SimulatedTag } from './ui'
+import { useCsv } from './useCsv'
+import { usePaged } from './usePaged'
+import { DataTable, Notice, PagedView, SimulatedTag } from './ui'
 
 const STATES = ['active', 'reconciliation_pending', 'authorized', 'start_requested', 'starting', 'charging', 'stop_requested', 'stopping', 'interrupted', 'completed', 'failed', 'payment_pending', 'created'] as const
 
@@ -26,33 +24,21 @@ export default function Sessions() {
 function SessionList() {
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
-  const toast = useToast()
   const [state, setState] = useState('')
-  const [busy, setBusy] = useState(false)
+  const csv = useCsv()
   const paged = usePaged<AdminSession>('sessions', '/admin/sessions', { state: state || undefined }, 15_000)
-
-  async function download() {
-    setBusy(true)
-    try {
-      const blob = await api.blob(withQuery('/admin/sessions', { state: state || undefined, format: 'csv' }))
-      saveBlob(blob, 'sessions.csv')
-    } catch (e) {
-      toast.show({ message: adminError(t, e), tone: 'error' })
-    } finally {
-      setBusy(false)
-    }
-  }
 
   return (
     <>
       <PageHeader
         title={t('nav.sessions')}
         actions={
-          <Button variant="outline" busy={busy} onClick={() => void download()}>
+          <Button variant="outline" busy={csv.busy} onClick={() => void csv.download('/admin/sessions', 'sessions.csv', { state: state || undefined })}>
             {t('admin.downloadCsv')}
           </Button>
         }
       />
+      {csv.truncated && <Notice>{t('admin.truncated.sessions')}</Notice>}
       <Field label={t('admin.filterState')} className="max-w-sm">
         {(c) => (
           <select {...c} className={inputClass} value={state} onChange={(e) => setState(e.target.value)}>
