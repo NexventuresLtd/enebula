@@ -1,6 +1,7 @@
 package tariff_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -168,6 +169,7 @@ func TestTariffResolve_AgreementPrecedence(t *testing.T) {
 	assert.Zero(t, s.HostFeePerSession)
 	assert.Zero(t, s.RevenueShareBps)
 	assert.EqualValues(t, 1800, s.VATBps, "VAT comes from the tariff version")
+	assert.Nil(t, s.UtilityVATBps)
 
 	_, err = e.svc.AddAgreement(e.ctx, n.orgID, tariff.AgreementInput{
 		Model: "revenue_share", RevenueShareBps: 3000, BuyPerKWh: 150, ValidFrom: ptr(t0)})
@@ -195,6 +197,34 @@ func TestTariffResolve_AgreementPrecedence(t *testing.T) {
 	s, err = tariff.Resolve(e.ctx, e.pool, n.connectorID, t0.Add(5*time.Hour))
 	require.NoError(t, err)
 	assert.EqualValues(t, 140, s.BuyPerKWh)
+}
+
+// The agreement's VAT is kept next to the tariff's, and 0 survives the JSON
+// round trip as a rate, not as "absent".
+func TestTariffResolve_UtilityVATFromAgreement(t *testing.T) {
+	for _, bps := range []int32{0, 500} {
+		e := newEnv(t)
+		n := e.network()
+		e.version(e.tariffFor(tariff.ScopeOrganization, n.orgID), 350, t0, nil)
+		_, err := e.svc.AddAgreement(e.ctx, n.orgID, tariff.AgreementInput{
+			Model: "revenue_share", RevenueShareBps: 3000, BuyPerKWh: 150, VATBps: ptr(bps), ValidFrom: ptr(t0)})
+		require.NoError(t, err)
+
+		s, err := tariff.Resolve(e.ctx, e.pool, n.connectorID, t0.Add(time.Hour))
+		require.NoError(t, err)
+		raw, err := json.Marshal(s)
+		require.NoError(t, err)
+		var back tariff.Snapshot
+		require.NoError(t, json.Unmarshal(raw, &back))
+		assert.Equal(t, s, back)
+		require.NotNil(t, back.UtilityVATBps)
+		assert.Equal(t, bps, back.UtilityVAT())
+		assert.EqualValues(t, 1800, back.VATBps, "the customer's VAT is untouched")
+	}
+
+	var old tariff.Snapshot
+	require.NoError(t, json.Unmarshal([]byte(`{"vat_bps":1800}`), &old))
+	assert.EqualValues(t, 1800, old.UtilityVAT(), "a snapshot without the field falls back")
 }
 
 func TestTariffResolve_InsideTransaction(t *testing.T) {

@@ -4,24 +4,16 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+
+	"github.com/enebula/charge/internal/reporting"
 )
 
-// kigali is the reporting time zone, Africa/Kigali: UTC+2 all year (Rwanda
-// has no daylight saving time), fixed here so reporting periods never depend
-// on the host's tz database.
-var kigali = time.FixedZone("Africa/Kigali", 2*60*60)
-
-// dayStart is the start (as UTC) of the Kigali day holding t.
-func dayStart(t time.Time) time.Time {
-	k := t.In(kigali)
-	return time.Date(k.Year(), k.Month(), k.Day(), 0, 0, 0, 0, kigali).UTC()
-}
-
-// monthStart is the start (as UTC) of the Kigali month holding t.
-func monthStart(t time.Time) time.Time {
-	k := t.In(kigali)
-	return time.Date(k.Year(), k.Month(), 1, 0, 0, 0, 0, kigali).UTC()
-}
+// The reporting calendar (Africa/Kigali), shared with the partner API.
+var (
+	kigali     = reporting.Kigali
+	dayStart   = reporting.DayStart
+	monthStart = reporting.MonthStart
+)
 
 // period is an optional half-open UTC range [from, to).
 type period struct{ from, to *time.Time }
