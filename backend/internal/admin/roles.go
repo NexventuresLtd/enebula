@@ -65,7 +65,7 @@ func (s *Service) ChangeRole(ctx context.Context, actor identity.Principal, targ
 	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
 		// Every super_admin row first, in one order, so concurrent changes
 		// queue here and the count below sees committed demotions.
-		rows, err := tx.Query(ctx, `SELECT id FROM users WHERE role = 'super_admin' ORDER BY id FOR UPDATE`)
+		rows, err := tx.Query(ctx, `SELECT id FROM users WHERE role = 'super_admin' ORDER BY id FOR NO KEY UPDATE`)
 		if err != nil {
 			return err
 		}
@@ -74,7 +74,7 @@ func (s *Service) ChangeRole(ctx context.Context, actor identity.Principal, targ
 			return err
 		}
 		var cur identity.Role
-		err = tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1 FOR UPDATE`, target).Scan(&cur)
+		err = tx.QueryRow(ctx, `SELECT role FROM users WHERE id = $1 FOR NO KEY UPDATE`, target).Scan(&cur)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
 		}

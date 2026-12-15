@@ -277,8 +277,15 @@ func (s *Service) handleCustomer(c fiber.Ctx) error {
 
 // lockCustomer locks a customer's user row in tx; errNotFound for anyone who
 // is not a customer.
+//
+// Every lock on users here is FOR NO KEY UPDATE, never FOR UPDATE: a
+// transaction that already holds the wallet (a settlement writing the
+// receipt, an authorization inserting the session) needs FOR KEY SHARE on the
+// customer for its foreign keys, which FOR UPDATE would block while this
+// transaction waits for that wallet: a deadlock. It still excludes every
+// other writer of the row.
 func lockCustomer(ctx context.Context, tx pgx.Tx, id uuid.UUID) (suspended bool, err error) {
-	err = tx.QueryRow(ctx, `SELECT suspended FROM users WHERE id = $1 AND role = 'customer' FOR UPDATE`, id).Scan(&suspended)
+	err = tx.QueryRow(ctx, `SELECT suspended FROM users WHERE id = $1 AND role = 'customer' FOR NO KEY UPDATE`, id).Scan(&suspended)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, errNotFound
 	}

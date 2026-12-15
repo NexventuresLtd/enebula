@@ -158,7 +158,35 @@ func (f *fakeGW) recorded() []call {
 	return append([]call(nil), f.calls...)
 }
 
+// gates are points inside the sessions service's money transactions where a
+// test can hold a transaction that already owns the wallet lock: settle runs
+// after the last charge and before the receipt is written, authorize before
+// the session is inserted. Both then need a key share lock on the customer.
+type gates struct{ settle, authorize atomic.Pointer[func()] }
+
+func (g *gates) run(p *atomic.Pointer[func()]) {
+	if f := p.Swap(nil); f != nil {
+		(*f)()
+	}
+}
+
+type gatedReceipts struct {
+	*receipts.Service
+	g *gates
+}
+
+func (r gatedReceipts) Issue(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	r.g.run(&r.g.settle)
+	return r.Service.Issue(ctx, tx, id)
+}
+
+func (g *gates) Conflicts(context.Context, db.Querier, uuid.UUID, uuid.UUID, time.Time) (bool, error) {
+	g.run(&g.authorize)
+	return false, nil
+}
+
 type env struct {
+	g    *gates
 	t    *testing.T
 	ctx  context.Context
 	pool *pgxpool.Pool
@@ -210,7 +238,8 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	rs, err := receipts.NewService(receipts.Options{Pool: pool, Clock: clk})
 	require.NoError(t, err)
 	cmd := &fakeCmd{}
-	ss, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: ws, QR: qs, Commander: cmd, Receipts: rs,
+	g := &gates{}
+	ss, err := sessions.NewService(sessions.Options{Pool: pool, Wallet: ws, QR: qs, Commander: cmd, Receipts: gatedReceipts{rs, g}, Reservations: g,
 		Clock: clk, Cfg: cfg, Logger: &logger})
 	require.NoError(t, err)
 	t.Cleanup(ss.Close)
@@ -227,7 +256,7 @@ func newEnv(t *testing.T, opts ...envOpt) *env {
 	// The same /admin mounts as cmd/api.
 	app := server.New(server.Deps{Cfg: cfg, Pool: pool, Redis: rdb, Clock: clk, Logger: &logger},
 		identity.Mount(ids), stations.Mount(st), tariff.Mount(tf), qr.Mount(qs, st, rdb), admin.Mount(svc))
-	return &env{t: t, ctx: context.Background(), pool: pool, clk: clk, ids: ids, st: st, ws: ws, svc: svc,
+	return &env{g: g, t: t, ctx: context.Background(), pool: pool, clk: clk, ids: ids, st: st, ws: ws, svc: svc,
 		ss: ss, cmd: cmd, ctl: ctl, sms: box, app: app, logs: logs}
 }
 
