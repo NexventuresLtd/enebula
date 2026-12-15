@@ -45,7 +45,7 @@ export type QrTargetDto = { kind: 'connector'; connector: ConnectorDto; station:
 export interface SessionDto {
   id: string
   state: string
-  connector: { id: string; number: number; type: string }
+  connector: { id: string; charger_label?: string | null; number: number; type: string }
   station: { id: string; name: string }
   started_at: string | null
   stopped_at: string | null

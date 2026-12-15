@@ -1,0 +1,16 @@
+# /etc/systemd/system/enebula-restore-drill.timer — monthly restore drill:
+# 1 January, April, July and October at 03:00 Kigali time (after the 01:30 nightly backup).
+# Enable:  systemctl daemon-reload && systemctl enable --now enebula-restore-drill.timer
+# Check:   systemctl list-timers enebula-restore-drill.timer
+[Unit]
+Description=Monthly Enebula Charge restore drill (03:00 Africa/Kigali, 1st of each month)
+
+[Timer]
+OnCalendar=*-*-01 03:00:00 Africa/Kigali
+# A drill missed while the server was down runs at the next boot.
+Persistent=true
+AccuracySec=1min
+Unit=enebula-restore-drill.service
+
+[Install]
+WantedBy=timers.target

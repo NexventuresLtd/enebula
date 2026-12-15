@@ -33,15 +33,18 @@ var kigali = func() *time.Location {
 
 // ConnectorCard is one connector as the public sees it: the mapped status,
 // never the raw OCPP status, and the VAT-inclusive price per kWh (null when
-// no tariff applies).
+// no tariff applies). ChargerLabel is the name staff gave the charger, so two
+// chargers that both have a connector 1 can be told apart ("" when unnamed);
+// it is never the OCPP identity.
 type ConnectorCard struct {
-	ID          uuid.UUID       `json:"id"`
-	Number      int             `json:"number"`
-	Type        ConnectorType   `json:"type"`
-	MaxPowerKW  float64         `json:"max_power_kw"`
-	Status      ConnectorStatus `json:"status"`
-	PricePerKWh *int64          `json:"price_per_kwh"`
-	Simulated   bool            `json:"simulated"`
+	ID           uuid.UUID       `json:"id"`
+	ChargerLabel string          `json:"charger_label"`
+	Number       int             `json:"number"`
+	Type         ConnectorType   `json:"type"`
+	MaxPowerKW   float64         `json:"max_power_kw"`
+	Status       ConnectorStatus `json:"status"`
+	PricePerKWh  *int64          `json:"price_per_kwh"`
+	Simulated    bool            `json:"simulated"`
 }
 
 // StationCard is one station as the public sees it. It carries no charger
@@ -326,7 +329,7 @@ func (s *Service) buildCards(ctx context.Context, rows []publicStation, now time
 		return cards, nil
 	}
 	cs, err := s.pool.Query(ctx, `
-		SELECT ch.station_id, ch.connected, ch.last_seen_at, ch.is_simulated, ch.rated_kw::float8,
+		SELECT ch.station_id, ch.connected, ch.last_seen_at, ch.is_simulated, ch.rated_kw::float8, ch.name,
 		       cn.id, cn.connector_no, cn.type, cn.max_power_kw::float8, coalesce(cn.ocpp_status, ''),
 		       EXISTS (SELECT 1 FROM maintenance_records m
 		               WHERE m.closed_at IS NULL AND m.charger_id = ch.id
@@ -348,7 +351,7 @@ func (s *Service) buildCards(ctx context.Context, rows []publicStation, now time
 			c         ConnectorCard
 			state     = ConnectorState{Enabled: true} // the query keeps enabled rows only
 		)
-		if err := cs.Scan(&stationID, &ch.Connected, &lastSeen, &c.Simulated, &ratedKW,
+		if err := cs.Scan(&stationID, &ch.Connected, &lastSeen, &c.Simulated, &ratedKW, &c.ChargerLabel,
 			&c.ID, &c.Number, &c.Type, &maxKW, &state.OCPPStatus, &state.MaintenanceOpen); err != nil {
 			return nil, err
 		}

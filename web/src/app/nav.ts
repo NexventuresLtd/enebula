@@ -1,4 +1,4 @@
-import { Banknote, Building2, ChartNoAxesCombined, LayoutDashboard, MapPinned, PlugZap, ReceiptText, ScrollText, Siren, Tags, Users } from 'lucide-react'
+import { Banknote, Building2, ChartNoAxesCombined, LayoutDashboard, MapPinned, PlugZap, ReceiptText, ScrollText, Siren, Tags, UserCog, Users } from 'lucide-react'
 import type { Role } from './roles'
 import type { SidebarItem } from '../components/SidebarShell'
 
@@ -18,6 +18,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { to: '/admin/alerts', labelKey: 'nav.alerts', icon: Siren, permission: 'chargers:read' },
   { to: '/admin/payments', labelKey: 'nav.payments', icon: Banknote, permission: 'finance:read' },
   { to: '/admin/customers', labelKey: 'nav.customers', icon: Users, permission: 'customers:read' },
+  { to: '/admin/users', labelKey: 'nav.users', icon: UserCog, permission: 'orgs:write' },
   // Every role with orgs:write also holds tariffs:write (agreements live here); adding accounts needs orgs:write.
   { to: '/admin/organizations', labelKey: 'nav.organizations', icon: Building2, permission: 'tariffs:write' },
   { to: '/admin/tariffs', labelKey: 'nav.tariffs', icon: Tags, permission: 'tariffs:write' },

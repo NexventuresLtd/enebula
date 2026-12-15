@@ -19,6 +19,25 @@ describe('map markers', () => {
     expect(glyphs.every(Boolean)).toBe(true)
   })
 
+  it('every pin carries the charging bolt, and its colour tells the status: green free, yellow in use, red out of order, grey otherwise', () => {
+    const fills: Record<StationState, string> = {
+      available: 'fill-brand-600',
+      busy: 'fill-warning-500',
+      faulted: 'fill-danger-600',
+      offline: 'fill-slate-500',
+      unavailable: 'fill-slate-500',
+      unverified: 'fill-slate-500',
+      reserved: 'fill-navy-700',
+    }
+    for (const state of STATES) {
+      const h = html(state)
+      expect(h, state).toContain('M13 2 4.5 13.5H11L10 22l9-12h-6.5L13 2Z') // the bolt
+      expect(h, state).toContain(fills[state])
+    }
+    expect(html('busy')).not.toMatch(/danger|brand/) // in use is never red or green
+    expect(html('available')).not.toMatch(/danger|warning/)
+  })
+
   it('the pins are decorative SVG (the card text and the list carry the meaning)', () => {
     for (const state of STATES) expect(html(state)).toContain('aria-hidden="true"')
   })

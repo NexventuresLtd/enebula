@@ -23,6 +23,7 @@ type Session struct {
 	Simulated               bool
 
 	ChargerID     uuid.UUID
+	ChargerName   string // "" when unnamed; never the OCPP identity
 	ConnectorNo   int
 	ConnectorType string
 	StationID     uuid.UUID

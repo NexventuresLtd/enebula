@@ -70,13 +70,16 @@ An independent security review has **not** been done.
 ## Secrets
 
 - Secrets are never committed: `.env`, `.env.local`, `*.pem`, `deploy/.env`, `deploy/secrets/` and `deploy/certs/` are
-  git-ignored. The repository contains only `deploy/env.example`, with empty values.
+  git-ignored (add `backend/.env.p` to `.gitignore` too: it is the production environment file). The repository contains only
+  `backend/.env.p.example` and `deploy/env.example`, with placeholders.
 - Production secrets: the database password, `JWT_SECRET` (32 characters or more, random), the ops admin password,
   the NexPay private key and webhook key, the IntouchPay password and callback secret, charger passwords. Generate them
-  with `openssl rand -hex 32` and keep them in the host's `deploy/.env` (mode 600, readable by the deploy user only).
+  with `openssl rand -hex 32` and keep them in the host's `/opt/enebula/backend/.env` (native install: mode 640, owner root, group `enebula`; the NexPay key in
+  `/etc/enebula/nexpay.pem`, same mode) or, for Docker Compose, `deploy/.env` (mode 600).
 - Charger passwords are shown once, when the charger is created or its password rotated. Store them in the same
   place you keep the other secrets.
-- Rotate a secret by changing it in `deploy/.env` and restarting the API (this interrupts live sessions until the next
+- Rotate a secret by changing it in `backend/.env.p` and redeploying (`sudo bash deploy/deploy.sh`; Compose: `deploy/.env`)
+  and restarting the API (this interrupts live sessions until the next
   meter reading). Rotate a charger password from the admin API, then update the unit.
 - The development helper (`scripts/dev.sh`) writes its throwaway passwords to `.env.local` (mode 600) and its
   fake-payment keys to `.dev/`. They are for local use only.

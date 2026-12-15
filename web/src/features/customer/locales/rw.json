@@ -35,7 +35,14 @@
     "satelliteCredit": "Amashusho © {{esri}} — Inkomoko: Esri, Maxar, Earthstar Geographics n’abakoresha GIS (GIS User Community)",
     "tilesFailedSatellite": "Amashusho ya satelite ntiyashoboye gufungurwa.",
     "tilesFailedMap": "Amashusho y’ikarita ntiyashoboye gufungurwa.",
-    "useStandardMap": "Koresha ikarita isanzwe"
+    "useStandardMap": "Koresha ikarita isanzwe",
+    "legend": {
+      "title": "Amabara y’ibyuma bitanga umuriro",
+      "available": "Biraboneka",
+      "inUse": "Birakoreshwa cyangwa birarangiye vuba",
+      "faulted": "Byapfuye",
+      "offline": "Nta murandasi cyangwa ntibizwi"
+    }
   },
   "geo": {
     "prompt": "Emera gusangiza aho uri mushakisha igihe ibisabye, kugira ngo ubone sitasiyo ziri hafi n'intera iziriho.",
@@ -82,7 +89,7 @@
     "reservationUnavailable": "Kubika umwanya ntibiraboneka.",
     "details": "Ibisobanuro",
     "directions": "Inzira",
-    "directionsTo": "Inzira igana kuri {{name}} (ifungurwa mu rupapuro rushya)",
+    "directionsTo": "Inzira igana kuri {{name}}",
     "openMapsApp": "Fungura muri porogaramu y'amakarita",
     "chargeHere": "Shyiramo umuriro hano",
     "chargeHint": "Hitamo icyuma, hanyuma winjize PIN yawe. Imashini nibisaba, sikana QR code iriho.",
@@ -305,7 +312,8 @@
     "stillWaiting": "Ushobora kuva kuri uru rupapuro; amafaranga yawe azavugururwa ubwishyu bumaze kwemezwa.",
     "checkAgain": "Ongera urebe",
     "verifyExplain": "Ishyure ukoresheje nimero yawe ({{phone}}) kugira ngo uyemeze. Kwishyura ukoresheje indi nimero bishyira amafaranga mu ikofi ariko ntibyemeza nimero yawe.",
-    "verifiedNow": "Nimero ya telefoni yawe yemejwe. Ushobora gutangira gushyiramo umuriro."
+    "verifiedNow": "Nimero ya telefoni yawe yemejwe. Ushobora gutangira gushyiramo umuriro.",
+    "continueCharging": "Komeza gucana umuriro"
   },
   "charge": {
     "vatIncluded": "Igiciro kirimo TVA.",
@@ -325,7 +333,8 @@
     "connectorGoneBody": "Iki cyuma ntikikiri ku rutonde rw’iyi sitasiyo.",
     "whichChargerTitle": "Ni iyihe mashini?",
     "whichChargerBody": "Sikana QR code iri ku mashini, cyangwa uhitemo sitasiyo ku ikarita.",
-    "pinLockedHelp": "Niba wibagiwe PIN yawe, wandikire info@enebularw.com. Ushobora kongera kugerageza nyuma."
+    "pinLockedHelp": "Niba wibagiwe PIN yawe, wandikire info@enebularw.com. Ushobora kongera kugerageza nyuma.",
+    "walletEmpty": "Ikofi yawe ntirimo amafaranga. Shyiramo amafaranga mbere; uzagaruka hano utangire."
   },
   "session": {
     "state": {
@@ -445,5 +454,23 @@
     "manualLabel": "Code cyangwa umurongo uri ku kirango",
     "manualInvalid": "Ibyo ntibisa na code y’imashini. Andukura umurongo uri ku kirango.",
     "go": "Komeza"
+  },
+  "directions": {
+    "chooseTitle": "Wifuza kubona inzira ute?",
+    "chooseBody": "Hitamo aho inzira igana kuri {{name}} igaragarira.",
+    "ours": "Erekana inzira kuri iyi karita",
+    "oursHint": "Iyigaragaza uhereye aho uri ukagera ku cyuma gitanga umuriro, hano.",
+    "theirs": "Fungura muri porogaramu yanjye y’amakarita",
+    "theirsHint": "Ibishyikiriza porogaramu y’amakarita iri kuri telefone yawe.",
+    "locating": "Turashaka aho uri…",
+    "loading": "Turashushanya inzira…",
+    "routeTo": "Inzira igana kuri {{name}}",
+    "summary": "{{distance}} · {{duration}} mu modoka",
+    "noLocation": "Emera ko tumenya aho uri kugira ngo inzira itangire aho uri.",
+    "allowLocation": "Koresha aho ndi",
+    "error": "Ntibishobotse gushushanya inzira. Reba murandasi ubigerageze nanone.",
+    "close": "Funga inzira",
+    "openApp": "Fungura muri porogaramu yanjye y’amakarita",
+    "chargeNow": "Cana hano"
   }
 }

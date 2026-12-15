@@ -67,7 +67,7 @@ backend/
 web/
   src/{app,lib,i18n,legal,features/{customer,admin,partner},components,styles}
   e2e/                 Playwright
-deploy/      compose (PostGIS image), nginx, backups
+deploy/      native server deploy (deploy.sh, systemd, nginx, backups); compose (PostGIS image) as the alternative
 scripts/     dev-db.sh, dev.sh, check-docs.sh
 firmware/    unchanged
 docs/        00-06 reports, parity-with-main.md, ui-checklist.md, safety-policy.md, security.md,
@@ -198,7 +198,9 @@ secrets and any dev-only switch (`OTPDevEcho`, `AllowSimulatedChargers`, `OCPPAl
 
 ## 9. Deployment
 
-`deploy/docker-compose.yml`: `postgis/postgis:18-3.6`, `redis:8`, the API, and web + Nginx (TLS; `/api` to `:8000`;
+Native (recommended): `deploy/deploy.sh` builds a release under `/opt/enebula/releases`, runs `enebula-api` (systemd) behind nginx
+on two domains (`charge.enebularw.com` web + `/api` proxy, `charge-api.enebularw.com` API, webhooks and `/ocpp/`), with PostgreSQL 18 +
+PostGIS and Redis on loopback, encrypted nightly backups and a monthly restore drill. Alternative: `deploy/docker-compose.yml`: `postgis/postgis:18-3.6`, `redis:8`, the API, and web + Nginx (TLS; `/api` to `:8000`;
 `/ocpp/` to `:9000` with WebSocket upgrade; security headers); a daily `pg_dump` with retention. **The API process runs
 the reconciler, metering watchdog and heartbeat monitor, so exactly one replica may run background workers**, the same
 single-process rule as main (`docs/DEPLOYMENT.md` section 0), unless worker election is added.

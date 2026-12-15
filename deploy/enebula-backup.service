@@ -1,0 +1,45 @@
+# /etc/systemd/system/enebula-backup.service — nightly encrypted database backup.
+# Started by enebula-backup.timer; run by hand with:  systemctl start enebula-backup && journalctl -u enebula-backup -e
+# A failed run leaves the unit "failed" (non-zero exit), which the monitoring/alerting picks up.
+#
+# Install:
+#   install -d -m 750 -o enebula -g enebula /var/backups/enebula
+#   install -d -m 750 -o root -g enebula /etc/enebula
+#   install -m 640 -o root -g enebula deploy/backup.env.example /etc/enebula/backup.env   # then edit it
+#   cp deploy/enebula-backup.service deploy/enebula-backup.timer /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now enebula-backup.timer
+[Unit]
+Description=Enebula Charge nightly database backup
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=enebula
+Group=enebula
+ExecStart=/opt/enebula/deploy/backup.sh --env-file /etc/enebula/backup.env
+Environment=TZ=Africa/Kigali
+# rclone/gpg need a writable HOME and cache; keep them off /home.
+StateDirectory=enebula-backup
+CacheDirectory=enebula-backup
+Environment=HOME=/var/lib/enebula-backup XDG_CACHE_HOME=/var/cache/enebula-backup
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=4h
+
+# Hardening: read-only system, writable backup dir only.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/backups/enebula
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=

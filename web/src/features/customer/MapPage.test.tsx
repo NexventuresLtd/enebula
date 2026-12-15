@@ -403,16 +403,78 @@ describe('MapPage: a failed refresh is not silent', () => {
 })
 
 describe('MapPage: navigationLink', () => {
-  it('each station has a Directions link to its coordinates that opens safely in a new tab, plus a geo: link for phones', async () => {
+  it('each station has a Directions button that asks which maps to use (the device\'s opens safely in a new tab), plus a geo: link for phones', async () => {
     serve([makeStation({ name: 'Dove Hotel Kigali', lat: -1.9441, lng: 30.0619 })])
     await openMap()
     await count(1)
     const list = screen.getByRole('region', { name: 'Stations' })
-    const directions = within(list).getByRole('link', { name: /Directions to Dove Hotel Kigali/ })
-    expect(directions).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=-1.9441,30.0619')
-    expect(directions).toHaveAttribute('target', '_blank')
-    expect(directions).toHaveAttribute('rel', 'noopener noreferrer')
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    await userEvent.click(within(list).getByRole('button', { name: /Directions to Dove Hotel Kigali/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Open in my maps app/ }))
+    expect(open).toHaveBeenCalledWith('https://www.google.com/maps/dir/?api=1&destination=-1.9441,30.0619', '_blank', 'noopener,noreferrer')
     expect(within(list).getByRole('link', { name: 'Open in maps app' }).getAttribute('href')).toMatch(/^geo:-1\.9441,30\.0619\?q=-1\.9441,30\.0619\(Dove%20Hotel%20Kigali\)$/)
+  })
+})
+
+describe('MapPage: in-app directions', () => {
+  const osrm = { code: 'Ok', routes: [{ distance: 2500, duration: 420, geometry: { coordinates: [[30.06, -1.95], [30.0619, -1.9441]] } }] }
+
+  async function chooseOurMap() {
+    await userEvent.click(await screen.findByRole('button', { name: /Directions to Dove Hotel Kigali/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Show the route on this map/ }))
+  }
+
+  it('choosing our map draws the route from where the person is, with distance and time, and Close removes it', async () => {
+    const geo = mockGeolocation()
+    serve([makeStation({ name: 'Dove Hotel Kigali', lat: -1.9441, lng: 30.0619 })])
+    const asked: string[] = []
+    server.use(http.get('https://router.project-osrm.org/*', ({ request }) => { asked.push(request.url); return HttpResponse.json(osrm) }))
+    await openMap()
+    await waitFor(() => expect(geo.pending()).toBe(1))
+    act(() => geo.grant(-1.95, 30.06))
+    await count(1)
+
+    await chooseOurMap()
+    const panel = await screen.findByRole('region', { name: 'Route to Dove Hotel Kigali' })
+    expect(await within(panel).findByText('2.5 km · 7 min by car')).toBeInTheDocument()
+    expect(asked[0]).toContain('/30.060000,-1.950000;30.061900,-1.944100')
+    expect(document.querySelectorAll('.leaflet-overlay-pane path').length).toBeGreaterThanOrEqual(2) // the casing and the line
+    expect(within(panel).getByRole('link', { name: 'Charge here' })).toHaveAttribute('href', expect.stringMatching(/^\/stations\/.+\/charge$/))
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Close route' }))
+    expect(screen.queryByRole('region', { name: 'Route to Dove Hotel Kigali' })).toBeNull()
+    expect(document.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(0)
+  })
+
+  it('with the location refused it says so and offers to ask again; nothing is sent to the routing service', async () => {
+    const geo = mockGeolocation()
+    serve([makeStation({ name: 'Dove Hotel Kigali' })])
+    const asked: string[] = []
+    server.use(http.get('https://router.project-osrm.org/*', ({ request }) => { asked.push(request.url); return HttpResponse.json(osrm) }))
+    await openMap()
+    await waitFor(() => expect(geo.pending()).toBe(1))
+    act(() => geo.fail(GEO.PERMISSION_DENIED))
+    await count(1)
+    await chooseOurMap()
+    const panel = await screen.findByRole('region', { name: 'Route to Dove Hotel Kigali' })
+    expect(within(panel).getByText(/Allow your location/)).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Use my location' })).toBeInTheDocument()
+    expect(asked).toHaveLength(0)
+  })
+
+  it('a routing service that fails shows an error with Try again, and the device\'s maps app stays one tap away', async () => {
+    const geo = mockGeolocation()
+    serve([makeStation({ name: 'Dove Hotel Kigali' })])
+    server.use(http.get('https://router.project-osrm.org/*', () => new HttpResponse(null, { status: 503 })))
+    await openMap()
+    await waitFor(() => expect(geo.pending()).toBe(1))
+    act(() => geo.grant(-1.95, 30.06))
+    await count(1)
+    await chooseOurMap()
+    const panel = await screen.findByRole('region', { name: 'Route to Dove Hotel Kigali' })
+    expect(await within(panel).findByText(/Could not draw the route/)).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(within(panel).getByRole('link', { name: 'Open in my maps app' })).toHaveAttribute('href', expect.stringContaining('google.com/maps/dir'))
   })
 })
 
@@ -749,6 +811,7 @@ describe('MapPage: languages', () => {
     await openMap()
     expect(await screen.findByRole('button', { name: filters })).toBeInTheDocument()
     expect(screen.getByRole('searchbox', { name: search })).toBeInTheDocument()
-    expect(await screen.findByText(available)).toBeInTheDocument()
+    // the station's badge, and the colour key on the map
+    expect((await screen.findAllByText(available)).length).toBeGreaterThanOrEqual(1)
   })
 })

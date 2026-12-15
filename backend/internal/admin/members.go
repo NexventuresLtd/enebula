@@ -8,15 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/stations"
@@ -53,71 +50,21 @@ func newPassword() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// CreateMember creates an organization staff account (a hotel manager:
-// partner_admin, partner_staff or station_manager) with a generated
-// temporary password returned once, to the caller only: it is never logged,
-// audited or stored (only its bcrypt hash is). The display name is kept in
-// customer_profiles.full_name, where /auth/me reads it. The account, its
-// membership and the audit row commit together.
-//
-// The account must replace the temporary password before anything else works
-// (must_change_password, POST /auth/password); the console still tells the
-// administrator to hand it over privately.
-func (s *Service) CreateMember(ctx context.Context, actor uuid.UUID, orgID uuid.UUID, email, fullName string,
+// CreateMember creates an account for the staff of an organization (a hotel
+// manager: partner_admin, partner_staff or station_manager). See CreateUser.
+func (s *Service) CreateMember(ctx context.Context, actor identity.Principal, orgID uuid.UUID, email, fullName string,
 	role identity.Role, reason string) (Member, string, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	fullName = strings.TrimSpace(fullName)
-	reason, err := cleanReason(reason)
-	if err != nil {
+	if _, err := cleanReason(reason); err != nil {
 		return Member{}, "", err
 	}
-	switch {
-	case !memberRoles[role]:
+	if !memberRoles[role] {
 		return Member{}, "", invalid("role must be partner_admin, partner_staff or station_manager")
-	case len(email) > 254 || !emailPattern.MatchString(email):
-		return Member{}, "", invalid("email must be a valid email address")
-	case fullName == "" || utf8.RuneCountInString(fullName) > 120:
-		return Member{}, "", invalid("full_name must be 1 to 120 characters")
 	}
-	if _, err := s.stations.GetOrganization(ctx, stations.ScopeAll(), orgID); errors.Is(err, stations.ErrNotFound) {
-		return Member{}, "", errNotFound
-	} else if err != nil {
-		return Member{}, "", err
-	}
-	password, err := newPassword()
+	u, password, err := s.CreateUser(ctx, actor, NewStaff{Email: email, FullName: fullName, Role: role, OrganizationID: &orgID, Reason: reason})
 	if err != nil {
 		return Member{}, "", err
 	}
-	hash, err := s.ids.HashPassword(password)
-	if err != nil {
-		return Member{}, "", err
-	}
-	m := Member{Email: &email, FullName: fullName, Role: role, OrganizationID: orgID}
-	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO users (email, role, password_hash, must_change_password) VALUES ($1, $2, $3, true)
-			RETURNING id, created_at`, email, role, hash).Scan(&m.ID, &m.CreatedAt)
-		if _, dup := db.IsUniqueViolation(err); dup {
-			return conflict("email_taken", "An account with this email already exists.")
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO customer_profiles (user_id, full_name) VALUES ($1, $2)`,
-			m.ID, fullName); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, $3)`,
-			orgID, m.ID, role); err != nil {
-			return err
-		}
-		return s.audit(ctx, tx, actor, "organization.member_create", "organization:"+orgID.String(),
-			map[string]any{"user_id": m.ID.String(), "role": role, "reason": redact(reason)})
-	})
-	if err != nil {
-		return Member{}, "", err
-	}
-	m.CreatedAt = m.CreatedAt.UTC()
-	return m, password, nil
+	return Member{ID: u.ID, Email: u.Email, FullName: u.FullName, Role: u.Role, OrganizationID: orgID, CreatedAt: u.CreatedAt}, password, nil
 }
 
 func (s *Service) handleCreateMember(c fiber.Ctx) error {
@@ -138,7 +85,7 @@ func (s *Service) handleCreateMember(c fiber.Ctx) error {
 	if err := httpx.BindJSON(c, &body); err != nil {
 		return err
 	}
-	m, password, err := s.CreateMember(c.Context(), p.UserID, orgID, body.Email, body.FullName, body.Role, body.Reason)
+	m, password, err := s.CreateMember(c.Context(), p, orgID, body.Email, body.FullName, body.Role, body.Reason)
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import { Skeleton } from '../../components/Skeleton'
 import { api } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
 import { formatDateTime, formatKwh, formatRwf } from '../../lib/format'
+import { connectorTitle } from './connectorTitle'
 import type { SessionDto } from './chargingTypes'
 import { receiptPath, sessionPath } from './paths'
 import { phaseOf } from './sessionState'
@@ -79,7 +80,7 @@ export default function History() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-display text-lg font-semibold tracking-tight text-navy-900">{s.station.name}</p>
-                      <p className="text-sm text-slate-600">{t('station.connectorNo', { number: s.connector.number })}</p>
+                      <p className="text-sm text-slate-600">{connectorTitle(t, s.connector)}</p>
                       {s.started_at && <p className="tabular text-xs text-slate-600">{formatDateTime(s.started_at, lng)}</p>}
                     </div>
                     <Badge tone={TONE[phase]}>{t(`session.state.${phase}`)}</Badge>

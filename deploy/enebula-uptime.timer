@@ -1,0 +1,14 @@
+# /etc/systemd/system/enebula-uptime.timer — runs enebula-uptime.service every minute.
+# Enable:  systemctl daemon-reload && systemctl enable --now enebula-uptime.timer
+# Check:   systemctl list-timers enebula-uptime.timer
+[Unit]
+Description=External uptime check of Enebula Charge every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+Unit=enebula-uptime.service
+
+[Install]
+WantedBy=timers.target

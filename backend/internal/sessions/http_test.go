@@ -30,7 +30,7 @@ func TestSessionJSON_Golden(t *testing.T) {
 		"id":    id.String(),
 		"state": "charging",
 		"connector": map[string]any{
-			"id": s.conn[1].String(), "number": 1, "type": "GBT_AC",
+			"id": s.conn[1].String(), "charger_label": "Parking charger", "number": 1, "type": "GBT_AC",
 		},
 		"station":           map[string]any{"id": s.stationID.String(), "name": s.stationName},
 		"started_at":        started.UTC().Format(time.RFC3339Nano),

@@ -1,0 +1,44 @@
+# /etc/systemd/system/enebula-restore-drill.service — monthly restore drill.
+# Restores the newest encrypted backup (deploy/backup.sh format) into a throw-away database, checks the key tables,
+# PostGIS and that every wallet balance equals its ledger entries, drops the database, and mails/posts the failure
+# report through the uptime alert channels (/etc/enebula/uptime.env, see deploy/uptime-check.sh).
+# Started by enebula-restore-drill.timer; run by hand with:
+#   systemctl start enebula-restore-drill && journalctl -u enebula-restore-drill -e
+# Install (on the server that holds the backups, after enebula-backup.timer is set up):
+#   install -m 640 -o root -g enebula deploy/uptime.env.example /etc/enebula/uptime.env   # alert channels only
+#   cp deploy/enebula-restore-drill.service deploy/enebula-restore-drill.timer /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now enebula-restore-drill.timer
+# Runs as root: it creates and drops a scratch database through the local postgres superuser.
+[Unit]
+Description=Enebula Charge monthly restore drill
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/enebula/deploy/restore-drill.sh --env-file /etc/enebula/backup.env
+Environment=TZ=Africa/Kigali
+StateDirectory=enebula-backup
+CacheDirectory=enebula-backup
+Environment=HOME=/var/lib/enebula-backup XDG_CACHE_HOME=/var/cache/enebula-backup
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=6h
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+# the restore report is written next to the backups
+ReadWritePaths=/var/backups/enebula
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=

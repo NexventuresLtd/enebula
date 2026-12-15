@@ -11,6 +11,7 @@ import { focusRing } from './Button'
 import { MenuIcon } from './icons'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { LegalLinks } from './LegalLinks'
+import { PoweredBy } from './PoweredBy'
 import { Logo } from './Logo'
 import { QuickFind } from './QuickFind'
 import { ScrollTop } from './ScrollTop'
@@ -191,6 +192,7 @@ export function SidebarShell({ home, areaLabel, navLabel, items, findCustomers =
               {children ?? <Outlet />}
             </div>
           </main>
+          <PoweredBy className="page-width pb-6" />
         </div>
       </div>
       <ScrollTop show={scrolled} className="right-5 bottom-5 md:right-9 md:bottom-9" />

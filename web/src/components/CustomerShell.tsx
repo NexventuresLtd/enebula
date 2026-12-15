@@ -9,6 +9,7 @@ import { focusRing } from './Button'
 import { HistoryIcon, MapIcon, ScanIcon, UserIcon, WalletIcon } from './icons'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { Logo } from './Logo'
+import { PoweredBy } from './PoweredBy'
 import { ScrollTop } from './ScrollTop'
 import { SkipLink } from './SkipLink'
 
@@ -61,6 +62,7 @@ export function CustomerShell() {
           </div>
         )}
       </main>
+      {!fullBleed && <PoweredBy className="page-width pb-32 xl:pb-6" />}
       <nav
         aria-label={t('nav.customer')}
         className="fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-lg rounded-[1.75rem] bg-navy-900 p-1.5 shadow-lift xl:inset-x-auto xl:top-5.5 xl:bottom-auto xl:left-1/2 xl:max-w-none xl:-translate-x-1/2 xl:bg-transparent xl:p-0 xl:shadow-none"

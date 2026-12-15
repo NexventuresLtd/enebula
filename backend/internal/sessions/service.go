@@ -238,7 +238,7 @@ func (s *Service) writeCtx() (context.Context, context.CancelFunc) {
 const sessionColumns = `
 	cs.id, cs.user_id, cs.connector_id, cs.state, cs.ocpp_tx_id, cs.energy_wh, cs.cost_rwf, cs.unbilled_rwf,
 	cs.power_w, cs.meter_start_wh, coalesce(cs.stop_reason, ''), cs.tariff_snapshot, cs.simulated,
-	ch.id, cn.connector_no, cn.type, s.id, s.name, s.organization_id,
+	ch.id, ch.name, cn.connector_no, cn.type, s.id, s.name, s.organization_id,
 	cs.started_at, cs.stopped_at, cs.created_at, r.id`
 
 const sessionFrom = `
@@ -255,7 +255,7 @@ func scanSession(row pgx.Row) (Session, error) {
 	)
 	err := row.Scan(&out.ID, &out.UserID, &out.ConnectorID, &out.State, &out.OCPPTxID, &out.EnergyWh, &out.CostRWF,
 		&out.UnbilledRWF, &out.PowerW, &out.MeterStartWh, &out.StopReason, &snap, &out.Simulated,
-		&out.ChargerID, &out.ConnectorNo, &out.ConnectorType, &out.StationID, &out.StationName, &out.OrgID,
+		&out.ChargerID, &out.ChargerName, &out.ConnectorNo, &out.ConnectorType, &out.StationID, &out.StationName, &out.OrgID,
 		&out.StartedAt, &out.StoppedAt, &out.CreatedAt, &out.ReceiptID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrSessionNotFound

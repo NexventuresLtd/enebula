@@ -171,7 +171,7 @@ describe('LiveSession: live updates over the WebSocket', () => {
           power_w: 11_000,
           wallet: { available_rwf: 10_000 },
           station: { id: session.station.id, name: 'Dove Hotel Annex' },
-          connector: { id: session.connector.id, number: 2, type: 'CCS2' },
+          connector: { id: session.connector.id, charger_label: 'Dove charger 2', number: 2, type: 'CCS2' },
         }),
       ),
     )
@@ -181,7 +181,7 @@ describe('LiveSession: live updates over the WebSocket', () => {
     expect(kpi('Power')).toBe('11 kW')
     expect(screen.getByText('10,000 RWF')).toBeInTheDocument()
     expect(screen.getByText('Dove Hotel Annex')).toBeInTheDocument()
-    expect(screen.getByText('Connector 2')).toBeInTheDocument()
+    expect(screen.getByText('Dove charger 2 · connector 2')).toBeInTheDocument()
   })
 
   it('ignores an event whose seq is not above the last one seen on the connection', async () => {

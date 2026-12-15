@@ -94,7 +94,7 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
-      - ./backup.sh:/backup.sh:ro
+      - ./docker-backup.sh:/backup.sh:ro
       - backups:/backups
     depends_on:
       db: { condition: service_healthy }

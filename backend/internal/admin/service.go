@@ -142,6 +142,9 @@ func NewService(o Options) (*Service, error) {
 //	GET   /admin/audit-logs?actor_id&action&target&from&to  audit:read
 //	GET   /admin/organizations/:id/members       orgs:write, network
 //	POST  /admin/organizations/:id/members {email, full_name, role, reason} orgs:write, network
+//	GET   /admin/users?q&role&status             orgs:write, network (staff accounts)
+//	GET   /admin/users/summary                   orgs:write, network
+//	POST  /admin/users {email, full_name, role, organization_id, reason} orgs:write, network
 //	PATCH /admin/users/:id/role {role, reason}   orgs:write, network
 //	POST  /admin/users/:id/suspend|unsuspend {reason} orgs:write, network (staff accounts)
 func Mount(s *Service) server.Mount {
@@ -187,6 +190,9 @@ func Mount(s *Service) server.Mount {
 
 		a.Get("/organizations/:id/members", orgsWrite, requireNetwork, s.handleListMembers)
 		a.Post("/organizations/:id/members", orgsWrite, requireNetwork, s.handleCreateMember)
+		a.Get("/users", orgsWrite, requireNetwork, s.handleListUsers)
+		a.Get("/users/summary", orgsWrite, requireNetwork, s.handleUsersSummary)
+		a.Post("/users", orgsWrite, requireNetwork, s.handleCreateUser)
 		a.Patch("/users/:id/role", orgsWrite, requireNetwork, s.handleChangeRole)
 		a.Post("/users/:id/suspend", orgsWrite, requireNetwork, s.handleSuspendStaff(true))
 		a.Post("/users/:id/unsuspend", orgsWrite, requireNetwork, s.handleSuspendStaff(false))

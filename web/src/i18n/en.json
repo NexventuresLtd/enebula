@@ -14,6 +14,7 @@
     "cancel": "Cancel",
     "confirm": "Confirm",
     "close": "Close",
+    "poweredBy": "Powered by",
     "back": "Back",
     "continue": "Continue",
     "refresh": "Refresh",
@@ -54,7 +55,8 @@
     "expand": "Make the menu larger",
     "find": "Find a page",
     "findCustomer": "Search customers for “{{q}}”",
-    "findNone": "No page with that name."
+    "findNone": "No page with that name.",
+    "users": "Users"
   },
   "area": {
     "admin": "Admin console",
@@ -223,7 +225,6 @@
     "draftNotice": "Draft — pending legal review. This text may change before launch.",
     "lastUpdated": "Last updated: {{date}}",
     "backToApp": "Back to the app",
-    "contents": "On this page",
     "contents": "Contents"
   },
   "greet": {

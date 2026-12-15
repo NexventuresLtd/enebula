@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# enebula — manage the Enebula Charge deployment (installed to /usr/local/bin by deploy/deploy.sh)
+set -Eeuo pipefail
+CONF=/etc/enebula/deploy.conf
+# shellcheck source=/dev/null
+[[ -r "$CONF" ]] && source "$CONF"
+APP_DIR="${APP_DIR:-/opt/enebula}"; SRC_DIR="${SRC_DIR:-$APP_DIR}"; SERVICE="${SERVICE:-enebula-api}"
+HTTP_PORT="${HTTP_PORT:-}"; OCPP_PORT="${OCPP_PORT:-}"
+WEB_DOMAIN="${WEB_DOMAIN:-charge.enebularw.com}"; API_DOMAIN="${API_DOMAIN:-charge-api.enebularw.com}"
+RUN_USER="${RUN_USER:-enebula}"; DB_NAME="${DB_NAME:-enebula}"; DB_USER="${DB_USER:-enebula}"; DB_PORT="${DB_PORT:-5432}"
+RELEASES="$APP_DIR/releases"
+c() { printf '\e[1;36m%s\e[0m\n' "$*"; }
+need_root() { [[ $EUID -eq 0 ]] || exec sudo -E "$0" "$@"; }
+deploy() { bash "$SRC_DIR/deploy/deploy.sh" "$@"; }
+health() { curl -s "http://127.0.0.1:$HTTP_PORT/api/v1/health" || true; }
+case "${1:-help}" in
+  start|stop|restart|enable|disable)
+      need_root "$@"; systemctl "$1" "$SERVICE"; systemctl --no-pager --lines=0 status "$SERVICE" || true ;;
+  status)
+      systemctl --no-pager status "$SERVICE" || true
+      echo; c "nginx:"; systemctl is-active nginx || true; c "postgresql:"; systemctl is-active postgresql || true
+      c "redis:"; systemctl is-active redis-server || true
+      c "release:"; readlink "$RELEASES/current" 2>/dev/null || echo "(none)"
+      if [[ -n "$HTTP_PORT" ]]; then echo; c "health (127.0.0.1:$HTTP_PORT):"; health; echo; fi
+      if [[ -n "$OCPP_PORT" ]]; then c "OCPP gateway (127.0.0.1:$OCPP_PORT):"
+        if ss -Hltn "sport = :$OCPP_PORT" 2>/dev/null | grep -q .; then echo "listening"; else echo "NOT listening"; fi; fi ;;
+  logs|journal)  shift; journalctl -u "$SERVICE" -f -n "${1:-100}" --no-pager ;;
+  logs-tail)     shift; journalctl -u "$SERVICE" -n "${1:-200}" --no-pager ;;
+  errors)        journalctl -u "$SERVICE" -p err -n 200 --no-pager ;;
+  nginx-logs)    tail -n 100 -f /var/log/nginx/enebula-web.access.log /var/log/nginx/enebula-api.access.log /var/log/nginx/enebula-web.error.log /var/log/nginx/enebula-api.error.log ;;
+  nginx-test)    need_root "$@"; nginx -t && systemctl reload nginx ;;
+  update)        need_root "$@"; shift
+                 if [[ -d "$SRC_DIR/.git" ]]; then sudo -u "$(stat -c %U "$SRC_DIR")" git -C "$SRC_DIR" pull --ff-only; fi
+                 deploy --no-certbot "$@" ;;
+  deploy)        need_root "$@"; shift; deploy "$@" ;;
+  build|frontend) need_root "$@"; deploy --frontend-only --no-certbot ;;
+  backend)       need_root "$@"; deploy --backend-only --no-certbot ;;
+  releases)      ls -1t "$RELEASES" 2>/dev/null | grep -v '^current$' || true; echo "current → $(readlink "$RELEASES/current" 2>/dev/null)" ;;
+  rollback)      need_root "$@"; shift
+                 # Switches binaries and web builds back to an earlier release. Migrations only add to the schema, so an
+                 # older binary normally runs on the newer schema; there is no down-migration. Check the release's
+                 # migrations (backend/migrations) before rolling back across one.
+                 target="${1:-}"
+                 cur="$(basename "$(readlink "$RELEASES/current" 2>/dev/null)" 2>/dev/null || true)"
+                 [[ -n "$target" ]] || target="$(ls -1t "$RELEASES" | grep -v -e '^current$' -e "^$cur\$" | head -1)"
+                 [[ -n "$target" && -d "$RELEASES/$target" ]] || { echo "✖ no such release: ${target:-<none older>} (see: enebula releases)"; exit 1; }
+                 ln -sfn "$RELEASES/$target" "$RELEASES/current.tmp" && mv -Tf "$RELEASES/current.tmp" "$RELEASES/current"
+                 systemctl restart "$SERVICE"; systemctl reload nginx
+                 echo "rolled back to $target (was $cur)"; sleep 3; curl -fs "http://127.0.0.1:${HTTP_PORT}/api/v1/health" && echo ;;
+  migrate)       need_root "$@"; shift; cd "$RELEASES/current"; sudo -u "$RUN_USER" --preserve-env=PATH bash -c "set -a; source '$APP_DIR/backend/.env'; set +a; ./bin/migrate ${1:-status}" ;;
+  psql)          sudo -u postgres psql -p "$DB_PORT" "$DB_NAME" ;;
+  env)           need_root "$@"; "${EDITOR:-nano}" "$APP_DIR/backend/.env"; echo "then: enebula restart" ;;
+  port)          echo "http ${HTTP_PORT:-unknown} · ocpp ${OCPP_PORT:-unknown}" ;;
+  where|info)    echo "source  : $SRC_DIR"; echo "app dir : $APP_DIR"; echo "service : $SERVICE (user $RUN_USER)"
+                 echo "ports   : http ${HTTP_PORT:-unknown} · ocpp ${OCPP_PORT:-unknown} (127.0.0.1)"; echo "db      : $DB_NAME (role $DB_USER)"
+                 echo "web     : https://$WEB_DOMAIN"; echo "api     : https://$API_DOMAIN"; echo "chargers: wss://$API_DOMAIN/ocpp/<Pile Number>" ;;
+  cert|certbot)  need_root "$@"; deploy --frontend-only ;;  # requests missing certificates, rewrites the nginx sites
+  renew)         need_root "$@"; certbot renew --quiet && systemctl reload nginx ;;
+  backup)        need_root "$@"
+                 [[ -r /etc/enebula/backup.env ]] || { echo "✖ /etc/enebula/backup.env missing — run deploy once"; exit 1; }
+                 systemctl start enebula-backup && journalctl -u enebula-backup -n 30 --no-pager ;;
+  restore-drill) need_root "$@"; systemctl start enebula-restore-drill && journalctl -u enebula-restore-drill -n 40 --no-pager ;;
+  help|*) cat <<H
+enebula — Enebula Charge service manager
+  web https://$WEB_DOMAIN · api https://$API_DOMAIN · chargers wss://$API_DOMAIN/ocpp/<Pile Number>
+  enebula status             API service + nginx/postgresql/redis + current release + /api/v1/health + OCPP port
+  enebula start|stop|restart control the API service ($SERVICE); exactly ONE instance may run
+  enebula logs [n]           follow the API journal          | enebula logs-tail [n] | enebula errors
+  enebula nginx-logs         follow nginx access/error logs  | enebula nginx-test (test + reload)
+  enebula update [opts]      git pull + redeploy (build Go + the web app, migrate, restart)
+  enebula deploy [opts]      run deploy/deploy.sh with options (see --help)
+  enebula backend | build    redeploy the Go API only | the web app only
+  enebula releases           list kept releases          | enebula rollback [release]  (previous by default)
+  enebula migrate [cmd]      goose: status (default) | up | down (one step back; read docs first)
+  enebula env                edit backend/.env (then enebula restart) | enebula psql (database shell)
+  enebula cert               request missing Let's Encrypt certificates | enebula renew
+  enebula backup             run the encrypted backup now   | enebula restore-drill (restore newest backup into a scratch DB and verify)
+  enebula where | port       deployed paths, ports, database, domains
+H
+  ;;
+esac

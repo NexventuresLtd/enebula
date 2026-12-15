@@ -141,9 +141,7 @@ describe('StationDetail', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dove Hotel Kigali' })).toBeInTheDocument()
     expect(screen.getAllByText(/Dove Hotel/).length).toBeGreaterThan(1)
     expect(screen.getByRole('link', { name: /Charge here/ })).toHaveAttribute('href', `/stations/${station.id}/charge`)
-    const directions = screen.getByRole('link', { name: /Directions to Dove Hotel Kigali/ })
-    expect(directions).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=-1.9441,30.0619')
-    expect(directions).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByRole('button', { name: /Directions to Dove Hotel Kigali/ })).toBeInTheDocument() // asks before it goes anywhere
     expect(screen.getByRole('link', { name: 'info@enebularw.com' })).toHaveAttribute('href', 'mailto:info@enebularw.com')
   })
 

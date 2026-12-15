@@ -344,7 +344,8 @@
       "cannot_suspend_self": "Ntushobora guhagarika konti yawe.",
       "last_super_admin": "Uyu ni umuyobozi mukuru wa nyuma. Banza ushyireho undi.",
       "cannot_reset_own_password": "Ku ijambo ry'ibanga ryawe, koresha \"Hindura ijambo ry'ibanga\" muri menu y'umwirondoro.",
-      "password_managed": "Ijambo ry'ibanga ry'iyi konti rishyirwa mu igenamiterere rya seriveri."
+      "password_managed": "Ijambo ry'ibanga ry'iyi konti rishyirwa mu igenamiterere rya seriveri.",
+      "cannot_change_own_role": "Ntushobora guhindura uruhare rwawe bwite."
     },
     "viewAll": "Reba byose",
     "session": {
@@ -501,6 +502,43 @@
       "totalNote": "Ibikorwa nyabyo gusa.",
       "none": "Nta gikorwa cyabaye muri iyi minsi 14.",
       "table": "Erekana nk'imbonerahamwe"
+    },
+    "users": {
+      "title": "Gucunga abakoresha",
+      "subtitle": "Abantu bose bashobora kwinjira ngo bacunge serivisi. Abakiriya bafite urupapuro rwabo.",
+      "add": "Ongeraho ukoresha",
+      "addDesc": "Ikora konti ifite ijambo ry'ibanga ry'agateganyo, uryerekwa rimwe gusa.",
+      "total": "Konti z'abakozi",
+      "active": "Zikora",
+      "suspended": "Zahagaritswe",
+      "waiting": "Batarinjira na rimwe",
+      "team": "Ikipe ya Enebula",
+      "site": "Abakozi ba hoteli na sitasiyo",
+      "everyone": "Abakozi bose",
+      "allRoles": "Erekana bose",
+      "anyStatus": "Uko zimeze kose",
+      "search": "Izina, imeyili cyangwa ikigo",
+      "empty": "Nta konti y'umukozi ibonetse.",
+      "belongs": "Akorera",
+      "organization": "Ikigo",
+      "never": "Nta na rimwe",
+      "temporary": "Aracyakoresha ijambo ry'ibanga ry'agateganyo, agomba kurihindura yongeye kwinjira.",
+      "you": "Ni wowe. Hindura ijambo ry'ibanga ryawe muri menu ya konti.",
+      "superOnly": "Umuyobozi mukuru wenyine ni we ushobora guhindura iyi konti.",
+      "changeRole": "Hindura uruhare",
+      "roleTitle": "Guhindura uruhare rwa {{name}}?",
+      "roleDesc": "Uyu muntu asohorwa aho yari yinjiye hose, akabona uburenganzira bushya yongeye kwinjira.",
+      "passwordOnce": "Ijambo ry'ibanga ry'agateganyo rya {{name}}, ryerekanwa rimwe gusa. Rimuhe mu ibanga: agomba kurihindura yinjiye bwa mbere.",
+      "can": {
+        "super_admin": "Byose, harimo n'abandi bayobozi bakuru.",
+        "enebula_admin": "Byose, uretse konti z'abayobozi bakuru.",
+        "operations_manager": "Sitasiyo, ibyuma, ibiciro, ubwishyu n'urutonde rw'ibyakozwe.",
+        "support_agent": "Areba abakiriya, ibyuma n'igikorwa cyo gusharija.",
+        "station_manager": "Areba kandi agenzura ibyuma by'ikigo kimwe.",
+        "partner_admin": "Areba ibyuma, ibikorwa n'amafaranga yinjiye by'ikigo kimwe.",
+        "partner_staff": "Areba ibimwe n'umuyobozi w'umufatanyabikorwa."
+      },
+      "password": "Ijambo ry'ibanga"
     }
   }
 }

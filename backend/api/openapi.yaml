@@ -2311,6 +2311,111 @@ paths:
             application/json: {schema: {$ref: '#/components/schemas/Error'}}
         '422': {$ref: '#/components/responses/ReasonRequired'}
         '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/users:
+    get:
+      tags: [Admin console]
+      operationId: listUsers
+      summary: Every staff account
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        Enebula's own team and the staff of organizations, by name. Customers are not included.
+      parameters:
+        - name: q
+          in: query
+          description: Part of the name, email or organization.
+          schema: {type: string, maxLength: 100}
+        - {name: role, in: query, description: One staff role., schema: {$ref: '#/components/schemas/StaffRole'}}
+        - {name: status, in: query, description: Active or suspended accounts only., schema: {type: string, enum: [active, suspended]}}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: A page of accounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: {type: array, items: {$ref: '#/components/schemas/StaffUser'}}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      tags: [Admin console]
+      operationId: createUser
+      summary: Create a staff account
+      description: |-
+        Permission: `orgs:write`. Whole network.
+
+        `organization_id` is required for partner_admin, partner_staff and station_manager, and refused for the other
+        roles. The password must be replaced at the first sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, full_name, role, reason]
+              additionalProperties: false
+              properties:
+                email: {type: string, maxLength: 254}
+                full_name: {type: string, minLength: 1, maxLength: 120}
+                role: {$ref: '#/components/schemas/StaffRole'}
+                organization_id: {type: string, format: uuid, nullable: true}
+                reason: {$ref: '#/components/schemas/Reason'}
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user, initial_password]
+                    properties:
+                      user: {$ref: '#/components/schemas/StaffUser'}
+                      initial_password: {type: string, description: Shown this once.}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403':
+          description: |-
+            `forbidden`, `account_suspended`, `password_change_required`: as everywhere; `forbidden` also when the role is
+            super_admin and the caller is not one.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409':
+          description: '`email_taken`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422': {$ref: '#/components/responses/ReasonRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/users/summary:
+    get:
+      tags: [Admin console]
+      operationId: usersSummary
+      summary: Staff accounts in numbers
+      description: 'Permission: `orgs:write`. Whole network.'
+      responses:
+        '200':
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/StaffSummary'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
   /api/v1/admin/users/{id}/role:
     patch:
       tags: [Admin console]
@@ -3537,9 +3642,10 @@ components:
       example: {mon: {open: '08:00', close: '22:00'}, sun: closed}
     ConnectorCard:
       type: object
-      required: [id, number, type, max_power_kw, status, price_per_kwh, simulated]
+      required: [id, charger_label, number, type, max_power_kw, status, price_per_kwh, simulated]
       properties:
         id: {type: string, format: uuid}
+        charger_label: {type: string, description: 'The name staff gave the charger, empty when it has none. Never its OCPP identity.'}
         number: {type: integer}
         type: {$ref: '#/components/schemas/ConnectorType'}
         max_power_kw: {type: number}
@@ -3633,9 +3739,10 @@ components:
         state: {$ref: '#/components/schemas/SessionState'}
         connector:
           type: object
-          required: [id, number, type]
+          required: [id, charger_label, number, type]
           properties:
             id: {type: string, format: uuid}
+            charger_label: {type: string, description: 'The name staff gave the charger, empty when it has none. Never its OCPP identity.'}
             number: {type: integer}
             type: {$ref: '#/components/schemas/ConnectorType'}
         station:
@@ -4299,6 +4406,34 @@ components:
         suspended: {type: boolean}
         last_login_at: {type: string, format: date-time, nullable: true}
         created_at: {type: string, format: date-time}
+    StaffRole:
+      type: string
+      enum: [super_admin, enebula_admin, operations_manager, support_agent, station_manager, partner_admin, partner_staff]
+    StaffUser:
+      type: object
+      required:
+        [id, email, full_name, role, organization_id, organization_name, suspended, must_change_password,
+        password_managed, last_login_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, nullable: true}
+        full_name: {type: string}
+        role: {$ref: '#/components/schemas/StaffRole'}
+        organization_id: {type: string, format: uuid, nullable: true, description: Null for Enebula's own team.}
+        organization_name: {type: string, nullable: true}
+        suspended: {type: boolean}
+        must_change_password: {type: boolean, description: Still on a temporary password.}
+        password_managed: {type: boolean, description: The password is set by the server configuration and cannot be reset.}
+        last_login_at: {type: string, format: date-time, nullable: true}
+        created_at: {type: string, format: date-time}
+    StaffSummary:
+      type: object
+      required: [total, suspended, waiting_first_sign_in, by_role]
+      properties:
+        total: {type: integer}
+        suspended: {type: integer}
+        waiting_first_sign_in: {type: integer, description: Active accounts that never signed in.}
+        by_role: {type: object, additionalProperties: {type: integer}, description: 'Every staff role, with 0 when nobody has it.'}
     RoleChange:
       type: object
       required: [id, from, role, changed]

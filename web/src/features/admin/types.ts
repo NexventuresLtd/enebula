@@ -1,3 +1,5 @@
+import type { Role } from '../../app/roles'
+
 /** Field names are those of docs/admin-api.md (backend/internal/admin). Money is whole RWF, energy whole Wh. */
 
 export interface Alert {
@@ -194,6 +196,31 @@ export interface Member {
   full_name: string
   role: string
   suspended: boolean
+}
+
+export type StaffRole = Exclude<Role, 'customer'>
+
+/** Any staff account: Enebula's own team (no organization) or the staff of an organization. */
+export interface StaffUser {
+  id: string
+  email: string | null
+  full_name: string
+  role: StaffRole
+  organization_id: string | null
+  organization_name: string | null
+  suspended: boolean
+  must_change_password: boolean
+  /** Set by the server configuration: cannot be reset here. */
+  password_managed: boolean
+  last_login_at: string | null
+  created_at: string
+}
+
+export interface StaffSummary {
+  total: number
+  suspended: number
+  waiting_first_sign_in: number
+  by_role: Partial<Record<StaffRole, number>>
 }
 
 export interface CustomerRow {

@@ -24,7 +24,7 @@ function serveSessions(sessions: SessionDto[], total = sessions.length) {
 
 describe('History', () => {
   it('lists the sessions as the API returns them (newest first): station, connector, date, energy, cost and state', async () => {
-    const done = makeSession({ state: 'completed', stoppable: false, receipt_id: 'r-1', started_at: '2026-12-14T09:30:00Z', stopped_at: '2026-12-14T10:15:00Z', energy_wh: 12_345, cost_rwf: 4320, station: { id: 's1', name: 'Dove Hotel Kigali' }, connector: { id: 'c1', number: 2, type: 'CCS2' } })
+    const done = makeSession({ state: 'completed', stoppable: false, receipt_id: 'r-1', started_at: '2026-12-14T09:30:00Z', stopped_at: '2026-12-14T10:15:00Z', energy_wh: 12_345, cost_rwf: 4320, station: { id: 's1', name: 'Dove Hotel Kigali' }, connector: { id: 'c1', charger_label: 'Dove charger 1', number: 2, type: 'CCS2' } })
     const older = makeSession({ state: 'completed', stoppable: false, receipt_id: 'r-0', started_at: '2026-12-10T08:00:00Z', energy_wh: 500, cost_rwf: 175, station: { id: 's2', name: 'Kimironko Mall' } })
     serveSessions([done, older])
     signInAs('customer')
@@ -32,7 +32,7 @@ describe('History', () => {
     const list = await screen.findByRole('list', { name: 'Charging sessions' })
     const [first, second] = within(list).getAllByRole('listitem')
     expect(within(first!).getByText('Dove Hotel Kigali')).toBeInTheDocument()
-    expect(within(first!).getByText('Connector 2')).toBeInTheDocument()
+    expect(within(first!).getByText('Dove charger 1 · connector 2')).toBeInTheDocument()
     expect(within(first!).getByText(/11:30/)).toBeInTheDocument() // Kigali time
     expect(within(first!).getByText('12.35 kWh')).toBeInTheDocument()
     expect(within(first!).getByText('4,320 RWF')).toBeInTheDocument()

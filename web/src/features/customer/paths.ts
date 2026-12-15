@@ -15,4 +15,9 @@ export const stationChargePath = (stationId: string) => `/stations/${encodeURICo
 export const stationPath = (stationId: string) => `/stations/${encodeURIComponent(stationId)}`
 export const sessionPath = (sessionId: string) => `/session/${encodeURIComponent(sessionId)}`
 export const receiptPath = (receiptId: string) => `/receipts/${encodeURIComponent(receiptId)}`
-export const topupPaymentPath = (paymentId: string) => `/wallet/topup?payment=${encodeURIComponent(paymentId)}`
+/** A top-up payment page; `next` is where to go on afterwards (the charge page the person came from). */
+export const topupPaymentPath = (paymentId: string, next?: string | null) =>
+  `/wallet/topup?payment=${encodeURIComponent(paymentId)}${next ? `&next=${encodeURIComponent(next)}` : ''}`
+
+/** The top-up form, remembering the page to return to when the money has arrived. */
+export const topupPath = (next?: string) => (next ? `/wallet/topup?next=${encodeURIComponent(next)}` : '/wallet/topup')

@@ -344,7 +344,8 @@
       "cannot_suspend_self": "Vous ne pouvez pas suspendre votre propre compte.",
       "last_super_admin": "C'est le dernier super administrateur. Nommez-en un autre d'abord.",
       "cannot_reset_own_password": "Pour votre propre mot de passe, utilisez « Changer le mot de passe » dans le menu du compte.",
-      "password_managed": "Le mot de passe de ce compte est défini dans la configuration du serveur."
+      "password_managed": "Le mot de passe de ce compte est défini dans la configuration du serveur.",
+      "cannot_change_own_role": "Vous ne pouvez pas changer votre propre rôle."
     },
     "viewAll": "Tout voir",
     "session": {
@@ -501,6 +502,43 @@
       "totalNote": "Activité réelle uniquement.",
       "none": "Aucune activité sur ces 14 jours.",
       "table": "Afficher en tableau"
+    },
+    "users": {
+      "title": "Gestion des utilisateurs",
+      "subtitle": "Toutes les personnes qui peuvent se connecter pour gérer le réseau. Les clients ont leur propre page.",
+      "add": "Ajouter un utilisateur",
+      "addDesc": "Crée un accès avec un mot de passe temporaire, qui vous est montré une seule fois.",
+      "total": "Comptes du personnel",
+      "active": "Actifs",
+      "suspended": "Suspendus",
+      "waiting": "Jamais connectés",
+      "team": "Équipe Enebula",
+      "site": "Personnel d'hôtel et de station",
+      "everyone": "Tout le personnel",
+      "allRoles": "Afficher tous les rôles",
+      "anyStatus": "Tous les statuts",
+      "search": "Nom, e-mail ou organisation",
+      "empty": "Aucun compte du personnel ne correspond.",
+      "belongs": "Travaille pour",
+      "organization": "Organisation",
+      "never": "Jamais",
+      "temporary": "Utilise encore un mot de passe temporaire, à changer à la prochaine connexion.",
+      "you": "C'est vous. Changez votre mot de passe depuis le menu du compte.",
+      "superOnly": "Seul un super administrateur peut modifier ce compte.",
+      "changeRole": "Changer le rôle",
+      "roleTitle": "Changer le rôle de {{name}} ?",
+      "roleDesc": "Cette personne est déconnectée partout et obtient ses nouveaux accès à la prochaine connexion.",
+      "passwordOnce": "Mot de passe temporaire de {{name}}, affiché une seule fois. Remettez-le en privé : il doit être changé à la première connexion.",
+      "can": {
+        "super_admin": "Tout, y compris les autres super administrateurs.",
+        "enebula_admin": "Tout, sauf les comptes des super administrateurs.",
+        "operations_manager": "Stations, bornes, prix, paiements et journal d'audit.",
+        "support_agent": "Consulte les clients, les bornes et les sessions.",
+        "station_manager": "Voit et contrôle les bornes d'une organisation.",
+        "partner_admin": "Voit les bornes, les sessions et les revenus d'une organisation.",
+        "partner_staff": "Voit la même chose qu'un administrateur partenaire."
+      },
+      "password": "Mot de passe"
     }
   }
 }

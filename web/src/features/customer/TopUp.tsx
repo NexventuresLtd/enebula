@@ -19,7 +19,7 @@ import { HowPanel, Split } from '../../components/Split'
 import { Spinner } from '../../components/Spinner'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/cn'
-import { reloadUser } from '../../lib/auth'
+import { reloadUser, safeNext } from '../../lib/auth'
 import { useConfig } from '../../lib/config'
 import { errorMessage } from '../../lib/errors'
 import { formatRwf, maskPhone } from '../../lib/format'
@@ -28,7 +28,7 @@ import { ArrowLeftIcon } from './icons'
 import { PAYMENT_CHANNELS, type PaymentChannel, type PaymentDto } from './chargingTypes'
 import { IntentKey, isDefinitiveRefusal } from './idempotency'
 import { digitsOnly } from './inputs'
-import { topupPaymentPath } from './paths'
+import { topupPath, topupPaymentPath } from './paths'
 import { minimumFromError } from './topupConfig'
 import { isStillPending, paymentKey, usePayment } from './usePayment'
 import { useNow } from './useNow'
@@ -62,6 +62,7 @@ function TopUpForm() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const accountPhone = useAuth((s) => s.user?.phone)
+  const next = safeNext(useSearchParams()[0].get('next'))
   const unverified = useAuth((s) => s.user?.role === 'customer' && s.user.phone_verified === false)
   // The API's minimum (GET /config); the build-time VITE_MIN_TOPUP_RWF only stands in while it cannot be read.
   const min = useConfig().config.min_topup_rwf
@@ -92,7 +93,7 @@ function TopUpForm() {
       const payment = await api.post<PaymentDto>('/payments/topups', body, { idempotencyKey: intent.current.get(`${value}|${channel}|${e164}`) })
       intent.current.settle()
       qc.setQueryData(paymentKey(payment.id), payment)
-      navigate(topupPaymentPath(payment.id), { replace: true })
+      navigate(topupPaymentPath(payment.id, next), { replace: true })
     } catch (err) {
       if (isDefinitiveRefusal(err)) intent.current.settle()
       const r = refusal(t, err, channel, min, lng)
@@ -180,6 +181,7 @@ function PaymentStatus({ id }: { id: string }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const { query, notFound, pendingSince } = usePayment(id)
+  const next = safeNext(useSearchParams()[0].get('next'))
   const wallet = useWallet(query.data?.status === 'successful')
   const payment = query.data
   const now = useNow(payment?.status === 'pending', 5000)
@@ -253,13 +255,18 @@ function PaymentStatus({ id }: { id: string }) {
           </dl>
         </Card>
         <div className="mt-4 space-y-2">
+          {payment.status === 'successful' && next && (
+            <ButtonLink to={next} block>
+              {t('topup.continueCharging')}
+            </ButtonLink>
+          )}
           {payment.status === 'successful' && (
-            <ButtonLink to="/wallet" block>
+            <ButtonLink to="/wallet" variant={next ? 'outline' : 'primary'} block>
               {t('topup.toWallet')}
             </ButtonLink>
           )}
           {['failed', 'cancelled', 'expired'].includes(payment.status) && (
-            <Button block onClick={() => navigate('/wallet/topup', { replace: true })}>
+            <Button block onClick={() => navigate(topupPath(next ?? undefined), { replace: true })}>
               {t('common.tryAgain')}
             </Button>
           )}

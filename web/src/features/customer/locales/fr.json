@@ -35,7 +35,14 @@
     "satelliteCredit": "Tuiles © {{esri}} — Source : Esri, Maxar, Earthstar Geographics et la communauté des utilisateurs SIG",
     "tilesFailedSatellite": "Les images satellite n’ont pas pu être chargées.",
     "tilesFailedMap": "Les images de la carte n’ont pas pu être chargées.",
-    "useStandardMap": "Utiliser le plan standard"
+    "useStandardMap": "Utiliser le plan standard",
+    "legend": {
+      "title": "Couleurs des bornes",
+      "available": "Disponible",
+      "inUse": "Occupée ou bientôt libre",
+      "faulted": "En panne",
+      "offline": "Hors ligne ou inconnu"
+    }
   },
   "geo": {
     "prompt": "Autorisez la localisation quand votre navigateur le demande, pour voir les stations proches et leur distance.",
@@ -82,7 +89,7 @@
     "reservationUnavailable": "Les réservations ne sont pas encore disponibles.",
     "details": "Détails",
     "directions": "Itinéraire",
-    "directionsTo": "Itinéraire vers {{name}} (s'ouvre dans un nouvel onglet)",
+    "directionsTo": "Itinéraire vers {{name}}",
     "openMapsApp": "Ouvrir dans l'application de cartes",
     "chargeHere": "Recharger ici",
     "chargeHint": "Choisissez un connecteur, puis saisissez votre code PIN. Si la borne le demande, scannez son code QR.",
@@ -305,7 +312,8 @@
     "stillWaiting": "Vous pouvez quitter cette page ; votre solde sera mis à jour dès que le paiement sera confirmé.",
     "checkAgain": "Vérifier à nouveau",
     "verifyExplain": "Payez depuis votre propre numéro ({{phone}}) pour le vérifier. Un paiement depuis un autre numéro recharge votre portefeuille mais ne vérifie pas votre numéro.",
-    "verifiedNow": "Votre numéro de téléphone est maintenant vérifié. Vous pouvez démarrer une recharge."
+    "verifiedNow": "Votre numéro de téléphone est maintenant vérifié. Vous pouvez démarrer une recharge.",
+    "continueCharging": "Continuer la recharge"
   },
   "charge": {
     "vatIncluded": "Le prix comprend la TVA.",
@@ -325,7 +333,8 @@
     "connectorGoneBody": "Ce connecteur n’est plus listé dans la station.",
     "whichChargerTitle": "Quelle borne ?",
     "whichChargerBody": "Scannez le code QR de la borne, ou choisissez une station sur la carte.",
-    "pinLockedHelp": "Si vous avez oublié votre code PIN, écrivez à info@enebularw.com. Vous pourrez réessayer plus tard."
+    "pinLockedHelp": "Si vous avez oublié votre code PIN, écrivez à info@enebularw.com. Vous pourrez réessayer plus tard.",
+    "walletEmpty": "Votre portefeuille est vide. Rechargez-le d’abord ; vous reviendrez ici pour démarrer la recharge."
   },
   "session": {
     "state": {
@@ -445,5 +454,23 @@
     "manualLabel": "Code ou lien de l’autocollant",
     "manualInvalid": "Cela ne ressemble pas à un code de borne. Copiez le lien de l’autocollant.",
     "go": "Continuer"
+  },
+  "directions": {
+    "chooseTitle": "Comment voulez-vous l’itinéraire ?",
+    "chooseBody": "Choisissez où afficher le chemin vers {{name}}.",
+    "ours": "Afficher l’itinéraire sur cette carte",
+    "oursHint": "Trace le chemin depuis votre position jusqu’à la borne, ici même.",
+    "theirs": "Ouvrir dans mon application de cartes",
+    "theirsHint": "Passe la main à l’application de cartes de votre appareil.",
+    "locating": "Recherche de votre position…",
+    "loading": "Tracé de l’itinéraire…",
+    "routeTo": "Itinéraire vers {{name}}",
+    "summary": "{{distance}} · {{duration}} en voiture",
+    "noLocation": "Autorisez la localisation pour que l’itinéraire parte de votre position.",
+    "allowLocation": "Utiliser ma position",
+    "error": "Impossible de tracer l’itinéraire. Vérifiez votre connexion et réessayez.",
+    "close": "Fermer l’itinéraire",
+    "openApp": "Ouvrir dans mon application de cartes",
+    "chargeNow": "Recharger ici"
   }
 }

@@ -1,0 +1,37 @@
+# /etc/systemd/system/enebula-uptime.service — one external uptime check of Enebula Charge.
+# Install on a machine OTHER than the API server (the probe must survive the API host going down):
+#   install -d -m 755 /opt/enebula/deploy && install -m 755 deploy/uptime-check.sh /opt/enebula/deploy/
+#   install -d -m 750 /etc/enebula && install -m 640 deploy/uptime.env.example /etc/enebula/uptime.env   # then edit it
+#   install -m 400 /dev/stdin /etc/enebula/uptime.smtp-pass <<<'the-smtp-password'                    # if e-mail is used
+#   cp deploy/enebula-uptime.service deploy/enebula-uptime.timer /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now enebula-uptime.timer
+#   systemd-run -P --wait -p EnvironmentFile=/etc/enebula/uptime.env -p LoadCredential=smtp-pass:/etc/enebula/uptime.smtp-pass \
+#     -p DynamicUser=yes /opt/enebula/releases/current/deploy/uptime-check.sh --test-alert      # prove the alert path
+# Logs: journalctl -u enebula-uptime -e. A failed check leaves the unit "failed" (exit 2) until the next pass.
+[Unit]
+Description=Enebula Charge external uptime check
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=true
+StateDirectory=enebula-uptime
+# Read by systemd (as root) so the unprivileged dynamic user never needs access to the file.
+EnvironmentFile=/etc/enebula/uptime.env
+# SMTP password as a credential ($CREDENTIALS_DIRECTORY/smtp-pass). Webhook-only setup: delete this line.
+LoadCredential=smtp-pass:/etc/enebula/uptime.smtp-pass
+ExecStart=/opt/enebula/releases/current/deploy/uptime-check.sh
+TimeoutStartSec=2min
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=

@@ -427,6 +427,39 @@ A null `actor_id` is the system. `detail` varies by action. For `session.stop` t
 
 ## Staff accounts
 
+### `GET /admin/users`
+
+`orgs:write`, network, paged. Every staff account by name: Enebula's own team (`organization_id` null) and the staff of
+organizations. Customers are not included. Filters: `?q=` (part of the name, email or organization), `?role=`,
+`?status=active|suspended`.
+
+```json
+{"data": [{"id": "uuid", "email": "agent@enebula.example", "full_name": "Support Agent", "role": "support_agent",
+  "organization_id": null, "organization_name": null, "suspended": false, "must_change_password": true,
+  "password_managed": false, "last_login_at": null, "created_at": "time"}]}
+```
+
+`password_managed`: the password comes from `OPS_ADMIN_PASSWORD` and cannot be reset here.
+
+### `GET /admin/users/summary`
+
+`orgs:write`, network. `waiting_first_sign_in` counts the active accounts that never signed in.
+
+```json
+{"data": {"total": 4, "suspended": 1, "waiting_first_sign_in": 1, "by_role": {"super_admin": 1, "support_agent": 0}}}
+```
+
+### `POST /admin/users`
+
+`orgs:write`, network. Creates any staff account. `organization_id` is required for `partner_admin`, `partner_staff` and
+`station_manager`, and refused for the other roles. Only a super_admin creates a super_admin (`403 forbidden`).
+
+```json
+{"email": "agent@enebula.example", "full_name": "Support Agent", "role": "support_agent", "reason": "New hire"}
+```
+
+Reply `201`: `user` (as in the list) and `initial_password`, shown this once. Error: `409 email_taken`.
+
 ### `GET /admin/organizations/:id/members`
 
 `orgs:write`, network, paged. Returns a list of Member (the `user` object below).

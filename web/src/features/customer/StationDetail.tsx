@@ -16,10 +16,11 @@ import { LEGAL_CONTACT_EMAIL } from '../../legal/meta'
 import { AmenityChips } from './AmenityChips'
 import { ConnectorRow } from './ConnectorRow'
 import { stationChargePath } from './paths'
-import { ArrowLeftIcon, DirectionsIcon } from './icons'
+import { DirectionsButton } from './DirectionsButton'
+import { ArrowLeftIcon } from './icons'
 import { OpeningHours } from './OpeningHours'
 import { StaleNote } from './StaleNote'
-import { directionsUrl, formatDistance, geoUri, haversineMeters, isBusy } from './stationFormat'
+import { formatDistance, geoUri, haversineMeters, isBusy } from './stationFormat'
 import { StatusBadge } from './StatusBadge'
 import { useGeolocation } from './useGeolocation'
 import { useStation } from './useStation'
@@ -67,7 +68,6 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
   // Distance only if the person already allowed location; this page never prompts.
   const geo = useGeolocation({ ask: false })
   const distance = geo.coords ? formatDistance(haversineMeters(geo.coords, station), lng) : ''
-  const directions = directionsUrl(station.lat, station.lng)
   const geoLink = geoUri(station.lat, station.lng, station.name)
   const anyBusy = station.connectors.some((c) => isBusy(c.status))
   const photos = station.photos.map(safeImageUrl).filter((u): u is string => u !== null)
@@ -97,12 +97,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
           {t('station.chargeHere')}
         </ButtonLink>
         <p className="text-center text-sm text-slate-700">{t('station.chargeHint')}</p>
-        {directions && (
-          <ButtonLink href={directions} variant="outline" block aria-label={t('station.directionsTo', { name: station.name })}>
-            <DirectionsIcon className="size-5" />
-            {t('station.directions')}
-          </ButtonLink>
-        )}
+        <DirectionsButton station={station} variant="outline" block />
         {geoLink && (
           <p className="text-center md:hidden">
             <a href={geoLink} className={cn('inline-flex min-h-11 items-center rounded text-sm font-medium text-brand-800 underline underline-offset-4', focusRing)}>

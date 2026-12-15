@@ -40,6 +40,7 @@ const AdminSessions = lazy(() => import('../features/admin/Sessions'))
 const AdminAlerts = lazy(() => import('../features/admin/Alerts'))
 const AdminPayments = lazy(() => import('../features/admin/Payments'))
 const AdminCustomers = lazy(() => import('../features/admin/Customers'))
+const AdminUsers = lazy(() => import('../features/admin/Users'))
 const AdminOrganizations = lazy(() => import('../features/admin/Organizations'))
 const AdminTariffs = lazy(() => import('../features/admin/Tariffs'))
 const AdminAudit = lazy(() => import('../features/admin/AuditLog'))
@@ -121,6 +122,7 @@ export const routes: RouteObject[] = [
               { path: 'alerts', element: perm('chargers:read', page(<AdminAlerts />)) },
               { path: 'payments', element: perm('finance:read', page(<AdminPayments />)) },
               { path: 'customers', element: perm('customers:read', page(<AdminCustomers />)) },
+              { path: 'users', element: perm('orgs:write', page(<AdminUsers />)) },
               { path: 'organizations', element: perm('tariffs:write', page(<AdminOrganizations />)) },
               { path: 'tariffs', element: perm('tariffs:write', page(<AdminTariffs />)) },
               { path: 'password', element: page(<StaffPassword />) },

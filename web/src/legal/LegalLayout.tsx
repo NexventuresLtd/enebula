@@ -5,6 +5,7 @@ import { focusRing } from '../components/Button'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { LegalLinks } from '../components/LegalLinks'
 import { Logo } from '../components/Logo'
+import { PoweredBy } from '../components/PoweredBy'
 import { ScrollTop } from '../components/ScrollTop'
 import { SkipLink } from '../components/SkipLink'
 import { cn } from '../lib/cn'
@@ -34,6 +35,7 @@ export function LegalLayout() {
             {t('legal.backToApp')}
           </Link>
         </div>
+        <PoweredBy className="page-width pb-6" />
       </footer>
       <ScrollTop show={scrolled} className="right-5 bottom-5" />
     </div>

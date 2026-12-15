@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from './i18n'
 import { Button, ButtonLink } from '../../components/Button'
@@ -21,7 +21,7 @@ import type { SessionDto } from './chargingTypes'
 import { connectorTitle } from './connectorTitle'
 import { IntentKey, isDefinitiveRefusal } from './idempotency'
 import { isPin } from './inputs'
-import { sessionPath, stationChargePath, stationPath } from './paths'
+import { sessionPath, stationChargePath, stationPath, topupPath } from './paths'
 import { PinField } from './PinField'
 import { sessionKey } from './useSession'
 import { formatKw, formatPricePerKwh, isStartable } from './stationFormat'
@@ -78,6 +78,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
   const navigate = useNavigate()
+  const here = useLocation()
   const qc = useQueryClient()
   const wallet = useWallet()
   const w = wallet.data
@@ -93,6 +94,9 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
   const locked = w !== undefined && w.pin_locked
   const occupied = station.status_verified && !isStartable(connector.status)
   const blocked = noPin || locked || occupied
+  // An empty wallet cannot start a session: say so before the PIN, with the way to fix it and the way back.
+  const empty = w !== undefined && w.balance.available <= 0
+  const topUpHref = topupPath(here.pathname + here.search)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -185,6 +189,14 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
           </ButtonLink>
         </div>
       )}
+      {empty && !noPin && !locked && (
+        <div role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
+          <p>{t('charge.walletEmpty')}</p>
+          <ButtonLink to={topUpHref} size="sm" className="mt-2">
+            {t('wallet.topUp')}
+          </ButtonLink>
+        </div>
+      )}
       {noPin && (
         <div role="status" className="mt-4 rounded-xl bg-warning-50 px-3 py-2.5 text-sm text-warning-800">
           <p>{t('wallet.pinNeeded')}</p>
@@ -208,7 +220,7 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
           <p className="mb-3 text-sm text-slate-700">{t('charge.pinLockedHelp')}</p>
         )}
         {failure && NEEDS_TOP_UP.has(failure.code) && (
-          <ButtonLink to="/wallet/topup" variant="outline" block className="mb-3">
+          <ButtonLink to={topUpHref} variant="outline" block className="mb-3">
             {t('wallet.topUp')}
           </ButtonLink>
         )}

@@ -5,9 +5,10 @@ import './leafletIcons'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import L from 'leaflet'
-import { AttributionControl, MapContainer, Marker, TileLayer, ZoomControl, useMap } from 'react-leaflet'
+import { AttributionControl, MapContainer, Marker, Polyline, TileLayer, ZoomControl, useMap } from 'react-leaflet'
 import MarkerClusterGroup from 'react-leaflet-cluster'
 import { Button } from '../../components/Button'
+import { PoweredBy } from '../../components/PoweredBy'
 import { useTranslation } from './i18n'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { MapLayerSwitch } from './MapLayerSwitch'
@@ -15,6 +16,7 @@ import { OSM_TILE_URL, TILE_ERROR_LIMIT, nextTileErrors, configuredSatelliteAttr
 import { mapTestAttributes } from './mapTestAttributes'
 import { clusterIcon, markerIcon, userIcon } from './markerIcons'
 import { stationState } from './stationFormat'
+import type { Route } from './routing'
 import type { Coords, StationDto } from './stationTypes'
 
 const escapeText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -48,13 +50,15 @@ export interface StationMapProps {
   onSelect: (id: string) => void
   /** Changes when the view should fit the results (a name or address search); '' never fits. */
   fitToken: string
+  /** A route to draw (the in-app directions); the view fits it when it arrives. */
+  route?: Route | null
 }
 
 /**
  * Keeps the map's view in step with the page: location, search results and
  * selection. Moves are instant (no decorative animation).
  */
-function ViewportController({ center, stations, selectedId, fitToken, hasUser }: { center: Coords; stations: StationDto[]; selectedId: string | null; fitToken: string; hasUser: boolean }) {
+function ViewportController({ center, stations, selectedId, fitToken, hasUser, route }: { center: Coords; stations: StationDto[]; selectedId: string | null; fitToken: string; hasUser: boolean; route?: Route | null }) {
   const map = useMap()
 
   // The map sits in a pane that is hidden on the phone's List view and resized by the bottom panel:
@@ -78,6 +82,12 @@ function ViewportController({ center, stations, selectedId, fitToken, hasUser }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, fitToken])
 
+  // A new route brings the whole way into view.
+  useEffect(() => {
+    if (!route) return
+    map.fitBounds(L.latLngBounds(route.points), { padding: [56, 56], maxZoom: 17, animate: false })
+  }, [map, route])
+
   useEffect(() => {
     const s = stations.find((x) => x.id === selectedId)
     if (!s) return
@@ -87,6 +97,27 @@ function ViewportController({ center, stations, selectedId, fitToken, hasUser }:
   }, [map, selectedId])
 
   return null
+}
+
+/** What the pin colours mean, so the difference can be read at a glance (each pin also carries a glyph). */
+function MapLegend() {
+  const { t } = useTranslation()
+  const rows = [
+    ['bg-brand-600', t('map.legend.available')],
+    ['bg-warning-500', t('map.legend.inUse')],
+    ['bg-danger-600', t('map.legend.faulted')],
+    ['bg-slate-500', t('map.legend.offline')],
+  ] as const
+  return (
+    <ul aria-label={t('map.legend.title')} className="glass-card absolute top-28 left-3 z-[1100] space-y-1 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-800 shadow-md">
+      {rows.map(([dot, label]) => (
+        <li key={label} className="flex items-center gap-2">
+          <span aria-hidden="true" className={`size-3 shrink-0 rounded-full ring-2 ring-white ${dot}`} />
+          {label}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 const createClusterIcon = (cluster: L.MarkerCluster) => clusterIcon(cluster.getChildCount())
@@ -125,7 +156,7 @@ function UserMarker({ at, title }: { at: Coords; title: string }) {
  * markers are not keyboard stops: the station list is the accessible
  * equivalent of the map and has every station and action.
  */
-export default function StationMap({ stations, center, user, selectedId, onSelect, fitToken }: StationMapProps) {
+export default function StationMap({ stations, center, user, selectedId, onSelect, fitToken, route }: StationMapProps) {
   const { t, i18n } = useTranslation()
   const reduceMotion = useReducedMotion()
   const lng = i18n.resolvedLanguage ?? i18n.language
@@ -175,9 +206,18 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
             <StationMarker key={s.id} station={s} selected={s.id === selectedId} onSelect={onSelect} />
           ))}
         </MarkerClusterGroup>
+        {route && (
+          <>
+            {/* A white casing under the line, so it reads on the busy streets of the base map and on satellite imagery. */}
+            <Polyline positions={route.points} interactive={false} pathOptions={{ color: '#ffffff', weight: 10, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }} />
+            <Polyline positions={route.points} interactive={false} pathOptions={{ color: '#1d4ed8', weight: 6, opacity: 0.95, lineCap: 'round', lineJoin: 'round' }} />
+          </>
+        )}
         {user && <UserMarker at={user} title={t('map.myLocation')} />}
-        <ViewportController center={center} stations={stations} selectedId={selectedId} fitToken={fitToken} hasUser={!!user} />
+        <ViewportController center={center} stations={stations} selectedId={selectedId} fitToken={fitToken} hasUser={!!user} route={route} />
       </MapContainer>
+      <MapLegend />
+      <PoweredBy className="pointer-events-auto absolute bottom-1.5 left-2 z-[1100] rounded-full bg-white/85 px-2 py-0.5 shadow-xs" />
       {/* Above Leaflet's controls (z-index up to 1000), on the side away from the zoom buttons. */}
       <MapLayerSwitch radioRef={{ map: mapRadio }} value={layer} onChange={chooseLayer} className="absolute top-3 right-3 z-[1100]" />
       {/* Told, not forced: after a few failed tiles a polite notice offers the standard map; nothing switches by itself. */}

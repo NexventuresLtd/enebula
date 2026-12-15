@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from './i18n'
 import { Button } from '../../components/Button'
 import { MapIcon } from '../../components/icons'
@@ -11,6 +11,7 @@ import { FilterIcon, ListIcon, LocateIcon, SearchIcon } from './icons'
 import { LocationBanner } from './LocationBanner'
 import { MapSlot } from './MapSlot'
 import { stationChargePath } from './paths'
+import { RoutePanel } from './RoutePanel'
 import { StaleNote } from './StaleNote'
 import { StationCard } from './StationCard'
 import { StationList } from './StationList'
@@ -25,6 +26,7 @@ import {
 import { useGeolocation } from './useGeolocation'
 import { useLocationReady } from './useLocationReady'
 import { useSearchField } from './useSearchField'
+import { parseRouteTarget, useRoute } from './useRoute'
 import { useStations } from './useStations'
 
 /** The map (Leaflet) is its own chunk, fetched when the screen opens. */
@@ -48,6 +50,14 @@ export default function MapPage() {
   const coords = geo.state === 'granted' ? geo.coords : undefined // sent to the API only when granted
   const list = useStations(filters, coords, useLocationReady(geo.state))
   const fallbackCenter = useMemo(() => defaultCenter(), [])
+
+  // In-app directions: the Directions button navigates here with the station to draw a route to. The route
+  // belongs to that navigation (its location key), so closing it is remembering which key was closed.
+  const location = useLocation()
+  const [closedKey, setClosedKey] = useState<string | null>(null)
+  const routeTarget = closedKey === location.key ? null : parseRouteTarget(location.state)
+  const routeResult = useRoute(routeTarget, coords, geo.state, geo.refresh)
+  const closeRoute = useCallback(() => setClosedKey(location.key), [location.key])
 
   const [view, setView] = useState<View>('map')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -87,14 +97,20 @@ export default function MapPage() {
   const filterCount = activeFilterCount(filters)
   const fitToken = filters.q && !list.isPlaceholder ? `${filters.q}|${list.stations.map((s) => s.id).join(',')}` : ''
 
+  // A route is drawn on the map, so the map is what a phone shows while one is open.
+  const shownView: View = routeTarget ? 'map' : view
+
   const toggle = (v: View, label: string, Icon: typeof MapIcon) => (
     <button
       type="button"
-      aria-pressed={view === v}
-      onClick={() => setView(v)}
+      aria-pressed={shownView === v}
+      onClick={() => {
+        setView(v)
+        if (v === 'list') closeRoute()
+      }}
       className={cn(
         'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors duration-200',
-        view === v ? 'bg-navy-900 text-white' : 'text-slate-700 hover:bg-white',
+        shownView === v ? 'bg-navy-900 text-white' : 'text-slate-700 hover:bg-white',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700',
       )}
     >
@@ -169,7 +185,7 @@ export default function MapPage() {
       <section
         ref={listRef}
         aria-label={t('map.panel')}
-        className={cn('min-h-0 overflow-y-auto rounded-tile md:col-start-1 md:row-start-2 md:block', view === 'list' ? 'block' : 'hidden')}
+        className={cn('min-h-0 overflow-y-auto rounded-tile md:col-start-1 md:row-start-2 md:block', shownView === 'list' ? 'block' : 'hidden')}
       >
         <StationList
           stations={list.stations}
@@ -189,7 +205,7 @@ export default function MapPage() {
       </section>
 
       {/* The map, with the selected station's card under it on a phone. */}
-      <section className={cn('glass-card relative isolate min-h-0 flex-col overflow-hidden rounded-tile md:col-start-2 md:row-span-2 md:row-start-1 md:flex', view === 'map' ? 'flex' : 'hidden')}>
+      <section className={cn('glass-card relative isolate min-h-0 flex-col overflow-hidden rounded-tile md:col-start-2 md:row-span-2 md:row-start-1 md:flex', shownView === 'map' ? 'flex' : 'hidden')}>
         <div className="relative min-h-0 flex-1 bg-slate-100">
           <MapSlot
             load={loadStationMap}
@@ -199,7 +215,13 @@ export default function MapPage() {
             selectedId={selectedId}
             onSelect={openCharge}
             fitToken={fitToken}
+            route={routeResult.route && routeTarget ? routeResult.route : null}
           />
+          {routeTarget && (
+            <div className="pointer-events-none absolute inset-x-3 bottom-10 z-[1100]">
+              <RoutePanel target={routeTarget} result={routeResult} onClose={closeRoute} />
+            </div>
+          )}
         </div>
         <div className="max-h-[45%] shrink-0 overflow-y-auto border-t border-slate-200/70 p-3 md:hidden">
           {selected ? (

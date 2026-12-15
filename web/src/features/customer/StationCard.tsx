@@ -4,12 +4,12 @@ import { Badge } from '../../components/Badge'
 import { Button, ButtonLink, focusRing } from '../../components/Button'
 import { cn } from '../../lib/cn'
 import { AmenityChips } from './AmenityChips'
-import { BoltIcon, DirectionsIcon, PlugIcon } from './icons'
+import { DirectionsButton } from './DirectionsButton'
+import { BoltIcon, PlugIcon } from './icons'
 import { stationChargePath, stationPath } from './paths'
 import { StatusBadge } from './StatusBadge'
 import {
   countAvailable,
-  directionsUrl,
   formatDistance,
   formatKw,
   geoUri,
@@ -48,7 +48,6 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
   const price = priceSummary(station.connectors, lng)
   const hours = openingSummary(station.opening_hours, now ?? new Date())
   const simulated = station.connectors.some((c) => c.simulated)
-  const directions = directionsUrl(station.lat, station.lng)
   const geo = geoUri(station.lat, station.lng, station.name)
   const full = variant === 'full'
 
@@ -122,12 +121,7 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
         <ButtonLink to={stationPath(station.id)} variant="outline" size="sm">
           {t('station.details')}
         </ButtonLink>
-        {directions && (
-          <ButtonLink href={directions} variant="secondary" size="sm" aria-label={t('station.directionsTo', { name: station.name })}>
-            <DirectionsIcon aria-hidden="true" />
-            {t('station.directions')}
-          </ButtonLink>
-        )}
+        <DirectionsButton station={station} size="sm" />
         {onShowOnMap && (
           <Button variant="outline" size="sm" onClick={() => onShowOnMap(station.id)}>
             {t('map.showOnMap')}

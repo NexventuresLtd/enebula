@@ -369,6 +369,8 @@ func TestDiscovery_CardShapeAndNoSecrets(t *testing.T) {
 	_, err := a.svc.UpdateStation(a.ctx, stations.ScopeAll(), st.ID, stations.StationPatch{
 		OpeningHours: json.RawMessage(`{"24h": true}`), Amenities: &[]string{"wifi", "cafe"}})
 	require.NoError(t, err)
+	_, err = a.svc.UpdateCharger(a.ctx, stations.ScopeAll(), ch.ID, stations.ChargerPatch{Name: ptr("Parking charger 1")})
+	require.NoError(t, err)
 	a.price(st.ID, 350)
 
 	list := a.discover(near(kgLat, kgLng, ""))
@@ -392,7 +394,7 @@ func TestDiscovery_CardShapeAndNoSecrets(t *testing.T) {
 			assert.Equal(t, true, card["status_verified"])
 			cn := card["connectors"].([]any)[0].(map[string]any)
 			assert.Equal(t, map[string]any{
-				"id": ch.Connectors[0].ID.String(), "number": 1.0, "type": "GBT_AC", "max_power_kw": 7.0,
+				"id": ch.Connectors[0].ID.String(), "charger_label": "Parking charger 1", "number": 1.0, "type": "GBT_AC", "max_power_kw": 7.0,
 				"status": "available", "price_per_kwh": 350.0, "simulated": true,
 			}, cn)
 			assertNoSecrets(t, card, name)

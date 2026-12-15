@@ -291,8 +291,8 @@ func (e *env) site() site {
 		fmt.Sprintf("Dove %d", e.seq)).Scan(&s.orgID))
 	require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO stations (organization_id, name, lat, lng)
 		VALUES ($1, $2, -1.9441, 30.0619) RETURNING id`, s.orgID, s.stationName).Scan(&s.stationID))
-	require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO chargers (station_id, identity, rated_kw, is_simulated, connected, last_seen_at)
-		VALUES ($1, $2, 7, true, true, $3) RETURNING id`, s.stationID, fmt.Sprintf("SIM-%d", e.seq), e.clk.Now()).Scan(&s.chargerID))
+	require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO chargers (station_id, identity, name, rated_kw, is_simulated, connected, last_seen_at)
+		VALUES ($1, $2, 'Parking charger', 7, true, true, $3) RETURNING id`, s.stationID, fmt.Sprintf("SIM-%d", e.seq), e.clk.Now()).Scan(&s.chargerID))
 	for no, typ := range map[int]string{1: "GBT_AC", 2: "TYPE2"} {
 		require.NoError(e.t, e.pool.QueryRow(e.ctx, `INSERT INTO connectors (charger_id, connector_no, type, ocpp_status)
 			VALUES ($1, $2, $3, 'Available') RETURNING id`, s.chargerID, no, typ).Scan(&s.conn[no]))

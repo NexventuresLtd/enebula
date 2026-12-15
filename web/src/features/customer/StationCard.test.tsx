@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { StationCard } from './StationCard'
 import { CONNECTOR_STATUSES, type StationDto } from './stationTypes'
@@ -139,15 +140,15 @@ describe('StationCard', () => {
     }
   })
 
-  it('links to the details, and Directions opens Google Maps at the station in a new tab', () => {
+  it('links to the details, and Directions asks: our map or the device\'s maps app', async () => {
     const station = makeStation({ lat: -1.9441, lng: 30.0619, name: 'Dove Hotel Kigali' })
     renderCard(station)
     expect(screen.getByRole('link', { name: 'Details' })).toHaveAttribute('href', `/stations/${station.id}`)
-    const directions = screen.getByRole('link', { name: /Directions to Dove Hotel Kigali/ })
-    expect(directions).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=-1.9441,30.0619')
-    expect(directions).toHaveAttribute('target', '_blank')
-    expect(directions.getAttribute('rel')).toContain('noopener')
-    expect(directions.getAttribute('rel')).toContain('noreferrer')
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    await userEvent.click(screen.getByRole('button', { name: /Directions to Dove Hotel Kigali/ }))
+    expect(screen.getByRole('dialog', { name: 'How do you want directions?' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Open in my maps app/ }))
+    expect(open).toHaveBeenCalledWith('https://www.google.com/maps/dir/?api=1&destination=-1.9441,30.0619', '_blank', 'noopener,noreferrer')
     expect(screen.getByRole('link', { name: 'Open in maps app' })).toHaveAttribute('href', expect.stringMatching(/^geo:-1\.9441,30\.0619\?q=/))
   })
 

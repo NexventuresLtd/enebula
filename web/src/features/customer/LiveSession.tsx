@@ -14,6 +14,7 @@ import { LoadingBlock } from '../../components/Skeleton'
 import { api, ApiError } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
 import { formatDuration, formatKwhParts, formatPowerW, formatRwf, formatRwfParts } from '../../lib/format'
+import { connectorTitle } from './connectorTitle'
 import { BoltIcon, CheckCircleIcon, ClockIcon, AlertIcon } from './icons'
 import type { SessionDto } from './chargingTypes'
 import { receiptPath, stationChargePath } from './paths'
@@ -92,7 +93,7 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch, beg
   const ended = serverPhase === 'completed' || serverPhase === 'failed'
   const rows: [string, string][] = [
     [t('session.station'), session.station.name],
-    [t('session.connector'), t('station.connectorNo', { number: session.connector.number })],
+    [t('session.connector'), connectorTitle(t, session.connector)],
     [t('session.price'), formatPricePerKwh(session.price_per_kwh_rwf, lng)],
     [t('session.wallet'), formatRwf(session.wallet.available_rwf, lng)],
   ]

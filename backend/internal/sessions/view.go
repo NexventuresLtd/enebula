@@ -29,9 +29,10 @@ type sessionView struct {
 }
 
 type connectorView struct {
-	ID     uuid.UUID `json:"id"`
-	Number int       `json:"number"`
-	Type   string    `json:"type"`
+	ID           uuid.UUID `json:"id"`
+	ChargerLabel string    `json:"charger_label"`
+	Number       int       `json:"number"`
+	Type         string    `json:"type"`
 }
 
 type stationView struct {
@@ -47,7 +48,7 @@ type walletView struct {
 func view(s Session, now time.Time, available int64) sessionView {
 	v := sessionView{
 		ID: s.ID, State: s.State,
-		Connector:   connectorView{ID: s.ConnectorID, Number: s.ConnectorNo, Type: s.ConnectorType},
+		Connector:   connectorView{ID: s.ConnectorID, ChargerLabel: s.ChargerName, Number: s.ConnectorNo, Type: s.ConnectorType},
 		Station:     stationView{ID: s.StationID, Name: s.StationName},
 		StartedAt:   s.StartedAt,
 		StoppedAt:   s.StoppedAt,

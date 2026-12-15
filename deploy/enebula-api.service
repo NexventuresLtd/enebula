@@ -1,0 +1,48 @@
+# /etc/systemd/system/enebula-api.service — Enebula Charge API + OCPP gateway + background workers (Go), behind nginx
+# on 127.0.0.1 (HTTP_ADDR and OCPP_ADDR come from /opt/enebula/backend/.env).
+# deploy/deploy.sh installs this unit (replacing /opt/enebula and the User/Group when overridden).
+# Binaries come from the current release (/opt/enebula/releases/current → releases/<git-sha>-<time>), so
+# `enebula rollback` switches versions by moving one symlink.
+#
+# EXACTLY ONE instance may run against a database: the billing, payment and session workers run inside the
+# process. Never start a second copy by hand.
+[Unit]
+Description=Enebula Charge API and OCPP gateway
+After=network-online.target postgresql.service redis-server.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=enebula
+Group=enebula
+WorkingDirectory=/var/lib/enebula
+EnvironmentFile=/opt/enebula/backend/.env
+Environment=ENEBULA_ENV=production
+# Apply pending migrations before every start (an older release still runs on a newer schema: migrations only add).
+ExecStartPre=/opt/enebula/releases/current/bin/migrate up
+ExecStart=/opt/enebula/releases/current/bin/api
+Restart=always
+RestartSec=5
+# graceful shutdown: SIGTERM → stop accepting, drain in-flight requests, workers stop at a safe point
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+ReadOnlyPaths=/opt/enebula
+ReadWritePaths=/var/lib/enebula
+
+[Install]
+WantedBy=multi-user.target

@@ -16,6 +16,18 @@ A new staff account gets a password that is shown once and must be changed at th
 password any time from the account menu, top right. The administrator from the settings above is the exception: its
 password is changed in those settings.
 
+### Add and manage users
+
+Super admins and Enebula admins have a **Users** page (permission `orgs:write`) with every staff account: the Enebula
+team and the staff of hotels and stations. Customers stay on their own page.
+
+- **Add user**: name, email, role, and the organization for hotel and station staff. The temporary password is shown
+  once: hand it over privately.
+- **Role**, **Password**, **Suspend** on each card: each needs a reason, kept in the audit log, and signs the person out
+  everywhere. You cannot do these to yourself, only a super admin can touch a super admin, and the last active super
+  admin cannot be demoted or suspended.
+- Click a role at the top to see only the people who have it.
+
 ## 2. Set up a station and its chargers
 
 Done by an administrator or operations manager (permission `stations:write`).
@@ -66,7 +78,7 @@ shown (`VAT_REGISTERED` controls whether receipts print a VAT line).
 4. A stuck session: open it under Sessions and stop it there (permission `chargers:control`), or stop it on site.
 5. A forgotten password: **check who is asking first**, then open the customer and press Reset password with a reason
    (permission `wallet:adjust`). The customer is signed out everywhere; the temporary password is shown to you once and
-   must be changed at the next sign-in. Staff accounts are reset under Organizations, Staff accounts (`orgs:write`).
+   must be changed at the next sign-in. Staff accounts are reset under Users (`orgs:write`).
 
 ## 6. For hotel partners
 

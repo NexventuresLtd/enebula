@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y shellcheck
-      - run: shellcheck scripts/*.sh deploy/backup.sh
+      - run: shellcheck scripts/*.sh deploy/*.sh deploy/enebula
       - run: scripts/check-docs.sh
 
   images:

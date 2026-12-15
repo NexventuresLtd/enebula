@@ -344,7 +344,8 @@
       "cannot_suspend_self": "You cannot suspend your own account.",
       "last_super_admin": "This is the last super admin. Make another one first.",
       "cannot_reset_own_password": "Use \"Change password\" in your account menu for your own password.",
-      "password_managed": "The password of this account is set in the server configuration."
+      "password_managed": "The password of this account is set in the server configuration.",
+      "cannot_change_own_role": "You cannot change your own role."
     },
     "viewAll": "View all",
     "session": {
@@ -501,6 +502,43 @@
       "totalNote": "Real activity only.",
       "none": "No activity in these 14 days.",
       "table": "Show as a table"
+    },
+    "users": {
+      "title": "User management",
+      "subtitle": "Everyone who can sign in to run the network. Customers have their own page.",
+      "add": "Add user",
+      "addDesc": "Creates a sign-in with a temporary password, shown to you once.",
+      "total": "Staff accounts",
+      "active": "Active",
+      "suspended": "Suspended",
+      "waiting": "Never signed in",
+      "team": "Enebula team",
+      "site": "Hotel and station staff",
+      "everyone": "All staff",
+      "allRoles": "Show all roles",
+      "anyStatus": "Any status",
+      "search": "Name, email or organization",
+      "empty": "No staff accounts match.",
+      "belongs": "Works for",
+      "organization": "Organization",
+      "never": "Never",
+      "temporary": "Still on a temporary password, to be changed at the next sign-in.",
+      "you": "This is you. Change your own password from the account menu.",
+      "superOnly": "Only a super admin can change this account.",
+      "changeRole": "Change role",
+      "roleTitle": "Change the role of {{name}}?",
+      "roleDesc": "This person is signed out everywhere and has the new access at the next sign-in.",
+      "passwordOnce": "Temporary password for {{name}}, shown this once. Hand it over privately: it must be changed at the first sign-in.",
+      "can": {
+        "super_admin": "Everything, including other super admins.",
+        "enebula_admin": "Everything, except super admin accounts.",
+        "operations_manager": "Stations, chargers, prices, payments and the audit log.",
+        "support_agent": "Looks up customers, chargers and sessions.",
+        "station_manager": "Sees and controls the chargers of one organization.",
+        "partner_admin": "Sees the chargers, sessions and earnings of one organization.",
+        "partner_staff": "Sees the same as a partner admin."
+      },
+      "password": "Password"
     }
   }
 }

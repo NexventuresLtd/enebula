@@ -35,7 +35,14 @@
     "satelliteCredit": "Tiles © {{esri}} — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
     "tilesFailedSatellite": "Satellite images could not be loaded.",
     "tilesFailedMap": "Map images could not be loaded.",
-    "useStandardMap": "Use the standard map"
+    "useStandardMap": "Use the standard map",
+    "legend": {
+      "title": "Charger colours",
+      "available": "Available",
+      "inUse": "In use or about to free up",
+      "faulted": "Out of order",
+      "offline": "Offline or unknown"
+    }
   },
   "geo": {
     "prompt": "Allow location when your browser asks, to see stations near you and how far they are.",
@@ -82,7 +89,7 @@
     "reservationUnavailable": "Reservations are not available yet.",
     "details": "Details",
     "directions": "Directions",
-    "directionsTo": "Directions to {{name}} (opens in a new tab)",
+    "directionsTo": "Directions to {{name}}",
     "openMapsApp": "Open in maps app",
     "chargeHere": "Charge here",
     "chargeHint": "Pick a connector, then enter your PIN. If the charger asks for it, scan the QR code on the charger.",
@@ -305,7 +312,8 @@
     "stillWaiting": "You can leave this page; your balance updates when the payment is confirmed.",
     "checkAgain": "Check again",
     "verifyExplain": "Pay from your own number ({{phone}}) to verify it. A payment from another number tops up your wallet but does not verify your number.",
-    "verifiedNow": "Your phone number is now verified. You can start charging."
+    "verifiedNow": "Your phone number is now verified. You can start charging.",
+    "continueCharging": "Continue charging"
   },
   "charge": {
     "vatIncluded": "Price includes VAT.",
@@ -325,7 +333,8 @@
     "connectorGoneBody": "This connector is no longer listed at the station.",
     "whichChargerTitle": "Which charger?",
     "whichChargerBody": "Scan the QR code on the charger, or pick a station on the map.",
-    "pinLockedHelp": "If you forgot your PIN, contact info@enebularw.com. You can try again later."
+    "pinLockedHelp": "If you forgot your PIN, contact info@enebularw.com. You can try again later.",
+    "walletEmpty": "Your wallet is empty. Top up first; you will come straight back here to start charging."
   },
   "session": {
     "state": {
@@ -445,5 +454,23 @@
     "manualLabel": "Code or link from the sticker",
     "manualInvalid": "That does not look like a charger code. Copy the link on the sticker.",
     "go": "Continue"
+  },
+  "directions": {
+    "chooseTitle": "How do you want directions?",
+    "chooseBody": "Choose where the way to {{name}} is shown.",
+    "ours": "Show the route on this map",
+    "oursHint": "Draws the way from where you are to the charger, right here.",
+    "theirs": "Open in my maps app",
+    "theirsHint": "Hands over to the maps app on your device.",
+    "locating": "Finding where you are…",
+    "loading": "Drawing the route…",
+    "routeTo": "Route to {{name}}",
+    "summary": "{{distance}} · {{duration}} by car",
+    "noLocation": "Allow your location so the route can start from where you are.",
+    "allowLocation": "Use my location",
+    "error": "Could not draw the route. Check your connection and try again.",
+    "close": "Close route",
+    "openApp": "Open in my maps app",
+    "chargeNow": "Charge here"
   }
 }

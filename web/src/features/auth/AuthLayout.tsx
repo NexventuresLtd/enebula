@@ -7,6 +7,7 @@ import { Cable } from '../../components/Cable'
 import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { LegalLinks } from '../../components/LegalLinks'
 import { Logo } from '../../components/Logo'
+import { PoweredBy } from '../../components/PoweredBy'
 import { SkipLink } from '../../components/SkipLink'
 import { cn } from '../../lib/cn'
 
@@ -46,6 +47,7 @@ export function AuthLayout({ title, subtitle, notice, children, footer, hero = '
           </main>
           <footer className="pb-5">
             <LegalLinks className="justify-center" />
+            <PoweredBy className="mt-2" />
             <p className="sr-only">{t('app.name')}</p>
           </footer>
         </div>

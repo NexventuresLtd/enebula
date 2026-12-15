@@ -240,7 +240,8 @@ describe('Charge: refusals, by error code', () => {
     await enterPin()
     await userEvent.click(startButton())
     expect(await screen.findByText('Your balance is too low to charge. Please top up first.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Top up' })).toHaveAttribute('href', '/wallet/topup')
+    // every Top up link remembers this page, so the person comes back to charge after paying
+    for (const link of screen.getAllByRole('link', { name: 'Top up' })) expect(link.getAttribute('href')).toMatch(/^\/wallet\/topup\?next=%2Fcharge%2F/)
   })
 
   it.each([
