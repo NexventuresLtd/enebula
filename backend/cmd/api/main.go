@@ -111,22 +111,20 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, identity.Mount(svc)) // first: Require depends on it
+		mods := modules{identity: svc}
 
 		walletSvc, err := wallet.NewService(wallet.Options{Pool: pool, Clock: clock.Real})
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, wallet.Mount(walletSvc, rdb))
+		mods.wallet = walletSvc
 
 		paySvc, err := buildPayments(cfg, pool, rdb, walletSvc, logger)
 		if err != nil {
 			return err
 		}
-		if paySvc == nil {
-			mounts = append(mounts, payments.MountUnavailable())
-		} else {
-			mounts = append(mounts, payments.Mount(paySvc))
+		mods.payments = paySvc
+		if paySvc != nil {
 			// The worker stops (and is waited for) before the pool closes.
 			workerCtx, stopWorker := context.WithCancel(ctx)
 			var wg sync.WaitGroup
@@ -147,8 +145,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		mounts = append(mounts, stations.Mount(stationSvc), tariff.Mount(tariffSvc),
-			stations.MountPublic(stationSvc, geo.Detect(ctx, pool), rdb), qr.Mount(qrSvc, stationSvc, rdb))
+		mods.stations, mods.tariff, mods.geo, mods.qr = stationSvc, tariffSvc, geo.Detect(ctx, pool), qrSvc
 
 		// Charging sessions. The service is the gateway's SessionSink and
 		// sends its commands through the gateway (GatewayCommander); the
@@ -166,7 +163,8 @@ func run() error {
 			return err
 		}
 		defer sessionSvc.Close() // after its workers and the gateway stopped (defers run last-in first-out)
-		mounts = append(mounts, sessions.Mount(sessionSvc, rdb), receipts.Mount(receiptSvc))
+		mods.sessions, mods.receipts = sessionSvc, receiptSvc
+		mounts = apiMounts(mods, rdb)
 		gw := newGateway(cfg, pool, rdb, stationSvc, sessionSvc, logger)
 		gwRef.g = gw
 
@@ -213,6 +211,34 @@ func run() error {
 	}
 	logger.Info().Msg("api stopped")
 	return nil
+}
+
+// modules are the services whose routes the API serves.
+type modules struct {
+	identity *identity.Service
+	wallet   *wallet.Service
+	payments *payments.Service // nil: the payment routes answer 503 payments_unavailable
+	stations *stations.Service
+	tariff   *tariff.Service
+	geo      geo.Repo
+	qr       *qr.Service
+	sessions *sessions.Service
+	receipts *receipts.Service
+}
+
+// apiMounts lists every route module of the API, identity first (Require
+// depends on its middleware). TestEveryAuthenticatedRouteGoesThroughRequire
+// probes every route this returns.
+func apiMounts(m modules, rdb *redis.Client) []server.Mount {
+	out := []server.Mount{identity.Mount(m.identity), wallet.Mount(m.wallet, rdb)}
+	if m.payments == nil {
+		out = append(out, payments.MountUnavailable())
+	} else {
+		out = append(out, payments.Mount(m.payments))
+	}
+	return append(out, stations.Mount(m.stations), tariff.Mount(m.tariff),
+		stations.MountPublic(m.stations, m.geo, rdb), qr.Mount(m.qr, m.stations, rdb),
+		sessions.Mount(m.sessions, rdb), receipts.Mount(m.receipts))
 }
 
 // gatewayRef lets the sessions service (built first: it is the gateway's
