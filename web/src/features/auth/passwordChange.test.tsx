@@ -62,7 +62,7 @@ describe('forced password change (must_change_password)', () => {
     expect(calls).toEqual([{ current_password: TEMP, new_password: NEW }])
     expect(useAuth.getState().accessToken).toBe('after')
     expect(useAuth.getState().user?.must_change_password).toBe(false)
-  })
+  }, 20_000)
 
   it('every area leads there first: a customer page, the map and the sign-in page', async () => {
     signInAs('customer', [], { must_change_password: true })

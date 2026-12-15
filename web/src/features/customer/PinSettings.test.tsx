@@ -150,7 +150,7 @@ describe('PinSettings: change PIN', () => {
     await userEvent.type(field('New PIN'), '2222')
     await userEvent.type(field('Confirm new PIN'), '2222')
     await userEvent.click(screen.getByRole('button', { name: 'Save PIN' }))
-    expect((await screen.findByText('Your wallet is locked after 3 wrong PINs. Top up to unlock it.')).closest('[role="alert"]')).not.toBeNull()
+    expect((await screen.findByText('Your wallet is locked after 3 wrong PINs. Try again later, or contact support at info@enebularw.com.')).closest('[role="alert"]')).not.toBeNull()
   })
 
   it('is translated', async () => {
