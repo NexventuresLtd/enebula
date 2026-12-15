@@ -21,7 +21,7 @@ type sessionView struct {
 	CostRWF     int64         `json:"cost_rwf"`
 	PowerW      int64         `json:"power_w"`
 	PricePerKWh int64         `json:"price_per_kwh_rwf"`
-	Wallet      walletView    `json:"wallet"`
+	Wallet      *walletView   `json:"wallet,omitempty"` // nil only in the staff form (Resource)
 	StopReason  *string       `json:"stop_reason"`
 	Stoppable   bool          `json:"stoppable"`
 	ReceiptID   *uuid.UUID    `json:"receipt_id"`
@@ -55,7 +55,7 @@ func view(s Session, now time.Time, available int64) sessionView {
 		CostRWF:     s.CostRWF,
 		PowerW:      s.PowerW,
 		PricePerKWh: s.Tariff.SellPerKWh,
-		Wallet:      walletView{AvailableRWF: available},
+		Wallet:      &walletView{AvailableRWF: available},
 		Stoppable:   s.State.Stoppable(),
 		ReceiptID:   s.ReceiptID,
 		Simulated:   s.Simulated,

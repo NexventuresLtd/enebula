@@ -199,8 +199,13 @@ func (s *Service) expireUnconfirmed(ctx context.Context, p Payment, orphan bool)
 	if err != nil || cur.Status != StatusPending {
 		return err
 	}
-	return db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
-		out, changed, err := s.applyTx(ctx, tx, p.Reference, StatusExpired, ApplyEvidence{Source: SourceReconcile, FailureCode: "unconfirmed"})
+	var (
+		out     Payment
+		changed bool
+	)
+	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		out, changed, err = s.applyTx(ctx, tx, p.Reference, StatusExpired, ApplyEvidence{Source: SourceReconcile, FailureCode: "unconfirmed"})
 		if err != nil || !changed || (out.ProviderRef != "" && !orphan) {
 			return err
 		}
@@ -212,4 +217,8 @@ func (s *Service) expireUnconfirmed(ctx context.Context, p Payment, orphan bool)
 			fmt.Sprintf("payment %s (%s, %s, %d RWF) expired unconfirmed after %s %s; check with the provider whether it was collected",
 				out.ID, out.Reference, out.Channel, out.AmountRWF, UnansweredExpiry, why))
 	})
+	if err == nil && changed {
+		s.statusChanged(out)
+	}
+	return err
 }

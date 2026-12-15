@@ -42,6 +42,12 @@ type Options struct {
 	// The session limits (minutes, Wh) come from the tariff snapshot.
 	Cfg    config.Config
 	Logger *zerolog.Logger
+	// OnChange is told a session's id after every committed change of its
+	// state, energy or cost (Task 16: the realtime session.updated event).
+	// It runs on the caller's goroutine, sometimes inside a gateway
+	// callback, so it must not block or do I/O: it should only queue the
+	// id. nil means nobody listens.
+	OnChange func(sessionID uuid.UUID)
 }
 
 // cmdGrace is added to the gateway's own command timeout for the context a
@@ -63,6 +69,7 @@ type Service struct {
 	clock  clock.Clock
 	cfg    config.Config
 	log    zerolog.Logger
+	onChng func(sessionID uuid.UUID)
 
 	base   context.Context
 	cancel context.CancelFunc
@@ -102,8 +109,8 @@ func NewService(o Options) (*Service, error) {
 		return nil, errors.New("sessions: InterruptedGrace and ReconcileInterval must be positive and LowBalanceStopRWF not negative")
 	}
 	s := &Service{pool: o.Pool, wallet: o.Wallet, qr: o.QR, cmd: o.Commander, resv: o.Reservations,
-		rcpt: o.Receipts, clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop(), stopping: map[uuid.UUID]bool{},
-		orphans: map[int]bool{}}
+		rcpt: o.Receipts, clock: o.Clock, cfg: o.Cfg, log: zerolog.Nop(), onChng: o.OnChange,
+		stopping: map[uuid.UUID]bool{}, orphans: map[int]bool{}}
 	if s.resv == nil {
 		s.resv = NoReservations{}
 	}
@@ -352,5 +359,8 @@ func (s *Service) fail(ctx context.Context, id uuid.UUID, from State, reason str
 		moved, err = s.failTx(ctx, tx, id, from, reason)
 		return err
 	})
+	if err == nil && moved {
+		s.changed(id)
+	}
 	return moved, err
 }

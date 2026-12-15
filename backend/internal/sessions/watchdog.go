@@ -139,6 +139,7 @@ func (s *Service) CheckLimits(ctx context.Context) (int, error) {
 			n++
 			return s.stoppedTx(ctx, tx, l, stop, r, at)
 		})
+		s.changedIf(id, err)
 		note(id, err)
 	}
 
@@ -174,6 +175,7 @@ func (s *Service) CheckLimits(ctx context.Context) (int, error) {
 			n++
 			return s.lostContact(ctx, tx, l)
 		})
+		s.changedIf(id, err)
 		note(id, err)
 	}
 

@@ -64,6 +64,10 @@ type paymentView struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// Resource renders p exactly as GET /payments/:id returns it to its owner
+// (the realtime payment.updated event's data).
+func Resource(p Payment) any { return view(p) }
+
 func view(p Payment) paymentView {
 	return paymentView{
 		ID: p.ID, Reference: p.Reference, Amount: p.AmountRWF, Currency: "RWF", Channel: p.Channel, Status: p.Status,

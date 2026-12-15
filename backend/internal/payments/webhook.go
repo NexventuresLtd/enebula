@@ -83,7 +83,12 @@ func (s *Service) handleWebhook(ctx context.Context, provider string, h http.Hea
 	if err != nil {
 		return webhookResult{}, err
 	}
+	var (
+		applied Payment
+		changed bool
+	)
 	err = db.WithTx(ctx, s.pool, func(tx pgx.Tx) error {
+		applied, changed = Payment{}, false
 		var claimID int64
 		err := tx.QueryRow(ctx, `INSERT INTO payment_webhooks (provider, event_id, event_type, reference, payload, received_at)
 			VALUES ($1, $2, $3, $4, $5::jsonb, $6) ON CONFLICT (event_id) DO NOTHING RETURNING id`,
@@ -95,7 +100,7 @@ func (s *Service) handleWebhook(ctx context.Context, provider string, h http.Hea
 		if err != nil {
 			return fmt.Errorf("payments: claiming webhook: %w", err)
 		}
-		p, changed, err := s.applyTx(ctx, tx, ev.Reference, ev.Status, ApplyEvidence{
+		p, ch, err := s.applyTx(ctx, tx, ev.Reference, ev.Status, ApplyEvidence{
 			Source: SourceWebhook, Provider: provider, ProviderRef: ev.ProviderRef,
 			AmountRWF: ev.AmountRWF, FailureCode: ev.FailureCode,
 		})
@@ -112,8 +117,9 @@ func (s *Service) handleWebhook(ctx context.Context, provider string, h http.Hea
 			return err // rolls the claim back: the redelivery will be processed
 		default:
 			res.Outcome, paymentID, res.PaymentID, res.Status = webhookNoChange, &p.ID, p.ID, p.Status
-			if changed {
+			if ch {
 				res.Outcome = webhookApplied
+				applied, changed = p, true
 			}
 		}
 		_, err = tx.Exec(ctx, `UPDATE payment_webhooks SET payment_id = $2, outcome = $3, processed_at = $4 WHERE id = $1`,
@@ -122,6 +128,9 @@ func (s *Service) handleWebhook(ctx context.Context, provider string, h http.Hea
 	})
 	if err != nil {
 		return webhookResult{EventID: ev.EventID}, err
+	}
+	if changed {
+		s.statusChanged(applied)
 	}
 	return res, nil
 }

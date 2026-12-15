@@ -111,6 +111,7 @@ func (s *Service) Authorize(ctx context.Context, in AuthorizeInput) (Session, er
 	if err != nil {
 		return Session{}, err
 	}
+	s.changed(id)
 	return s.load(ctx, s.pool, id)
 }
 

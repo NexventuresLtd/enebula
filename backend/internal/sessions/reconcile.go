@@ -79,6 +79,7 @@ func (s *Service) ReconcileInterrupted(ctx context.Context) (int, error) {
 			}
 			return err
 		})
+		s.changedIf(id, err)
 		note(id, err)
 	}
 
@@ -110,6 +111,7 @@ func (s *Service) ReconcileInterrupted(ctx context.Context) (int, error) {
 				n++
 				return alerts.Raise(ctx, tx, step.kind, sessionSubject(id), fmt.Sprintf(step.about, id))
 			})
+			s.changedIf(id, err)
 			note(id, err)
 		}
 	}

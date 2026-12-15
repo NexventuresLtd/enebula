@@ -13,7 +13,6 @@ import (
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/ratelimit"
 	"github.com/enebula/charge/internal/server"
-	"github.com/enebula/charge/internal/wallet"
 )
 
 // Start requests per customer: 10 per 10 minutes.
@@ -175,15 +174,7 @@ func (s *Service) respond(c fiber.Ctx, status int, userID, id uuid.UUID) error {
 }
 
 func (s *Service) available(c fiber.Ctx, userID uuid.UUID) (int64, error) {
-	walletID, err := wallet.WalletFor(c.Context(), s.pool, userID)
-	if err != nil {
-		return 0, err
-	}
-	b, err := s.wallet.Balance(c.Context(), walletID)
-	if err != nil {
-		return 0, err
-	}
-	return b.Available, nil
+	return s.availableFor(c.Context(), userID)
 }
 
 // fail renders a refusal; anything else goes to the error handler (500).
