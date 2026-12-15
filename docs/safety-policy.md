@@ -184,13 +184,16 @@ below, change the privacy text in every language too.
 | What | Deleted when | Setting (default) |
 |---|---|---|
 | `otp_codes` | consumed or expired, and the later of the consumed and expiry times is older than the window | `OTP_RETENTION` (24h) |
-| `refresh_tokens` | the whole token family is dead (each row expired or revoked, whichever came first) for longer than the window | `TOKEN_RETENTION` (720h, 30 days) |
+| `refresh_tokens` | the row expired or was revoked (whichever came first) longer ago than the window | `TOKEN_RETENTION` (720h, 30 days) |
 
 - A pass runs at start and then every `RETENTION_INTERVAL` (default 1h). A Postgres advisory lock means two
   processes never purge at once; a process that finds it held skips that pass.
-- Tokens go by whole family so reuse detection keeps working: a used or revoked token presented again, and a
-  family revoked by a concurrent reuse, stay detectable until the whole family has been dead for the window.
-  Nothing is deleted while any token of the family is still valid.
+- Tokens go row by row. A live row never matches. A used but unexpired row stays until it expires plus the window,
+  so the reuse window is unchanged. `revokeFamily` sets `revoked_at` on every unrevoked row of the family, so the
+  "family revoked" check keeps working inside the window. Rotated rows are never revoked, they only expire, so a
+  per-family rule would keep a daily-refreshing customer's old rows forever. The one behaviour lost: replaying a
+  token more than `TOKEN_RETENTION` past its expiry returns plain invalid instead of revoking the family
+  (accepted).
 - Each statement deletes at most 1000 rows, loops until a short batch, and a pass stops after 100 batches per
   statement (the next pass continues). One log line per pass reports counts only, never codes, phones or tokens.
 - Not purged, and an open policy item: `audit_logs`, the wallet ledger, receipts, payments and charger events.

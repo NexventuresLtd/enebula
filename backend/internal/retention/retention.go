@@ -6,11 +6,11 @@
 // Only otp_codes and refresh_tokens are touched. The wallet ledger, receipts,
 // audit_logs, payments and charger events are NOT purged here.
 //
-// Refresh tokens are purged by whole family: a row goes only when every row of
-// its family has been dead (expired, or revoked, whichever came first) for
-// longer than the window. Inside the window the whole family stays, so the
-// reuse detection (a used or revoked token presented again revokes its family,
-// and a revoked family stays dead) keeps working. Nothing references
+// Refresh tokens are purged per row, TOKEN_RETENTION after the row expired or
+// was revoked (whichever came first). Live rows never match, and inside the
+// window every row stays, so reuse detection is unchanged; the only loss is
+// that replaying a token more than the window past its expiry is plain
+// invalid instead of revoking its family. Nothing references
 // otp_codes or refresh_tokens by foreign key, so there is nothing to cascade.
 package retention
 
@@ -83,18 +83,18 @@ DELETE FROM otp_codes WHERE id IN (
     WHERE GREATEST(expires_at, COALESCE(consumed_at, expires_at)) < $1
     ORDER BY id LIMIT $2)`
 
-// Refresh tokens: a row is dead at LEAST(expires_at, revoked_at); delete only
-// when no row of the family (itself included) is dead for less than the window
-// or still alive.
+// Refresh tokens, per row: a row is dead at LEAST(expires_at, revoked_at) and
+// goes TOKEN_RETENTION after that. A live row never matches. A used but
+// unexpired row stays until it expires plus the window (the reuse window is
+// unchanged), and revokeFamily revokes every unrevoked row of a family, so the
+// "family revoked" check keeps working inside the window. Rotated rows are
+// never revoked, they only expire, so a per-family rule would keep them forever
+// for any customer who keeps refreshing.
 const purgeTokens = `
 DELETE FROM refresh_tokens WHERE id IN (
-    SELECT t.id FROM refresh_tokens t
-    WHERE LEAST(t.expires_at, COALESCE(t.revoked_at, t.expires_at)) < $1
-      AND NOT EXISTS (
-          SELECT 1 FROM refresh_tokens s
-          WHERE s.family_id = t.family_id
-            AND LEAST(s.expires_at, COALESCE(s.revoked_at, s.expires_at)) >= $1)
-    ORDER BY t.id LIMIT $2)`
+    SELECT id FROM refresh_tokens
+    WHERE LEAST(expires_at, COALESCE(revoked_at, expires_at)) < $1
+    ORDER BY id LIMIT $2)`
 
 // Purge runs one pass and logs one line with the counts. It is idempotent.
 // An error in one statement is logged and the next statement still runs.
@@ -112,6 +112,11 @@ func (s *Service) Purge(ctx context.Context) Result {
 	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, lockKey).Scan(&locked); err != nil {
 		conn.Release()
 		res.Errors++
+		if ctx.Err() == nil {
+			s.o.Logger.Warn().Msg("retention: could not take the advisory lock")
+		}
+		s.o.Logger.Warn().Int("otp_codes_deleted", 0).Int("refresh_tokens_deleted", 0).
+			Int("errors", res.Errors).Msg("retention purge finished")
 		return res
 	}
 	if !locked {

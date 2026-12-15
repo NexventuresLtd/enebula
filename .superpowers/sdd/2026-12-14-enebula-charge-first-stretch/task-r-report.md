@@ -12,3 +12,9 @@ Tests: retention (boundaries both sides, valid rows kept, family rules, batch an
 Note: implementation was written before the tests (not strict failing-first).
 
 Pre-existing failure: cmd/migrate TestRun_StatusDownUp hardcodes version 14 but base has 15 migrations; unrelated to this task.
+
+## Fix round 1 (R114: per-row token purge)
+Whole-family rule replaced by per-row deletion (LEAST(expires_at, revoked_at) < cutoff). Verified against identity/service.go Refresh/revokeFamily: live rows never match; used-but-unexpired rows stay until expiry + window; revokeFamily revokes every unrevoked row so the family-revoked check holds inside the window; lost behaviour (replay beyond the window is plain invalid) documented in docs/safety-policy.md. Also: a Warn is logged when pg_try_advisory_lock errors, and the summary line is still emitted.
+Tests (written first, both failed before the change): TestPurge_TokensBoundaryPerRow (old row deleted, live row kept in the same family), TestPurge_RotatedChainKeepsOnlyLiveAndInWindowRows.
+Command: go test -race -count=1 ./internal/retention ./internal/identity ./internal/config ./cmd/api (with ENEBULA_TEST_ADMIN_URL sourced), gofmt -d ., go vet ./...
+Result: retention, identity, config, cmd/api all ok (-race).

@@ -92,7 +92,7 @@ func TestPurge_OTPBoundaryBothSides(t *testing.T) {
 	assert.Zero(t, again.OTPCodes, "idempotent")
 }
 
-func TestPurge_TokensBoundaryAndFamilies(t *testing.T) {
+func TestPurge_TokensBoundaryPerRow(t *testing.T) {
 	e := newEnv(t)
 	u := e.user()
 	cut := t0.Add(-tokenKeep)
@@ -106,7 +106,7 @@ func TestPurge_TokensBoundaryAndFamilies(t *testing.T) {
 	e.token(u, uuid.New(), t0.Add(24*time.Hour), ptr(cut.Add(time.Second)))
 	// Still valid: kept.
 	e.token(u, uuid.New(), t0.Add(time.Hour), nil)
-	// Family with an old dead token and a live one: nothing deleted (family still tracked).
+	// Family with an old dead token and a live one: the old row goes, the live row stays.
 	live := uuid.New()
 	e.token(u, live, cut.Add(-time.Hour), nil)
 	e.token(u, live, t0.Add(time.Hour), nil)
@@ -114,15 +114,34 @@ func TestPurge_TokensBoundaryAndFamilies(t *testing.T) {
 	dead := uuid.New()
 	e.token(u, dead, cut.Add(-time.Hour), nil)
 	e.token(u, dead, cut.Add(-2*time.Hour), ptr(cut.Add(-3*time.Hour)))
-	// Family with one old and one dead only just inside the window: kept whole.
+	// Family with one old and one dead only just inside the window: only the old row goes.
 	mixed := uuid.New()
 	e.token(u, mixed, cut.Add(-time.Hour), nil)
 	e.token(u, mixed, cut.Add(time.Hour), nil)
 
 	res := e.svc.Purge(context.Background())
-	assert.Equal(t, 4, res.RefreshTokens)
-	assert.Equal(t, 7, e.count("refresh_tokens"))
+	assert.Equal(t, 6, res.RefreshTokens)
+	assert.Equal(t, 5, e.count("refresh_tokens"))
 	assert.Zero(t, e.svc.Purge(context.Background()).RefreshTokens)
+}
+
+// A customer who refreshes daily: every rotated row is used, never revoked,
+// and only expires. Old rotated rows must go even though the family is live.
+func TestPurge_RotatedChainKeepsOnlyLiveAndInWindowRows(t *testing.T) {
+	e := newEnv(t)
+	u := e.user()
+	fam := uuid.New()
+	for i := 1; i <= 10; i++ { // expired 40..49 days ago
+		e.token(u, fam, t0.Add(-time.Duration(30+i)*24*time.Hour), nil)
+	}
+	e.token(u, fam, t0.Add(-10*24*time.Hour), nil) // expired 10 days ago, used: reuse window, kept
+	e.token(u, fam, t0.Add(30*24*time.Hour), nil)  // live
+	_, err := e.pool.Exec(context.Background(), `UPDATE refresh_tokens SET used_at = expires_at - interval '30 days' WHERE expires_at < $1`, t0)
+	require.NoError(t, err)
+
+	res := e.svc.Purge(context.Background())
+	assert.Equal(t, 10, res.RefreshTokens)
+	assert.Equal(t, 2, e.count("refresh_tokens"))
 }
 
 func TestPurge_NeverDeletesValidRows(t *testing.T) {
