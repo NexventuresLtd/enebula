@@ -25,6 +25,7 @@ import (
 	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
 	"github.com/enebula/charge/internal/ocpp"
+	"github.com/enebula/charge/internal/partner"
 	"github.com/enebula/charge/internal/payments"
 	"github.com/enebula/charge/internal/payments/intouchpay"
 	"github.com/enebula/charge/internal/payments/nexpay"
@@ -171,6 +172,13 @@ func run() error {
 			return err
 		}
 		mounts = append(mounts, admin.Mount(adminSvc))
+
+		partnerSvc, err := partner.NewService(partner.Options{Pool: pool, Clock: clock.Real, Stations: stationSvc,
+			OfflineAfter: cfg.OfflineAfter})
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, partner.Mount(partnerSvc))
 
 		hub, err := realtime.NewHub(realtime.Options{
 			Access: realtime.DBAccess{Identity: svc, Sessions: sessionSvc, Stations: stationSvc, OfflineAfter: cfg.OfflineAfter},
