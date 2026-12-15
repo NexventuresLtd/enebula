@@ -135,12 +135,12 @@ describe('StationDetail', () => {
     expect(within(second).queryByText('Simulated')).toBeNull()
   })
 
-  it('header: name, operator; and the actions: Charge here → scan route, Directions in a new tab, support email', async () => {
+  it('header: name, operator; and the actions: Charge here → charge flow, Directions in a new tab, support email', async () => {
     const station = makeStation({ name: 'Dove Hotel Kigali', operator: 'Dove Hotel', lat: -1.9441, lng: 30.0619 })
     await openDetail(station)
     expect(screen.getByRole('heading', { level: 1, name: 'Dove Hotel Kigali' })).toBeInTheDocument()
     expect(screen.getAllByText(/Dove Hotel/).length).toBeGreaterThan(1)
-    expect(screen.getByRole('link', { name: /Charge here/ })).toHaveAttribute('href', '/scan')
+    expect(screen.getByRole('link', { name: /Charge here/ })).toHaveAttribute('href', `/stations/${station.id}/charge`)
     const directions = screen.getByRole('link', { name: /Directions to Dove Hotel Kigali/ })
     expect(directions).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=-1.9441,30.0619')
     expect(directions).toHaveAttribute('rel', 'noopener noreferrer')

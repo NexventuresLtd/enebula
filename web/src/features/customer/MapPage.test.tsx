@@ -131,7 +131,7 @@ describe('useGeolocation.denied_fallsBackAndShowsBanner', () => {
     expect(screen.getByText(/In name order/)).toBeInTheDocument()
     expect(screen.queryByText(/away/)).toBeNull()
     // not blocking: the list is there and search still works
-    expect(screen.getByRole('link', { name: 'Dove Hotel Kigali' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Dove Hotel Kigali' })).toBeInTheDocument()
     const user = userEvent.setup()
     await user.type(screen.getByRole('searchbox', { name: 'Search by name or address' }), 'dove')
     await waitFor(() => expect(lastUrl(urls).searchParams.get('q')).toBe('dove'))
@@ -183,7 +183,7 @@ describe('MapPage: map', () => {
     await openMap()
     expect(await screen.findByRole('region', { name: /Map of charging stations\. The list shows the same stations\./ })).toBeInTheDocument()
     await count(1)
-    expect(screen.getAllByRole('link', { name: 'Dove Hotel Kigali' }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('heading', { name: 'Dove Hotel Kigali' }).length).toBeGreaterThan(0)
   })
 
   it('clusterWhenManyStations: many nearby stations become one numbered cluster, not 40 pins', async () => {
@@ -213,15 +213,26 @@ describe('MapPage: map', () => {
     for (const p of pins) expect(p.querySelectorAll('svg path').length).toBeGreaterThanOrEqual(2) // plus a glyph
   })
 
-  it('choosing a pin selects its station: the card is marked and the phone panel shows it', async () => {
+  it('R107: tapping a pin goes straight to the charge flow for that station, not to the details page', async () => {
+    const station = makeStation({ name: 'Dove Hotel Kigali' })
+    serve([station])
+    server.use(http.get(`*/api/v1/stations/${station.id}`, () => apiOk(station)))
+    const { router } = await openMap()
+    await waitFor(() => expect(document.querySelectorAll('.ebc-marker').length).toBe(1))
+    fireEvent.click(document.querySelector('.ebc-marker')!)
+    await waitFor(() => expect(router.state.location.pathname).not.toBe('/'))
+    expect(router.state.location.pathname).toMatch(new RegExp(`^/(stations/${station.id}/charge|signin)$`))
+  })
+
+  it('R107: the card has a primary Charge here and an explicit Details; the name is not a link to the details', async () => {
     const station = makeStation({ name: 'Dove Hotel Kigali' })
     serve([station])
     await openMap()
-    await waitFor(() => expect(document.querySelectorAll('.ebc-marker').length).toBe(1))
-    fireEvent.click(document.querySelector('.ebc-marker')!)
-    const panel = await screen.findByRole('group', { name: 'Selected station' })
-    expect(within(panel).getByRole('link', { name: 'Dove Hotel Kigali' })).toBeInTheDocument()
-    expect(document.querySelector(`[data-station-id="${station.id}"][aria-current="true"]`)).not.toBeNull()
+    await screen.findAllByText('Dove Hotel Kigali')
+    const card = document.querySelector(`[data-station-id="${station.id}"]`) as HTMLElement
+    expect(within(card).getByRole('link', { name: 'Charge here' })).toHaveAttribute('href', `/stations/${station.id}/charge`)
+    expect(within(card).getByRole('link', { name: 'Details' })).toHaveAttribute('href', `/stations/${station.id}`)
+    expect(within(card).queryByRole('link', { name: 'Dove Hotel Kigali' })).toBeNull()
   })
 
   it('"Show on map" switches a phone from the list to the map with that station selected', async () => {
@@ -278,7 +289,7 @@ describe('MapPage: markers are not rebuilt by unrelated re-renders', () => {
     await waitFor(() => expect(urls.length).toBe(2))
     await count(3)
     // selecting a station re-renders every pin's props
-    fireEvent.click(document.querySelector('.ebc-marker')!)
+    await user.click(screen.getAllByRole('button', { name: 'Show on map' })[0]!)
     await screen.findByRole('group', { name: 'Selected station' })
     // a poll answers with equal data
     const polls = urls.length
@@ -369,7 +380,7 @@ describe('MapPage: a failed refresh is not silent', () => {
     await vi.advanceTimersByTimeAsync(30_500)
     const note = await screen.findByText("Couldn't refresh — showing the last known status (updated 12:00).")
     expect(note.closest('[aria-live="polite"]')).not.toBeNull()
-    expect(screen.getAllByRole('link', { name: 'Dove Hotel Kigali' }).length).toBeGreaterThan(0) // the list is still usable
+    expect(screen.getAllByRole('heading', { name: 'Dove Hotel Kigali' }).length).toBeGreaterThan(0) // the list is still usable
     expect(screen.queryByText('Could not load the stations.')).toBeNull() // not the blocking error
 
     fail = false

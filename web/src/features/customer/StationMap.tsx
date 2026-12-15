@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css'
 import 'react-leaflet-cluster/dist/assets/MarkerCluster.css'
 import './map.css'
 import './leafletIcons'
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import L from 'leaflet'
 import { AttributionControl, MapContainer, Marker, TileLayer, ZoomControl, useMap } from 'react-leaflet'
@@ -11,7 +11,7 @@ import { Button } from '../../components/Button'
 import { useTranslation } from './i18n'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { MapLayerSwitch } from './MapLayerSwitch'
-import { OSM_TILE_URL, configuredSatelliteAttribution, readLayer, satelliteTileUrl, saveLayer, type MapLayer } from './mapLayers'
+import { OSM_TILE_URL, TILE_ERROR_LIMIT, nextTileErrors, configuredSatelliteAttribution, readLayer, satelliteTileUrl, saveLayer, type MapLayer } from './mapLayers'
 import { mapTestAttributes } from './mapTestAttributes'
 import { clusterIcon, markerIcon, userIcon } from './markerIcons'
 import { stationState } from './stationFormat'
@@ -33,9 +33,6 @@ function satelliteCredit(t: TFunction): string {
 
 /** Leaflet's credit, with its tooltip in the person's language (the name itself is a name). */
 const leafletCredit = (title: string) => `<a href="https://leafletjs.com" title="${escapeAttr(title)}" target="_blank" rel="noopener noreferrer">Leaflet</a>`
-
-/** Tile load failures on the active base layer after which the person is told, once per layer session. */
-const TILE_ERROR_LIMIT = 3
 
 const ZOOM_NEAR = 13 // around the person
 const ZOOM_AREA = 12 // around the default centre
@@ -139,7 +136,11 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
 
   // Tile failures on the active layer. The count belongs to one layer session: choosing a layer starts it again.
   const [tileErrors, setTileErrors] = useState(0)
-  const tileEvents = useMemo(() => ({ tileerror: () => setTileErrors((n) => n + 1) }), [])
+  const tileEvents = useMemo(
+    () => ({ tileerror: () => setTileErrors((n) => nextTileErrors(n, 'error')), tileload: () => setTileErrors((n) => nextTileErrors(n, 'load')) }),
+    [],
+  )
+  const mapRadio = useRef<HTMLInputElement>(null)
   const chooseLayer = (next: MapLayer) => {
     setLayer(next)
     setTileErrors(0)
@@ -178,14 +179,19 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
         <ViewportController center={center} stations={stations} selectedId={selectedId} fitToken={fitToken} hasUser={!!user} />
       </MapContainer>
       {/* Above Leaflet's controls (z-index up to 1000), on the side away from the zoom buttons. */}
-      <MapLayerSwitch value={layer} onChange={chooseLayer} className="absolute top-3 right-3 z-[1100]" />
+      <MapLayerSwitch radioRef={{ map: mapRadio }} value={layer} onChange={chooseLayer} className="absolute top-3 right-3 z-[1100]" />
       {/* Told, not forced: after a few failed tiles a polite notice offers the standard map; nothing switches by itself. */}
       <div role="status" aria-live="polite" className="pointer-events-none absolute inset-x-3 bottom-16 z-[1100]">
         {tileErrors >= TILE_ERROR_LIMIT && (
           <div className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-warning-600/30 bg-warning-50 px-3 py-2 text-sm text-warning-800 shadow-md">
             <p className="min-w-0 flex-[1_1_12rem]">{t(layer === 'satellite' ? 'map.tilesFailedSatellite' : 'map.tilesFailedMap')}</p>
             {layer === 'satellite' && (
-              <Button variant="outline" className="text-sm" onClick={() => chooseLayer('map')}>
+              <Button variant="outline" className="text-sm" onClick={() => {
+                  // The button disappears with the notice: hand focus to the Map radio first.
+                  mapRadio.current?.focus()
+                  chooseLayer('map')
+                }}
+              >
                 {t('map.useStandardMap')}
               </Button>
             )}

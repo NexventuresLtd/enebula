@@ -7,7 +7,6 @@ import { PartnerShell } from '../components/PartnerShell'
 import { LoadingBlock } from '../components/Skeleton'
 import SignIn from '../features/auth/SignIn'
 import StaffSignIn from '../features/auth/StaffSignIn'
-import Account from '../features/customer/Account'
 import { LegalLayout } from '../legal/LegalLayout'
 import { AppRoot } from './AppRoot'
 import { PublicOnly, RequireArea, RequirePermission } from './guards'
@@ -26,6 +25,9 @@ const Charge = lazy(() => import('../features/customer/Charge'))
 const StationCharge = lazy(() => import('../features/customer/StationCharge'))
 // The live session and the receipt are their own chunks, fetched when a session or receipt is opened.
 const LiveSession = lazy(() => import('../features/customer/LiveSession'))
+const Account = lazy(() => import('../features/customer/Account'))
+const Receipt = lazy(() => import('../features/customer/Receipt'))
+const History = lazy(() => import('../features/customer/History'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
 const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
@@ -81,9 +83,9 @@ export const routes: RouteObject[] = [
               { path: 'charge/:connectorId', element: page(<Charge />) },
               { path: 'stations/:id/charge', element: page(<StationCharge />) },
               { path: 'session/:id', element: page(<LiveSession />) },
-              { path: 'receipts/:id', element: soon('pages.receipt') },
-              { path: 'history', element: soon('pages.history') },
-              { path: 'account', element: <Account /> },
+              { path: 'receipts/:id', element: page(<Receipt />) },
+              { path: 'history', element: page(<History />) },
+              { path: 'account', element: page(<Account />) },
             ],
           },
         ],

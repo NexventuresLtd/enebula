@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from './i18n'
 import { Button } from '../../components/Button'
 import { MapIcon } from '../../components/icons'
@@ -10,6 +10,7 @@ import { FilterSheet } from './FilterSheet'
 import { FilterIcon, ListIcon, LocateIcon, SearchIcon } from './icons'
 import { LocationBanner } from './LocationBanner'
 import { MapSlot } from './MapSlot'
+import { stationChargePath } from './paths'
 import { StaleNote } from './StaleNote'
 import { StationCard } from './StationCard'
 import { StationList } from './StationList'
@@ -40,6 +41,7 @@ type View = 'map' | 'list'
 export default function MapPage() {
   const { t } = useTranslation()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const filters = useMemo(() => parseFilters(searchParams), [searchParams])
 
   const geo = useGeolocation()
@@ -64,6 +66,9 @@ export default function MapPage() {
     applyFilters(DEFAULT_FILTERS)
     setSheetOpen(false)
   }, [setText, applyFilters])
+
+  // R107: a tap on a pin goes straight to the charge flow for that station (Details is its own button).
+  const openCharge = useCallback((id: string) => navigate(stationChargePath(id)), [navigate])
 
   const showOnMap = useCallback((id: string) => {
     setSelectedId(id)
@@ -186,7 +191,7 @@ export default function MapPage() {
             center={coords ?? fallbackCenter}
             user={coords}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={openCharge}
             fitToken={fitToken}
           />
         </div>

@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type RefObject } from 'react'
 import { cn } from '../../lib/cn'
 import { useTranslation } from './i18n'
 import type { MapLayer } from './mapLayers'
@@ -13,7 +13,18 @@ const LAYERS: { value: MapLayer; label: string }[] = [
  * buttons, so the arrow keys move between them and a screen reader announces
  * "Map, radio button, 1 of 2". Each segment is at least 44 px tall and wide.
  */
-export function MapLayerSwitch({ value, onChange, className }: { value: MapLayer; onChange: (layer: MapLayer) => void; className?: string }) {
+export function MapLayerSwitch({
+  value,
+  onChange,
+  className,
+  radioRef,
+}: {
+  value: MapLayer
+  onChange: (layer: MapLayer) => void
+  className?: string
+  /** Lets the page move focus to a segment (when the notice that held focus goes away). */
+  radioRef?: Partial<Record<MapLayer, RefObject<HTMLInputElement | null>>>
+}) {
   const { t } = useTranslation()
   const name = useId()
   return (
@@ -29,7 +40,7 @@ export function MapLayerSwitch({ value, onChange, className }: { value: MapLayer
               'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-brand-600',
             )}
           >
-            <input type="radio" name={name} value={layer} checked={value === layer} onChange={() => onChange(layer)} className="sr-only" />
+            <input ref={radioRef?.[layer]} type="radio" name={name} value={layer} checked={value === layer} onChange={() => onChange(layer)} className="sr-only" />
             {t(label)}
           </label>
         ))}

@@ -35,7 +35,7 @@ describe('StationCard', () => {
 
     const card = screen.getByRole('article', { name: 'Dove Hotel Kigali' })
     const c = within(card)
-    expect(c.getByRole('link', { name: 'Dove Hotel Kigali' })).toHaveAttribute('href', `/stations/${station.id}`) // name
+    expect(c.getByRole('heading', { name: 'Dove Hotel Kigali' })).toBeInTheDocument() // name (not a link: Details is its own button)
     expect(c.getByText('KG 7 Ave, Kigali')).toBeInTheDocument() // location
     expect(c.getByText('1.2 km away')).toBeInTheDocument() // distance
     expect(c.getByText('1 of 2 available')).toBeInTheDocument() // available connectors

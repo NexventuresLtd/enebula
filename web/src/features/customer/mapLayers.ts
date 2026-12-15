@@ -77,3 +77,15 @@ export function saveLayer(layer: MapLayer): void {
     // private mode: the choice lasts until the page is closed
   }
 }
+
+/** Tile failures on the active base layer after which the person is told. */
+export const TILE_ERROR_LIMIT = 3
+
+/**
+ * The failed-tile count after one more tile event. A load clears it (tiles are
+ * arriving, so the notice has no reason to stay); failures stop counting at the
+ * limit, so an endless run of errors changes nothing (and re-renders nothing).
+ */
+export function nextTileErrors(count: number, event: 'error' | 'load'): number {
+  return event === 'load' ? 0 : Math.min(count + 1, TILE_ERROR_LIMIT)
+}

@@ -14,6 +14,7 @@ import { safeImageUrl } from '../../lib/safeUrl'
 import { LEGAL_CONTACT_EMAIL } from '../../legal/meta'
 import { AmenityChips } from './AmenityChips'
 import { ConnectorRow } from './ConnectorRow'
+import { stationChargePath } from './paths'
 import { ArrowLeftIcon, DirectionsIcon } from './icons'
 import { OpeningHours } from './OpeningHours'
 import { StaleNote } from './StaleNote'
@@ -86,7 +87,7 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
       )}
 
       <div className="space-y-2">
-        <ButtonLink to="/scan" block>
+        <ButtonLink to={stationChargePath(station.id)} block>
           <ScanIcon className="size-5" />
           {t('station.chargeHere')}
         </ButtonLink>

@@ -3,6 +3,8 @@ import {
   DEFAULT_SATELLITE_TILE_URL,
   MAP_LAYER_KEY,
   OSM_TILE_URL,
+  TILE_ERROR_LIMIT,
+  nextTileErrors,
   configuredSatelliteAttribution,
   isMapLayer,
   readLayer,
@@ -111,5 +113,15 @@ describe('mapLayers', () => {
       expect(readLayer()).toBe('map')
       expect(() => saveLayer('satellite')).not.toThrow()
     })
+  })
+})
+
+describe('nextTileErrors', () => {
+  it('counts failures, stops at the limit and is cleared by a load', () => {
+    let n = 0
+    for (let i = 0; i < 50; i++) n = nextTileErrors(n, 'error')
+    expect(n).toBe(TILE_ERROR_LIMIT)
+    expect(nextTileErrors(n, 'load')).toBe(0)
+    expect(nextTileErrors(0, 'load')).toBe(0)
   })
 })

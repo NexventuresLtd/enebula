@@ -239,6 +239,7 @@ describe('tiles that fail to load', () => {
 
     await userEvent.click(button)
     expect(radio('Map')).toBeChecked()
+    expect(radio('Map')).toHaveFocus() // the button is gone; focus did not fall to the page
     expect(localStorage.getItem(MAP_LAYER_KEY)).toBe('map')
     expect(screen.queryByText('Satellite images could not be loaded.')).toBeNull()
     await waitFor(() => expect(attribution()).toHaveTextContent('© OpenStreetMap contributors'))
@@ -297,6 +298,27 @@ describe('tiles that fail to load', () => {
   })
 })
 
+describe('tile notice: reset and cap', () => {
+  async function onSatellite() {
+    serve([makeStation()])
+    await openMap()
+    await userEvent.click(radio('Satellite'))
+    await waitFor(() => expect(attribution()).toHaveTextContent('Esri'))
+    await waitFor(() => expect(document.querySelectorAll('.leaflet-tile-pane img').length).toBeGreaterThan(0))
+    return document.querySelector('.leaflet-tile-pane img') as HTMLImageElement
+  }
+
+  it('a tile that loads clears the notice and the count starts again', async () => {
+    const tile = await onSatellite()
+    for (let i = 0; i < 3; i++) await act(async () => void tile.dispatchEvent(new Event('error')))
+    expect(await screen.findByText('Satellite images could not be loaded.')).toBeInTheDocument()
+    await act(async () => void tile.dispatchEvent(new Event('load')))
+    await waitFor(() => expect(screen.queryByText('Satellite images could not be loaded.')).toBeNull())
+    for (let i = 0; i < 2; i++) await act(async () => void tile.dispatchEvent(new Event('error')))
+    expect(screen.queryByText('Satellite images could not be loaded.')).toBeNull() // 2 since the load, not 5
+  })
+})
+
 describe('configuration warnings', () => {
   it('a bad VITE_SATELLITE_TILE_URL is reported once even though the map renders many times', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -311,6 +333,6 @@ describe('configuration warnings', () => {
     await userEvent.click(radio('Map'))
     await userEvent.click(radio('Satellite'))
     const ours = warn.mock.calls.filter((c) => String(c[0]).includes('VITE_SATELLITE_TILE_URL'))
-    expect(ours.length).toBeLessThanOrEqual(1)
+    expect(ours.length).toBe(1)
   })
 })

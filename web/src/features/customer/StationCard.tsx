@@ -1,10 +1,10 @@
 import { useId } from 'react'
-import { Link } from 'react-router'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink, focusRing } from '../../components/Button'
 import { cn } from '../../lib/cn'
 import { AmenityChips } from './AmenityChips'
+import { stationChargePath, stationPath } from './paths'
 import { StatusBadge } from './StatusBadge'
 import {
   countAvailable,
@@ -61,9 +61,7 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Heading id={nameId} className="text-base font-semibold text-navy-900">
-            <Link to={`/stations/${station.id}`} className={cn('rounded hover:underline', focusRing)}>
-              {station.name}
-            </Link>
+            {station.name}
           </Heading>
           <p className="text-sm text-slate-600">{station.address}</p>
           {distance && <p className="tabular text-sm font-medium text-slate-800">{t('station.away', { distance })}</p>}
@@ -111,7 +109,11 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <ButtonLink to={`/stations/${station.id}`} variant="outline" size="sm">
+        {/* R107: the card leads to charging; the details page opens only from the explicit Details button. */}
+        <ButtonLink to={stationChargePath(station.id)} size="sm">
+          {t('station.chargeHere')}
+        </ButtonLink>
+        <ButtonLink to={stationPath(station.id)} variant="outline" size="sm">
           {t('station.details')}
         </ButtonLink>
         {directions && (

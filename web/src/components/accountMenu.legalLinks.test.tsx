@@ -39,7 +39,7 @@ describe('signed-in account menu links to the legal pages', () => {
     const user = userEvent.setup()
     const { router } = renderApp('/account')
     const main = await screen.findByRole('main')
-    expect(within(main).getByRole('link', { name: 'Terms & Conditions' })).toHaveAttribute('href', '/terms')
+    expect(await within(main).findByRole('link', { name: 'Terms & Conditions' })).toHaveAttribute('href', '/terms')
     expect(within(main).getByText('+25078*****56')).toBeInTheDocument()
     await user.click(within(main).getByRole('button', { name: 'Sign out' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/signin'))

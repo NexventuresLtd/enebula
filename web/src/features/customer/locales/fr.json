@@ -85,7 +85,7 @@
     "directionsTo": "Itinéraire vers {{name}} (s'ouvre dans un nouvel onglet)",
     "openMapsApp": "Ouvrir dans l'application de cartes",
     "chargeHere": "Recharger ici",
-    "chargeHint": "Scannez le code QR de la borne pour commencer.",
+    "chargeHint": "Choisissez un connecteur, puis saisissez votre code PIN. Si la borne le demande, scannez son code QR.",
     "connectors": "Connecteurs",
     "connectorNo": "Connecteur {{number}}",
     "unconfirmedNote": "La disponibilité n'est confirmée que lorsque la borne la signale.",
@@ -368,5 +368,40 @@
       "start_timeout": "La borne n’a pas répondu à temps",
       "other": "Session terminée"
     }
+  },
+  "receipt": {
+    "station": "Station",
+    "connector": "Connecteur",
+    "customer": "Client",
+    "started": "Début",
+    "ended": "Fin",
+    "duration": "Durée",
+    "energy": "Énergie",
+    "unitPrice": "Prix par kWh",
+    "subtotal": "Sous-total",
+    "vat": "TVA ({{rate}})",
+    "total": "Total",
+    "method": "Moyen de paiement",
+    "prepaidWallet": "Portefeuille prépayé",
+    "reference": "Référence du paiement",
+    "notEbm": "Ce reçu n’est pas une facture fiscale EBM.",
+    "downloadPdf": "Télécharger le PDF",
+    "preparingPdf": "Préparation du PDF…",
+    "pdfUnavailable": "Nous ne pouvons pas préparer le PDF pour le moment. Veuillez réessayer dans un instant.",
+    "notFound": "Nous n’avons pas trouvé ce reçu.",
+    "loadFailed": "Impossible de charger ce reçu."
+  },
+  "history": {
+    "listLabel": "Sessions de recharge",
+    "empty": "Aucune recharge pour le moment.",
+    "details": "Détails de la session",
+    "receipt": "Reçu",
+    "loadFailed": "Impossible de charger vos sessions de recharge."
+  },
+  "account": {
+    "shortcuts": "Portefeuille et recharge",
+    "walletLink": "Portefeuille et recharge",
+    "pinLink": "Code PIN du portefeuille",
+    "historyLink": "Historique et reçus"
   }
 }

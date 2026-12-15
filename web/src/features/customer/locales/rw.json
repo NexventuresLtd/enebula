@@ -85,7 +85,7 @@
     "directionsTo": "Inzira igana kuri {{name}} (ifungurwa mu rupapuro rushya)",
     "openMapsApp": "Fungura muri porogaramu y'amakarita",
     "chargeHere": "Shyiramo umuriro hano",
-    "chargeHint": "Sikana QR code iri ku mashini kugira ngo utangire.",
+    "chargeHint": "Hitamo icyuma, hanyuma winjize PIN yawe. Imashini nibisaba, sikana QR code iriho.",
     "connectors": "Ibyuma",
     "connectorNo": "Icyuma {{number}}",
     "unconfirmedNote": "Kuboneka ntibyemezwa kugeza imashini ibitangaje.",
@@ -368,5 +368,40 @@
       "start_timeout": "Imashini ntiyasubije ku gihe",
       "other": "Igikorwa cyarangiye"
     }
+  },
+  "receipt": {
+    "station": "Sitasiyo",
+    "connector": "Icyuma",
+    "customer": "Umukiriya",
+    "started": "Byatangiye",
+    "ended": "Byarangiye",
+    "duration": "Igihe",
+    "energy": "Umuriro",
+    "unitPrice": "Igiciro kuri kWh",
+    "subtotal": "Igiteranyo cy’ibanze",
+    "vat": "TVA ({{rate}})",
+    "total": "Igiteranyo cyose",
+    "method": "Uburyo bwo kwishyura",
+    "prepaidWallet": "Ikofi y’amafaranga yabanje gushyirwamo",
+    "reference": "Nimero y’ubwishyu",
+    "notEbm": "Iyi nyemezabwishyu si inyemezabuguzi ya EBM.",
+    "downloadPdf": "Kuramo PDF",
+    "preparingPdf": "PDF iri gutegurwa…",
+    "pdfUnavailable": "Ntidushobora gutegura PDF ubu. Ongera ugerageze mu kanya.",
+    "notFound": "Ntitwabonye iyi nyemezabwishyu.",
+    "loadFailed": "Ntibyashobotse gufungura iyi nyemezabwishyu."
+  },
+  "history": {
+    "listLabel": "Ibikorwa byo gushyiramo umuriro",
+    "empty": "Nta gikorwa cyo gushyiramo umuriro kiraboneka.",
+    "details": "Ibisobanuro by’igikorwa",
+    "receipt": "Inyemezabwishyu",
+    "loadFailed": "Ntibyashobotse gufungura ibikorwa byawe."
+  },
+  "account": {
+    "shortcuts": "Ikofi no gushyiramo umuriro",
+    "walletLink": "Ikofi no gushyiramo amafaranga",
+    "pinLink": "PIN y’ikofi",
+    "historyLink": "Amateka n’inyemezabwishyu"
   }
 }

@@ -85,7 +85,7 @@
     "directionsTo": "Directions to {{name}} (opens in a new tab)",
     "openMapsApp": "Open in maps app",
     "chargeHere": "Charge here",
-    "chargeHint": "Scan the QR code on the charger to start.",
+    "chargeHint": "Pick a connector, then enter your PIN. If the charger asks for it, scan the QR code on the charger.",
     "connectors": "Connectors",
     "connectorNo": "Connector {{number}}",
     "unconfirmedNote": "Availability is not confirmed until the charger reports it.",
@@ -368,5 +368,40 @@
       "start_timeout": "The charger did not answer in time",
       "other": "Session ended"
     }
+  },
+  "receipt": {
+    "station": "Station",
+    "connector": "Connector",
+    "customer": "Customer",
+    "started": "Started",
+    "ended": "Ended",
+    "duration": "Duration",
+    "energy": "Energy",
+    "unitPrice": "Price per kWh",
+    "subtotal": "Subtotal",
+    "vat": "VAT ({{rate}})",
+    "total": "Total",
+    "method": "Payment method",
+    "prepaidWallet": "Prepaid wallet",
+    "reference": "Payment reference",
+    "notEbm": "This receipt is not an EBM fiscal invoice.",
+    "downloadPdf": "Download PDF",
+    "preparingPdf": "Preparing the PDF…",
+    "pdfUnavailable": "We cannot prepare the PDF right now. Please try again shortly.",
+    "notFound": "We could not find that receipt.",
+    "loadFailed": "Could not load this receipt."
+  },
+  "history": {
+    "listLabel": "Charging sessions",
+    "empty": "No charging sessions yet.",
+    "details": "Session details",
+    "receipt": "Receipt",
+    "loadFailed": "Could not load your charging sessions."
+  },
+  "account": {
+    "shortcuts": "Wallet and charging",
+    "walletLink": "Wallet and top-up",
+    "pinLink": "Wallet PIN",
+    "historyLink": "Charging history and receipts"
   }
 }

@@ -97,12 +97,15 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
       (guest: "e.g. 0788 123 456"); normalisation happens server-side.
 - [ ] Money inputs: `inputmode="numeric"`, whole RWF, minimum comes from server
       config (legacy hardcoded 5000 — not allowed here).
-- [ ] PIN entry: 4 separate digit boxes, auto-advance, backspace moves back,
-      `type="password"`, `inputmode="numeric"` (guest). Later task builds it.
+- [ ] PIN entry (Task 23): one `SecretInput kind="pin"` inside a `Field`
+      (`PinField`): digits only, 4 at most, `inputmode="numeric"`,
+      `autocomplete="off"`, show/hide button as above. The PIN lives only in
+      component state: never in the address, storage or a log. (The legacy
+      four boxes were dropped: one field keeps the one show/hide pattern.)
 - [ ] Every password or PIN field has a show/hide button inside it:
       `components/SecretInput` (`kind="password"` or `"pin"`, used inside a
       `Field`). A real `<button type="button">` (never submits, one Tab stop, no
-      trap). One toggle convention for the whole app: the accessible name flips
+      trap). One convention for the show/hide toggle: the accessible name flips
       with the state ("Show password" / "Hide password", "Show PIN" / "Hide
       PIN"; the secret is never in the name) and the button has **no
       `aria-pressed`**. 44 px wide inside a field at least 44 px tall, visible
@@ -315,6 +318,31 @@ spacing or radius tokens were introduced; everything below uses the tokens above
       The long Terms and Privacy texts follow the same pattern
       (`src/legal/locales`, `src/legal/i18n.ts`): only the legal pages download
       them.
+
+## Patterns added by Task 23 (QR, wallet, top-up, charging, receipt)
+
+- [ ] Money is whole RWF (`formatRwf`, no decimals); energy is kWh to 2
+      decimals from Wh with integer steps (`formatKwh`); a big figure is `Kpi`
+      (label above, number, unit smaller after it). Times are Kigali time.
+- [ ] Money-moving POSTs carry one `Idempotency-Key` per intent (`IntentKey`):
+      same key on a retry after no answer or a 5xx, a new one after a 4xx
+      answer or when the request changes; one request at a time (`inFlight`).
+- [ ] A result is shown only when the API says so: a top-up is "pending" until
+      `GET /payments/:id` says `successful` (a `payment.updated` event only
+      prompts a re-read); a session is "Completed" only when its `state` is
+      `completed`; Stop shows "Stopping..." until then.
+- [ ] Live resources use `useLiveResource`: WebSocket with the seq guard, a
+      re-read on every (re)connect, a response never overwrites a later event,
+      and a 5 s poll (paused in a hidden tab) while the socket is not open.
+- [ ] Every API refusal is a translated message by `error.code`
+      (`chargingErrorMessage`); `wrong_pin` shows the attempts left and is not a
+      session expiry.
+- [ ] A pin on the map, and a station card's **Charge here**, open
+      `/stations/:id/charge` (R107); station details open only from the explicit
+      **Details** button. The card's name is not a link.
+- [ ] Files that need the person's token (the receipt PDF) are fetched with
+      `api.blob` and saved with `saveBlob`: never a bare link.
+- [ ] The live session and receipt screens are lazy chunks.
 
 ## Cost of this read
 

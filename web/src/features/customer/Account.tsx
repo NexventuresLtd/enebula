@@ -1,4 +1,7 @@
-import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { useTranslation } from './i18n'
+import { focusRing } from '../../components/Button'
+import { cn } from '../../lib/cn'
 import { useAuth } from '../../app/auth.store'
 import { useSignOut } from '../../app/session'
 import { Button } from '../../components/Button'
@@ -31,6 +34,24 @@ export default function Account() {
             </div>
           ))}
         </dl>
+      </Card>
+      <SectionHeader>{t('account.shortcuts')}</SectionHeader>
+      <Card className="py-1">
+        <ul className="divide-y divide-slate-100">
+          {(
+            [
+              ['/wallet', 'account.walletLink'],
+              ['/wallet/pin', 'account.pinLink'],
+              ['/history', 'account.historyLink'],
+            ] as const
+          ).map(([to, key]) => (
+            <li key={to}>
+              <Link to={to} className={cn('flex min-h-11 items-center rounded text-sm font-semibold text-brand-700 hover:underline', focusRing)}>
+                {t(key)}
+              </Link>
+            </li>
+          ))}
+        </ul>
       </Card>
       <SectionHeader>{t('lang.label')}</SectionHeader>
       <Card>
