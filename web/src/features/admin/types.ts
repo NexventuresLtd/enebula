@@ -1,0 +1,179 @@
+/** Field names are those of docs/admin-api.md (backend/internal/admin). Money is whole RWF, energy whole Wh. */
+
+export interface Alert {
+  id: string
+  code: string
+  severity: 'info' | 'warning' | 'critical'
+  message: string
+  subject_id: string
+  created_at: string
+  resolved_at: string | null
+}
+
+export interface Dashboard {
+  as_of: string
+  timezone: string
+  month_start: string
+  stations: number
+  chargers: { total: number; online: number; offline: number }
+  connectors: { total: number; available: number }
+  active_sessions: number
+  energy_today_wh: number
+  revenue_today_rwf: number
+  revenue_month_rwf: number
+  customers: number
+  failed_payments_today: number
+  alerts: { open: number; latest: Alert[] }
+}
+
+export interface FinanceSummary {
+  from: string | null
+  to: string | null
+  payment_volume_rwf: number
+  successful_payments: number
+  recognized_revenue_rwf: number
+  completed_sessions: number
+  energy_wh: number
+  unbilled_rwf: number
+  wallet_liabilities_rwf: number
+  wallets: number
+  refunds_rwf: number
+  refunded_payments: number
+  refund_shortfall_rwf: number
+}
+
+export interface ReconciliationRow {
+  reason: string
+  payment_id: string | null
+  reference: string | null
+  wallet_id: string | null
+  expected_rwf: number
+  actual_rwf: number
+}
+
+export interface Connector {
+  id: string
+  charger_id: string
+  connector_no: number
+  type: string
+  max_power_kw: number | null
+  enabled: boolean
+  ocpp_status: string
+  status_updated_at: string | null
+  effective_status?: string
+}
+
+export interface FleetCharger {
+  id: string
+  station_id: string
+  identity: string
+  name: string
+  protocol: string
+  is_simulated: boolean
+  rated_kw: number | null
+  enabled: boolean
+  vendor: string | null
+  model: string | null
+  firmware_version: string | null
+  last_seen_at: string | null
+  station_name: string
+  organization_id: string
+  online: boolean
+  active_sessions: number
+  connectors: Connector[]
+}
+
+export interface AdminSession {
+  id: string
+  state: string
+  customer_phone: string
+  station_id: string
+  station_name: string
+  charger_id: string
+  charger_identity: string
+  connector_no: number
+  energy_wh: number
+  cost_rwf: number
+  unbilled_rwf: number
+  stop_reason: string | null
+  receipt_number: string | null
+  simulated: boolean
+  started_at: string | null
+  stopped_at: string | null
+  created_at: string
+}
+
+export interface Station {
+  id: string
+  organization_id: string
+  name: string
+  address: string
+  lat: number
+  lng: number
+  enabled: boolean
+}
+
+export interface Organization {
+  id: string
+  name: string
+  kind: 'operator' | 'partner'
+  city: string | null
+  enabled: boolean
+}
+
+export interface Member {
+  id: string
+  email: string
+  full_name: string
+  role: string
+  suspended: boolean
+}
+
+export interface CustomerRow {
+  id: string
+  phone: string
+  email: string | null
+  full_name: string
+  suspended: boolean
+  balance_rwf: number
+  created_at: string
+}
+
+export interface LedgerRow {
+  id: number
+  type: string
+  amount_rwf: number
+  balance_after_rwf: number
+  note: string
+  created_at: string
+}
+
+export interface PaymentRow {
+  id: string
+  reference: string
+  provider: string
+  channel: string
+  amount_rwf: number
+  credited_rwf: number | null
+  status: string
+  phone: string
+  created_at: string
+}
+
+export interface CustomerDetail {
+  customer: CustomerRow & { suspended_at: string | null; last_login_at: string | null; pin: { has_pin: boolean; locked: boolean } }
+  wallet: { id: string; balance_rwf: number; held_rwf: number; available_rwf: number } | null
+  ledger: LedgerRow[]
+  sessions: AdminSession[]
+  payments: PaymentRow[]
+}
+
+export interface AuditEntry {
+  id: number
+  actor_id: string | null
+  actor_role: string | null
+  action: string
+  target: string
+  detail: Record<string, unknown>
+  created_at: string
+}

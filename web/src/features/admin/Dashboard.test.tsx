@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import { http } from 'msw'
+import { renderApp, signInAs } from '../../test/render'
+import { apiError, apiOk, server } from '../../test/server'
+import { ALL_PERMS, makeDashboard } from '../../test/admin'
+
+describe('Dashboard', () => {
+  it('revenueAndVolumeAreSeparateCards: revenue and payment volume are different, labelled figures', async () => {
+    server.use(
+      http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard())),
+      http.get('*/api/v1/admin/finance/summary', () => apiOk({ payment_volume_rwf: 5000, successful_payments: 1, recognized_revenue_rwf: 432 })),
+    )
+    signInAs('super_admin', ALL_PERMS)
+    renderApp('/admin')
+    const rev = (await screen.findByText('Revenue today')).closest('div')!.parentElement!
+    expect(within(rev).getByText('432')).toBeInTheDocument()
+    const vol = (await screen.findByText('Payment volume this month')).closest('div')!.parentElement!
+    expect(within(vol).getByText('5,000')).toBeInTheDocument()
+    expect(within(vol).getByText('Money customers paid in. It is not revenue.')).toBeInTheDocument()
+    expect(within(vol).queryByText('432')).toBeNull()
+    expect(screen.getByText('Revenue this month')).toBeInTheDocument()
+  })
+
+  it('a role without finance:read sees no payment volume and never asks for it', async () => {
+    let asked = false
+    server.use(
+      http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard())),
+      http.get('*/api/v1/admin/finance/summary', () => {
+        asked = true
+        return apiError(403, 'forbidden')
+      }),
+    )
+    signInAs('station_manager', ['chargers:read'])
+    renderApp('/admin')
+    await screen.findByText('Revenue today')
+    expect(screen.queryByText('Payment volume this month')).toBeNull()
+    expect(asked).toBe(false)
+  })
+
+  it('shows an error with a retry, then the data', async () => {
+    let n = 0
+    server.use(http.get('*/api/v1/admin/dashboard', () => (++n === 1 ? apiError(400, 'bad_request') : apiOk(makeDashboard()))))
+    signInAs('enebula_admin', ['chargers:read'])
+    renderApp('/admin')
+    const retry = await screen.findByRole('button', { name: 'Try again' })
+    retry.click()
+    expect(await screen.findByText('Revenue today')).toBeInTheDocument()
+  })
+})

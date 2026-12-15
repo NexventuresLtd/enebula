@@ -29,6 +29,11 @@ const Account = lazy(() => import('../features/customer/Account'))
 const Receipt = lazy(() => import('../features/customer/Receipt'))
 const History = lazy(() => import('../features/customer/History'))
 
+// Admin and partner screens are their own chunks (recharts is only in the dashboard's).
+const AdminDashboard = lazy(() => import('../features/admin/Dashboard'))
+const AdminChargers = lazy(() => import('../features/admin/Chargers'))
+const AdminChargerDetail = lazy(() => import('../features/admin/ChargerDetail'))
+
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
 const soon = (titleKey: string, hintKey?: string) => <ComingSoon titleKey={titleKey} hintKey={hintKey} />
 const perm = (permission: string, node: ReactNode) => <RequirePermission permission={permission}>{node}</RequirePermission>
@@ -99,10 +104,10 @@ export const routes: RouteObject[] = [
           {
             element: <AdminShell />,
             children: [
-              { index: true, element: soon('pages.adminDashboard') },
+              { index: true, element: page(<AdminDashboard />) },
               { path: 'stations', element: perm('chargers:read', soon('pages.adminStations')) },
-              { path: 'chargers', element: perm('chargers:read', soon('pages.adminChargers')) },
-              { path: 'chargers/:id', element: perm('chargers:read', soon('pages.adminCharger')) },
+              { path: 'chargers', element: perm('chargers:read', page(<AdminChargers />)) },
+              { path: 'chargers/:id', element: perm('chargers:read', page(<AdminChargerDetail />)) },
               { path: 'sessions', element: perm('chargers:read', soon('pages.adminSessions')) },
               { path: 'payments', element: perm('finance:read', soon('pages.adminPayments')) },
               { path: 'customers', element: perm('customers:read', soon('pages.adminCustomers')) },

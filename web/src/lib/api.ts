@@ -232,6 +232,10 @@ export const api = {
   async blob(path: string, opts?: RequestOptions): Promise<Blob> {
     return (await request('GET', path, undefined, { ...opts, responseType: 'blob', headers: { Accept: '*/*', ...opts?.headers } })) as Blob
   },
+  /** A POST whose answer is a file (a QR sticker PNG). */
+  async postBlob(path: string, body?: unknown, opts?: RequestOptions): Promise<Blob> {
+    return (await request('POST', path, body, { ...opts, responseType: 'blob', headers: { Accept: '*/*', ...opts?.headers } })) as Blob
+  },
   async post<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
     return envelope(await request('POST', path, body, opts))?.data as T
   },
