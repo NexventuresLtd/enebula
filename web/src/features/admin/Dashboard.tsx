@@ -48,12 +48,16 @@ export default function Dashboard() {
     const d = dash.data
     body = (
       <>
-        <SectionHeader>{t('admin.dash.revenue')}</SectionHeader>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Money lng={lng} label={t('admin.dash.revenueToday')} rwf={d.revenue_today_rwf} hint={t('admin.dash.revenueHint')} />
-          <Money lng={lng} label={t('admin.dash.revenueMonth')} rwf={d.revenue_month_rwf} hint={t('admin.dash.revenueHint')} />
-          {canFinance && finance.data && <Money lng={lng} label={t('admin.dash.volumeMonth')} rwf={finance.data.payment_volume_rwf} hint={t('admin.dash.volumeHint')} />}
-        </div>
+        {(d.revenue_today_rwf !== null || d.revenue_month_rwf !== null || (canFinance && finance.data)) && (
+          <>
+            <SectionHeader>{t('admin.dash.revenue')}</SectionHeader>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {d.revenue_today_rwf !== null && <Money lng={lng} label={t('admin.dash.revenueToday')} rwf={d.revenue_today_rwf} hint={t('admin.dash.revenueHint')} />}
+              {d.revenue_month_rwf !== null && <Money lng={lng} label={t('admin.dash.revenueMonth')} rwf={d.revenue_month_rwf} hint={t('admin.dash.revenueHint')} />}
+              {canFinance && finance.data && <Money lng={lng} label={t('admin.dash.volumeMonth')} rwf={finance.data.payment_volume_rwf} hint={t('admin.dash.volumeHint')} />}
+            </div>
+          </>
+        )}
 
         <SectionHeader>{t('admin.dash.network')}</SectionHeader>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

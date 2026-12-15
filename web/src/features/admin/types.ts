@@ -19,8 +19,9 @@ export interface Dashboard {
   connectors: { total: number; available: number }
   active_sessions: number
   energy_today_wh: number
-  revenue_today_rwf: number
-  revenue_month_rwf: number
+  /** Null without finance:read: the card is hidden, never shown as 0. */
+  revenue_today_rwf: number | null
+  revenue_month_rwf: number | null
   customers: number
   failed_payments_today: number
   alerts: { open: number; latest: Alert[] }

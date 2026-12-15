@@ -24,6 +24,9 @@ export { useTranslation }
 export function adminError(t: TFunction, err: unknown): string {
   if (err instanceof ApiError) {
     const key = `admin.errors.${err.code}`
+    if (err.code === 'insufficient_funds' && typeof err.details.held_rwf === 'number' && typeof err.details.available_rwf === 'number') {
+      return t('admin.errors.insufficient_funds_detail', { held: err.details.held_rwf, available: err.details.available_rwf })
+    }
     if (i18n.exists(key)) return t(key)
   }
   return errorMessage(t, err)

@@ -1,0 +1,30 @@
+{
+  "partner": {
+    "loadFailed": "Impossible de charger ces données.",
+    "period": {
+      "today": "Aujourd'hui",
+      "week": "Cette semaine",
+      "month": "Ce mois-ci",
+      "year": "Cette année"
+    },
+    "sessionsEnergy": "{{count}} sessions, {{energy}}",
+    "reimbursement": "Remboursement d'électricité",
+    "hostFee": "Frais d'accueil",
+    "revenueShare": "Part des revenus",
+    "total": "Votre total",
+    "formula": "Votre total est le remboursement d'électricité plus les frais d'accueil plus votre part des revenus.",
+    "simulated": "SIMULÉ",
+    "simulatedPart": "Sur le total, {{amount}} provient de {{count}} sessions de test simulées.",
+    "noChargers": "Aucune borne pour le moment.",
+    "noSessions": "Aucune session pour le moment.",
+    "connectorNo": "Connecteur {{number}}",
+    "col": {
+      "started": "Début",
+      "charger": "Borne",
+      "customer": "Client (masqué)",
+      "status": "Statut",
+      "energy": "Énergie",
+      "share": "Dû à vous"
+    }
+  }
+}

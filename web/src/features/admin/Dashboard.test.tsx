@@ -38,6 +38,15 @@ describe('Dashboard', () => {
     expect(asked).toBe(false)
   })
 
+  it('null revenue (no finance permission) hides the revenue cards instead of showing 0', async () => {
+    server.use(http.get('*/api/v1/admin/dashboard', () => apiOk(makeDashboard({ revenue_today_rwf: null, revenue_month_rwf: null }))))
+    signInAs('station_manager', ['chargers:read'])
+    renderApp('/admin')
+    await screen.findByText('Chargers online')
+    expect(screen.queryByText('Revenue today')).toBeNull()
+    expect(screen.queryByText('Revenue this month')).toBeNull()
+  })
+
   it('shows an error with a retry, then the data', async () => {
     let n = 0
     server.use(http.get('*/api/v1/admin/dashboard', () => (++n === 1 ? apiError(400, 'bad_request') : apiOk(makeDashboard()))))

@@ -266,7 +266,8 @@
       "already_suspended": "This customer is already suspended.",
       "not_suspended": "This customer is not suspended.",
       "email_taken": "That email already has an account.",
-      "forbidden": "You do not have access to this."
+      "forbidden": "You do not have access to this.",
+      "insufficient_funds_detail": "The wallet would go below zero. Held: {{held}} RWF, available: {{available}} RWF."
     }
   }
 }

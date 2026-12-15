@@ -1,0 +1,30 @@
+{
+  "partner": {
+    "loadFailed": "Ntibyashobotse gufungurwa.",
+    "period": {
+      "today": "Uyu munsi",
+      "week": "Iki cyumweru",
+      "month": "Uku kwezi",
+      "year": "Uyu mwaka"
+    },
+    "sessionsEnergy": "Gahunda {{count}}, {{energy}}",
+    "reimbursement": "Gusubizwa amafaranga y'umuriro",
+    "hostFee": "Amafaranga y'ubukode",
+    "revenueShare": "Igice cy'inyungu",
+    "total": "Yose hamwe",
+    "formula": "Yose hamwe ni amafaranga y'umuriro asubizwa, hiyongereho ay'ubukode n'igice cyawe cy'inyungu.",
+    "simulated": "BYIGISHIJWE",
+    "simulatedPart": "Muri yose, {{amount}} aturuka kuri gahunda {{count}} z'igerageza.",
+    "noChargers": "Nta cyuma gishyiramo umuriro kirabaho.",
+    "noSessions": "Nta gahunda iraboneka.",
+    "connectorNo": "Icomeka {{number}}",
+    "col": {
+      "started": "Cyatangiye",
+      "charger": "Icyuma gishyiramo umuriro",
+      "customer": "Umukiriya (ihishwe)",
+      "status": "Imimerere",
+      "energy": "Umuriro",
+      "share": "Ugomba guhabwa"
+    }
+  }
+}

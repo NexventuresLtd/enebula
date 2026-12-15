@@ -38,6 +38,9 @@ const AdminPayments = lazy(() => import('../features/admin/Payments'))
 const AdminCustomers = lazy(() => import('../features/admin/Customers'))
 const AdminOrganizations = lazy(() => import('../features/admin/Organizations'))
 const AdminAudit = lazy(() => import('../features/admin/AuditLog'))
+const PartnerSummary = lazy(() => import('../features/partner/Summary'))
+const PartnerChargers = lazy(() => import('../features/partner/Chargers'))
+const PartnerSessions = lazy(() => import('../features/partner/Sessions'))
 const AdminChargerDetail = lazy(() => import('../features/admin/ChargerDetail'))
 
 const page = (node: ReactNode) => <Suspense fallback={<LoadingBlock />}>{node}</Suspense>
@@ -132,9 +135,9 @@ export const routes: RouteObject[] = [
           {
             element: <PartnerShell />,
             children: [
-              { index: true, element: soon('pages.partnerSummary') },
-              { path: 'chargers', element: soon('pages.partnerChargers') },
-              { path: 'sessions', element: soon('pages.partnerSessions') },
+              { index: true, element: page(<PartnerSummary />) },
+              { path: 'chargers', element: page(<PartnerChargers />) },
+              { path: 'sessions', element: page(<PartnerSessions />) },
             ],
           },
         ],

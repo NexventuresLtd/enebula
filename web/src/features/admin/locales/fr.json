@@ -266,7 +266,8 @@
       "already_suspended": "Ce client est déjà suspendu.",
       "not_suspended": "Ce client n'est pas suspendu.",
       "email_taken": "Cet e-mail a déjà un compte.",
-      "forbidden": "Vous n'y avez pas accès."
+      "forbidden": "Vous n'y avez pas accès.",
+      "insufficient_funds_detail": "Le portefeuille passerait sous zéro. Retenu : {{held}} RWF, disponible : {{available}} RWF."
     }
   }
 }

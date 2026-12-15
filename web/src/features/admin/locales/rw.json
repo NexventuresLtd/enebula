@@ -266,7 +266,8 @@
       "already_suspended": "Uyu mukiriya yamaze guhagarikwa.",
       "not_suspended": "Uyu mukiriya ntabwo yahagaritswe.",
       "email_taken": "Iyo imeri isanzwe ifite konti.",
-      "forbidden": "Nta burenganzira ubifitiye."
+      "forbidden": "Nta burenganzira ubifitiye.",
+      "insufficient_funds_detail": "Ikofi ryaba munsi ya zeru. Afatiwe: {{held}} RWF, ahari: {{available}} RWF."
     }
   }
 }

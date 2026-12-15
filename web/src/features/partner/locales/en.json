@@ -1,0 +1,30 @@
+{
+  "partner": {
+    "loadFailed": "Could not load this.",
+    "period": {
+      "today": "Today",
+      "week": "This week",
+      "month": "This month",
+      "year": "This year"
+    },
+    "sessionsEnergy": "{{count}} sessions, {{energy}}",
+    "reimbursement": "Utility reimbursement",
+    "hostFee": "Host fee",
+    "revenueShare": "Revenue share",
+    "total": "Your total",
+    "formula": "Your total is the utility reimbursement plus the host fee plus your revenue share.",
+    "simulated": "SIMULATED",
+    "simulatedPart": "Of the total, {{amount}} comes from {{count}} simulated test sessions.",
+    "noChargers": "No chargers yet.",
+    "noSessions": "No sessions yet.",
+    "connectorNo": "Connector {{number}}",
+    "col": {
+      "started": "Started",
+      "charger": "Charger",
+      "customer": "Customer (masked)",
+      "status": "Status",
+      "energy": "Energy",
+      "share": "Owed to you"
+    }
+  }
+}
