@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from './i18n'
 import { useAuth } from '../../app/auth.store'
+import { KeyRound, Smartphone } from 'lucide-react'
+import { Banner } from '../../components/Banner'
 import { Button, ButtonLink } from '../../components/Button'
 
 /**
@@ -13,15 +15,19 @@ export function VerifyBanner({ withLink = true }: { withLink?: boolean }) {
   const unverified = useAuth((s) => s.user?.role === 'customer' && s.user.phone_verified === false)
   if (!unverified) return null
   return (
-    <div role="status" className="mb-4 rounded-xl border border-warning-600 bg-warning-50 px-3 py-3 text-sm text-warning-800">
-      <p className="font-semibold">{t('verify.banner')}</p>
-      <p className="mt-1">{t('verify.bannerHint')}</p>
-      {withLink && (
-        <ButtonLink to="/wallet/topup" variant="outline" size="sm" className="mt-2">
-          {t('verify.topUpNow')}
-        </ButtonLink>
-      )}
-    </div>
+    <Banner
+      title={t('verify.banner')}
+      icon={Smartphone}
+      action={
+        withLink && (
+          <ButtonLink to="/wallet/topup" size="sm">
+            {t('verify.topUpNow')}
+          </ButtonLink>
+        )
+      }
+    >
+      {t('verify.bannerHint')}
+    </Banner>
   )
 }
 
@@ -42,28 +48,33 @@ export function SetPasswordBanner() {
   const [dismissed, setDismissed] = useState(wasDismissed)
   if (!needs || dismissed) return null
   return (
-    <div role="status" className="mb-4 rounded-xl bg-navy-50 px-3 py-3 text-sm text-navy-800">
-      <p className="font-semibold">{t('account.passwordSetTitle')}</p>
-      <p className="mt-1">{t('account.passwordPromptShort')}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <ButtonLink to="/account#password" size="sm">
-          {t('account.passwordSetButton')}
-        </ButtonLink>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            try {
-              sessionStorage.setItem(DISMISSED_KEY, '1')
-            } catch {
-              // storage unavailable: the prompt is hidden for this visit only
-            }
-            setDismissed(true)
-          }}
-        >
-          {t('account.dismiss')}
-        </Button>
-      </div>
-    </div>
+    <Banner
+      tone="info"
+      icon={KeyRound}
+      title={t('account.passwordSetTitle')}
+      action={
+        <>
+          <ButtonLink to="/account#password" size="sm">
+            {t('account.passwordSetButton')}
+          </ButtonLink>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              try {
+                sessionStorage.setItem(DISMISSED_KEY, '1')
+              } catch {
+                // storage unavailable: the prompt is hidden for this visit only
+              }
+              setDismissed(true)
+            }}
+          >
+            {t('account.dismiss')}
+          </Button>
+        </>
+      }
+    >
+      {t('account.passwordPromptShort')}
+    </Banner>
   )
 }

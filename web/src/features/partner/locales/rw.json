@@ -7,7 +7,8 @@
       "month": "Uku kwezi",
       "year": "Uyu mwaka"
     },
-    "sessionsEnergy": "Gahunda {{count}}, {{energy}}",
+    "sessionsEnergy_one": "Gahunda {{count}}, {{energy}}",
+    "sessionsEnergy_other": "Gahunda {{count}}, {{energy}}",
     "reimbursement": "Gusubizwa amafaranga y'umuriro",
     "hostFee": "Amafaranga y'ubukode",
     "revenueShare": "Igice cy'inyungu",

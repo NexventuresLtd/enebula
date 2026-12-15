@@ -7,10 +7,10 @@ import { IconTile } from './IconTile'
 export function ErrorState({ message, onRetry, title }: { message?: string; onRetry?: () => void; title?: string }) {
   const { t } = useTranslation()
   return (
-    <div role="alert" className="animate-fade rounded-2xl border border-danger-600/25 bg-danger-50/90 px-6 py-8 text-center">
-      <IconTile icon={CloudAlert} tone="danger" size="lg" className="mb-4 bg-white" />
-      <p className="text-base font-semibold text-danger-700">{title ?? t('states.loadFailed')}</p>
-      {message && <p className="mt-1 text-sm text-slate-700">{message}</p>}
+    <div role="alert" className="animate-fade rounded-tile bg-blush px-6 py-10 text-center">
+      <IconTile icon={CloudAlert} tone="danger" size="lg" className="mb-4 rounded-full bg-white" />
+      <p className="font-display text-lg font-semibold text-navy-900">{title ?? t('states.loadFailed')}</p>
+      {message && <p className="mt-1 text-sm text-slate-800">{message}</p>}
       {onRetry && (
         <div className="mt-4 flex justify-center">
           <Button variant="outline" onClick={onRetry}>

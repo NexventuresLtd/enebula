@@ -93,8 +93,8 @@ export default function MapPage() {
       aria-pressed={view === v}
       onClick={() => setView(v)}
       className={cn(
-        'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors duration-150',
-        view === v ? 'bg-brand-700 text-white' : 'text-slate-700 hover:bg-white/80',
+        'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors duration-200',
+        view === v ? 'bg-navy-900 text-white' : 'text-slate-700 hover:bg-white',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-700',
       )}
     >
@@ -104,11 +104,11 @@ export default function MapPage() {
   )
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[26rem_minmax(0,1fr)]">
+    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 md:grid-cols-[25rem_minmax(0,1fr)] md:gap-x-4">
       <h1 className="sr-only">{t('pages.map')}</h1>
 
       {/* Search, filters and where-am-I */}
-      <div className="space-y-2 border-b border-slate-200/70 bg-white/60 p-3 md:col-start-1 md:row-start-1">
+      <div className="space-y-2 glass-card rounded-tile p-4 md:col-start-1 md:row-start-1">
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
             <label htmlFor="station-search" className="sr-only">
@@ -123,12 +123,18 @@ export default function MapPage() {
               onChange={(e) => setText(e.target.value)}
               placeholder={t('map.searchPlaceholder')}
               autoComplete="off"
-              className={cn(inputClass, 'pl-10')}
+              className={cn(inputClass, 'rounded-full border-transparent bg-canvas pl-10')}
             />
           </div>
           <Button variant="outline" onClick={() => setSheetOpen(true)} aria-haspopup="dialog">
             <FilterIcon className="size-5" />
-            {filterCount > 0 ? t('map.filtersCount', { count: filterCount }) : t('map.filters')}
+            {/* On a phone the icon (with the number of filters on) leaves the room to the search box. */}
+            <span className="max-sm:sr-only">{filterCount > 0 ? t('map.filtersCount', { count: filterCount }) : t('map.filters')}</span>
+            {filterCount > 0 && (
+              <span aria-hidden="true" className="tabular sm:hidden">
+                {filterCount}
+              </span>
+            )}
           </Button>
         </div>
 
@@ -145,10 +151,10 @@ export default function MapPage() {
             {geo.state === 'granted' && (
               <Button variant="outline" size="sm" onClick={geo.refresh} busy={geo.refreshing}>
                 <LocateIcon className="size-5" />
-                {t('map.myLocation')}
+                <span className="max-sm:sr-only">{t('map.myLocation')}</span>
               </Button>
             )}
-            <div role="group" aria-label={t('map.view')} className="inline-flex gap-1 rounded-xl bg-slate-900/5 p-1 md:hidden">
+            <div role="group" aria-label={t('map.view')} className="inline-flex gap-1 rounded-full bg-canvas p-1 md:hidden">
               {toggle('map', t('map.viewMap'), MapIcon)}
               {toggle('list', t('map.viewList'), ListIcon)}
             </div>
@@ -163,7 +169,7 @@ export default function MapPage() {
       <section
         ref={listRef}
         aria-label={t('map.panel')}
-        className={cn('min-h-0 overflow-y-auto p-3 md:col-start-1 md:row-start-2 md:block md:border-r md:border-slate-200/70', view === 'list' ? 'block' : 'hidden')}
+        className={cn('min-h-0 overflow-y-auto rounded-tile md:col-start-1 md:row-start-2 md:block', view === 'list' ? 'block' : 'hidden')}
       >
         <StationList
           stations={list.stations}
@@ -183,7 +189,7 @@ export default function MapPage() {
       </section>
 
       {/* The map, with the selected station's card under it on a phone. */}
-      <section className={cn('relative min-h-0 flex-col md:col-start-2 md:row-span-2 md:row-start-1 md:flex', view === 'map' ? 'flex' : 'hidden')}>
+      <section className={cn('glass-card relative isolate min-h-0 flex-col overflow-hidden rounded-tile md:col-start-2 md:row-span-2 md:row-start-1 md:flex', view === 'map' ? 'flex' : 'hidden')}>
         <div className="relative min-h-0 flex-1 bg-slate-100">
           <MapSlot
             load={loadStationMap}

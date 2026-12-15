@@ -6,6 +6,7 @@ import { Button, focusRing } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { ErrorState } from '../../components/ErrorState'
 import { FormError } from '../../components/FormError'
+import { HowPanel, Split } from '../../components/Split'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { useToast } from '../../components/toast-context'
@@ -94,6 +95,7 @@ export default function PinSettings() {
     <>
       {back}
       <PageHeader title={changing ? t('pin.changeTitle') : t('pin.setTitle')} subtitle={t('pin.subtitle')} />
+      <Split aside={<HowPanel />}>
       <Card>
         <form onSubmit={submit} noValidate>
           {changing && <PinField label={t('pin.current')} value={current} onChange={setCurrent} error={fieldErrors.current} inputRef={currentRef} autoFocus />}
@@ -105,6 +107,7 @@ export default function PinSettings() {
           </Button>
         </form>
       </Card>
+      </Split>
     </>
   )
 }

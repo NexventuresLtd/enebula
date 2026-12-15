@@ -17,7 +17,7 @@ export function LanguageSwitcher({ className, inverse }: { className?: string; i
         value={i18n.resolvedLanguage ?? 'en'}
         onChange={(e) => void setLanguage(e.target.value as Language)}
         className={cn(
-          'min-h-11 rounded-xl border px-2 max-sm:w-24 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700',
+          'min-h-11 rounded-full border pl-3 pr-1 max-sm:w-24 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700',
           inverse ? 'border-white/30 bg-navy-800 text-white' : 'border-slate-400 bg-white/80 text-slate-800 hover:bg-white',
         )}
       >

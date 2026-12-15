@@ -4,11 +4,13 @@
  * font-sans, …). Never write literal hex values in components.
  *
  * Brand: logo green #00a735 (brand-600), navy #0b1d3a (navy-900), slate
- * neutrals (Tailwind's slate scale), glass surfaces over a soft backdrop.
+ * neutrals (Tailwind's slate scale).
  *
- * Glass: `glass` (blurred: bars, menus, dialogs, at most a few on screen) and
- * `glass-card` (translucent without blur: cheap, for every card in a long list).
- * Text on glass is slate-600 or darker. Motion: `animate-*` below enter once and
+ * Surfaces: the app is one white rounded frame on a mint backdrop. Inside it, the
+ * page is `bg-canvas` and holds flat white cards (`glass-card`), soft coloured
+ * tiles (`bg-mint|butter|lilac|sky|blush`, always navy text) and at most one or
+ * two dark `brand-panel`s. `glass` (blurred) is for bars and panels that float
+ * over moving content. Muted text is slate-600 or darker, slate-700 on a tile. Motion: `animate-*` below enter once and
  * end at rest; prefers-reduced-motion turns all of it off.
  *
  * Contrast note: white text on brand-600 is ~3.2:1 (large/bold text only), so
@@ -18,6 +20,17 @@
  */
 @theme {
   --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --font-display: 'Outfit Variable', 'Outfit', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f3f6f5;
+  --color-mint: #cde5dc;
+  --color-butter: #fde7a6;
+  --color-lilac: #dad0ee;
+  --color-sky: #cfe3f7;
+  --color-blush: #fbd5e0;
+
+  --radius-tile: 1.75rem;
 
   /* Green ramp from Tailwind's green scale, with 600 = the logo green. */
   --color-brand-50: #f0fdf4;
@@ -70,6 +83,8 @@
   --animate-scan: scan 2.4s ease-in-out infinite;
   --animate-gauge: gauge 0.9s var(--ease-out-soft) backwards;
   --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-draw: draw 1.3s var(--ease-out-soft) backwards;
+  --animate-grow: grow 0.9s var(--ease-out-soft) backwards;
 
   @keyframes rise {
     from {
@@ -135,6 +150,21 @@
       stroke-dashoffset: var(--gauge-length);
     }
   }
+  /* A line uncovered from its start. */
+  @keyframes draw {
+    from {
+      clip-path: inset(-10% 100% -10% 0);
+    }
+    to {
+      clip-path: inset(-10% -2% -10% 0);
+    }
+  }
+  /* A horizontal bar filling from the left. */
+  @keyframes grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
   @keyframes shimmer {
     to {
       background-position: -200% 0;
@@ -142,13 +172,10 @@
   }
 }
 
-/* The soft coloured light behind the app. One fixed layer, painted once. */
+/* The mint ground the app frame lies on. */
 @utility app-backdrop {
-  background-color: #f3f7f8;
-  background-image:
-    radial-gradient(60rem 40rem at 100% -10%, rgb(134 239 172 / 0.3), transparent 65%),
-    radial-gradient(50rem 40rem at -10% 10%, rgb(125 178 240 / 0.24), transparent 60%),
-    radial-gradient(60rem 44rem at 60% 115%, rgb(94 214 190 / 0.2), transparent 60%);
+  background-color: #d5e7e1;
+  background-image: linear-gradient(150deg, #dcebe6, #cbe0da 55%, #c3d9dc);
 }
 
 /* Deep navy to green: the sidebar, the wallet card and the sign-in panel. White text on every part is at least 7:1. */
@@ -171,14 +198,32 @@
 }
 
 @utility glass-card {
-  background-image: linear-gradient(155deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.76));
-  border: 1px solid rgb(255 255 255 / 0.9);
-  box-shadow: var(--shadow-glass);
-  @media (prefers-reduced-transparency: reduce) {
-    background-color: #fff;
-  }
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(11 29 58 / 0.04);
   @media (forced-colors: active) {
-    border-color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Content is w-11/12 of the space it has, on every page. */
+@utility page-width {
+  width: calc(11 / 12 * 100%);
+  margin-inline: auto;
+}
+
+/* Slides up into place when <Reveal> sees it on screen. Printing always shows it. */
+@utility reveal {
+  transition:
+    opacity 0.6s var(--ease-out-soft),
+    transform 0.7s var(--ease-out-soft);
+  transition-delay: var(--reveal-delay, 0ms);
+  &[data-hidden] {
+    opacity: 0;
+    transform: translateY(28px) scale(0.985);
+  }
+  @media print {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }
 
@@ -212,11 +257,16 @@
 
 @layer base {
   html {
-    background-color: #f3f7f8; /* the backdrop's base, for over-scroll and print */
+    background-color: #d5e7e1; /* the backdrop's base, for over-scroll and print */
     -webkit-tap-highlight-color: transparent;
   }
   body {
     font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
   }
   /* Figures that change (money, energy, time) never jump. */
   .tabular {

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router'
+import { Navigate, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { setSessionExpiredHandler } from '../lib/api'
 import { bootstrapSession } from './session'
 import { useAuth } from './auth.store'
@@ -39,5 +39,11 @@ export function AppRoot() {
     return <Navigate to={`${PASSWORD_CHANGE_PATH}${back}`} replace />
   }
 
-  return <Outlet />
+  return (
+    <>
+      <Outlet />
+      {/* A new page starts at its top; Back returns to where the reader was. */}
+      <ScrollRestoration />
+    </>
+  )
 }

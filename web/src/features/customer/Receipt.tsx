@@ -5,12 +5,14 @@ import { Download } from 'lucide-react'
 import { useTranslation } from './i18n'
 import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
+import { Cable } from '../../components/Cable'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { FormError } from '../../components/FormError'
 import { Kpi } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
+import { Split } from '../../components/Split'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api, ApiError } from '../../lib/api'
 import { saveBlob } from '../../lib/download'
@@ -81,8 +83,26 @@ function Content({ receipt }: { receipt: ReceiptDto }) {
           </Badge>
         </div>
       )}
-      <Card>
-        <Kpi label={t('receipt.total')} {...formatRwfParts(receipt.total_rwf, lng)} />
+      <Split
+        asideFirst
+        aside={
+          <>
+            <section className="brand-panel relative animate-rise overflow-hidden rounded-tile p-6 text-white md:p-8">
+              <Cable flowing={false} className="pointer-events-none absolute -right-16 -bottom-4 w-96 opacity-45" />
+              <Kpi inverse big label={t('receipt.total')} {...formatRwfParts(receipt.total_rwf, lng)} className="relative pb-16" />
+            </section>
+      {receipt.fiscal_status === 'not_ebm' && <p className="mt-3 text-sm text-slate-600">{t('receipt.notEbm')}</p>}
+      <div className="mt-5">
+        <FormError>{error}</FormError>
+        <Button block busy={busy} onClick={() => void download()}>
+          {!busy && <Download aria-hidden="true" />}
+          {busy ? t('receipt.preparingPdf') : t('receipt.downloadPdf')}
+        </Button>
+      </div>
+          </>
+        }
+      >
+        <Card>
         <dl className="mt-3 divide-y divide-slate-200/70">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 py-2">
@@ -92,14 +112,7 @@ function Content({ receipt }: { receipt: ReceiptDto }) {
           ))}
         </dl>
       </Card>
-      {receipt.fiscal_status === 'not_ebm' && <p className="mt-3 text-sm text-slate-600">{t('receipt.notEbm')}</p>}
-      <div className="mt-5">
-        <FormError>{error}</FormError>
-        <Button block busy={busy} onClick={() => void download()}>
-          {!busy && <Download aria-hidden="true" />}
-          {busy ? t('receipt.preparingPdf') : t('receipt.downloadPdf')}
-        </Button>
-      </div>
+      </Split>
     </>
   )
 }

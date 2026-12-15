@@ -23,7 +23,8 @@
     "notFoundBody": "Urupapuro ushaka ntiruhari cyangwa rwimuwe.",
     "goHome": "Jya ahabanza",
     "openMenu": "Fungura menu",
-    "closeMenu": "Funga menu"
+    "closeMenu": "Funga menu",
+    "backToTop": "Subira hejuru"
   },
   "lang": {
     "label": "Ururimi"
@@ -48,7 +49,12 @@
     "summary": "Incamake",
     "alerts": "Impuruza",
     "tariffs": "Ibiciro",
-    "openCount": "{{count}} zifunguye"
+    "openCount": "{{count}} zifunguye",
+    "collapse": "Gabanya urutonde",
+    "expand": "Agura urutonde",
+    "find": "Shaka urupapuro",
+    "findCustomer": "Shaka “{{q}}” mu bakiriya",
+    "findNone": "Nta rupapuro rufite iryo zina."
   },
   "area": {
     "admin": "Ubuyobozi",
@@ -217,6 +223,12 @@
     "draftNotice": "Umushinga — utegereje gusuzumwa n'abanyamategeko. Iyi nyandiko ishobora guhinduka mbere yo gutangira.",
     "lastUpdated": "Byavuguruwe bwa nyuma: {{date}}",
     "backToApp": "Subira muri porogaramu",
+    "contents": "Ibiri kuri uru rupapuro",
     "contents": "Ibikubiyemo"
+  },
+  "greet": {
+    "morning": "Mwaramutse",
+    "afternoon": "Mwiriwe",
+    "evening": "Mwiriwe"
   }
 }

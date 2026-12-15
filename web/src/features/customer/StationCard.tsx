@@ -57,11 +57,11 @@ export function StationCard({ station, variant = 'full', selected, onShowOnMap, 
       aria-labelledby={nameId}
       aria-current={selected ? 'true' : undefined}
       data-station-id={station.id}
-      className={cn('glass-card rounded-2xl p-4 transition-shadow duration-200 hover:shadow-lift', selected && 'ring-2 ring-brand-600')}
+      className={cn('glass-card rounded-tile p-5 transition-shadow duration-300 hover:shadow-lift', selected && 'ring-2 ring-brand-600')}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <Heading id={nameId} className="text-base font-semibold text-navy-900">
+          <Heading id={nameId} className="text-lg font-semibold tracking-tight text-navy-900">
             {station.name}
           </Heading>
           <p className="text-sm text-slate-600">{station.address}</p>

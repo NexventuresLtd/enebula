@@ -8,6 +8,7 @@ import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { PageHeader } from '../../components/PageHeader'
+import { Reveal } from '../../components/Reveal'
 import { Skeleton } from '../../components/Skeleton'
 import { api } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
@@ -69,21 +70,21 @@ export default function History() {
   } else {
     body = (
       <>
-        <ul aria-label={t('history.listLabel')} className="stagger space-y-3">
-          {sessions.map((s) => {
+        <ul aria-label={t('history.listLabel')} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 xl:gap-5">
+          {sessions.map((s, i) => {
             const phase = phaseOf(s.state)
             return (
-              <li key={s.id}>
-                <Card lift className="p-4">
+              <Reveal as="li" key={s.id} delay={(i % 3) * 70}>
+                <Card lift className="flex h-full flex-col">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-semibold text-navy-900">{s.station.name}</p>
+                      <p className="font-display text-lg font-semibold tracking-tight text-navy-900">{s.station.name}</p>
                       <p className="text-sm text-slate-600">{t('station.connectorNo', { number: s.connector.number })}</p>
                       {s.started_at && <p className="tabular text-xs text-slate-600">{formatDateTime(s.started_at, lng)}</p>}
                     </div>
                     <Badge tone={TONE[phase]}>{t(`session.state.${phase}`)}</Badge>
                   </div>
-                  <p className="tabular mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 font-semibold text-navy-900">
+                  <p className="tabular mt-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 rounded-3xl bg-canvas px-4 py-3.5 font-display text-lg font-semibold text-navy-900">
                     <span className="inline-flex items-center gap-1.5">
                       <Zap aria-hidden="true" className="size-4 text-brand-800" />
                       <span>{formatKwh(s.energy_wh, lng)}</span>
@@ -93,7 +94,7 @@ export default function History() {
                       <span>{formatRwf(s.cost_rwf, lng)}</span>
                     </span>
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-auto flex flex-wrap gap-2 pt-5">
                     <ButtonLink to={sessionPath(s.id)} variant="outline" size="sm">
                       {t('history.details')}
                     </ButtonLink>
@@ -104,14 +105,14 @@ export default function History() {
                     )}
                   </div>
                 </Card>
-              </li>
+              </Reveal>
             )
           })}
         </ul>
         {query.hasNextPage && (
           <div className="mt-4 text-center">
             <p className="tabular mb-2 text-sm text-slate-600">{t('wallet.showing', { shown: sessions.length, total })}</p>
-            <Button variant="outline" block busy={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            <Button variant="outline" busy={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
               {query.isFetchingNextPage ? t('common.loading') : t('map.loadMore')}
             </Button>
           </div>

@@ -85,7 +85,18 @@
       "customers": "Abakiriya",
       "failedPayments": "Ubwishyu bwanze uyu munsi",
       "alerts": "Impuruza zifunguye",
-      "noAlerts": "Nta mpuruza zifunguye."
+      "noAlerts": "Nta mpuruza zifunguye.",
+      "live": "Uko byifashe ubu",
+      "liveHint": "Ubu nyine, bivugururwa buri masegonda 30",
+      "yesterday": "Ejo hashize: {{value}}",
+      "attention": "Ibikeneye kwitabwaho",
+      "recent": "Ibikorwa biheruka",
+      "rhythm": "Iminsi irimo akazi",
+      "rhythmHint": "Ibikorwa nyabyo ku munsi. Ibara ryijimye: akazi kenshi.",
+      "busiest": "Umunsi wabayemo byinshi",
+      "daySessions_one": "{{day}}: igikorwa {{count}}",
+      "daySessions_other": "{{day}}: ibikorwa {{count}}",
+      "open": "Fungura {{page}}"
     },
     "severity": {
       "info": "Amakuru",
@@ -137,7 +148,8 @@
       "type": "Ubwoko bw'icomeka",
       "maxPower": "Ingufu ntarengwa (kW)",
       "maxPowerHint": "Ubusa bivuze ingufu z'icyuma.",
-      "maxPowerKeep": "Siga ubusa niba utayihindura."
+      "maxPowerKeep": "Siga ubusa niba utayihindura.",
+      "about": "Ibyerekeye iyi mashini"
     },
     "customer": {
       "search": "Shakisha abakiriya",
@@ -187,7 +199,8 @@
       "passwordTemp": "Iry'agateganyo, rigomba guhindurwa yinjiye",
       "signInLocked": "Kwinjira bifunze kugeza",
       "resetPassword": "Subiramo ijambo ry'ibanga",
-      "passwordOnce": "Ijambo ry'ibanga ry'agateganyo, ryerekanwa rimwe gusa. Rihe umukiriya ubwawe: agomba kurihindura yongeye kwinjira."
+      "passwordOnce": "Ijambo ry'ibanga ry'agateganyo, ryerekanwa rimwe gusa. Rihe umukiriya ubwawe: agomba kurihindura yongeye kwinjira.",
+      "profile": "Umwirondoro"
     },
     "ledger": {
       "deposit": "Kuzuza",
@@ -241,7 +254,8 @@
       "closing": "Ari mu bikofi ku iherezo",
       "unfinishedChange": "Impinduka ku yishyujwe kuri gahunda zitararangira",
       "other": "Izindi mpinduka",
-      "simNet": "Ibikorwa by'igerageza"
+      "simNet": "Ibikorwa by'igerageza",
+      "split": "Uko amafaranga yagenze"
     },
     "station": {
       "add": "Ongeramo sitasiyo",

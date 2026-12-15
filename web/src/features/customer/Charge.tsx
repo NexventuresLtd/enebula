@@ -7,6 +7,7 @@ import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { FormError } from '../../components/FormError'
+import { Split } from '../../components/Split'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api, ApiError } from '../../lib/api'
@@ -136,7 +137,10 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
   const chooseAnother = stationChargePath(station.id) + (qrKind === 'station' && qr ? `?qr=${encodeURIComponent(qr)}` : '')
 
   return (
-    <>
+    <Split
+      asideFirst
+      aside={
+        <>
       <Card>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -158,6 +162,9 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         </div>
       </Card>
 
+        </>
+      }
+    >
       {/* The refusal itself carries this message (with the top-up link) once the API has said it. */}
       {failure?.code !== 'phone_unverified' && (
         <div className="mt-4">
@@ -192,7 +199,8 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         </div>
       )}
 
-      <form onSubmit={submit} noValidate className="mt-5">
+      <Card className="mt-4">
+      <form onSubmit={submit} noValidate>
         <PinField label={t('charge.pin')} hint={t('charge.pinHint')} value={pin} onChange={setPin} error={pinError} inputRef={pinRef} autoFocus />
         <FormError>{failure?.message}</FormError>
         {/* The "forgot your PIN" help appears once, whether the wallet was found locked or the start just locked it. */}
@@ -219,7 +227,8 @@ function ChargeForm({ station, connector, qr, qrKind }: { station: StationDto; c
         </Button>
         <p className="mt-3 text-xs leading-5 text-slate-600">{t('charge.holdNote')}</p>
       </form>
-    </>
+      </Card>
+    </Split>
   )
 }
 

@@ -5,6 +5,7 @@ import { ButtonLink } from '../../components/Button'
 import { Card, SectionHeader } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
+import { HowPanel, Split } from '../../components/Split'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { ApiError } from '../../lib/api'
@@ -83,7 +84,7 @@ export default function StationCharge() {
     <>
       <BackLink />
       <PageHeader title={station?.name ?? t('pages.charge')} subtitle={station?.address} />
-      {body}
+      <Split aside={<HowPanel />}>{body}</Split>
     </>
   )
 }

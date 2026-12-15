@@ -27,9 +27,9 @@ export interface ButtonProps extends ComponentPropsWithRef<'button'> {
 
 function buttonClass({ variant = 'primary', size = 'md', block, className }: { variant?: ButtonVariant; size?: 'sm' | 'md'; block?: boolean; className?: string } = {}) {
   return cn(
-    'inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition duration-150 ease-out-soft active:scale-[0.98] [&>svg]:size-4 [&>svg]:shrink-0',
+    'inline-flex items-center justify-center gap-2 rounded-full font-semibold transition duration-150 ease-out-soft active:scale-[0.98] [&>svg]:size-4 [&>svg]:shrink-0',
     'disabled:cursor-default disabled:opacity-50 disabled:shadow-none disabled:active:scale-100',
-    size === 'md' ? 'min-h-11 px-4 py-2.5 text-base' : 'min-h-11 px-3 py-1.5 text-sm md:min-h-9',
+    size === 'md' ? 'min-h-11 px-5.5 py-3 text-[0.9375rem]' : 'min-h-11 px-4 py-1.5 text-sm md:min-h-9',
     block && 'w-full',
     VARIANTS[variant],
     focusRing,

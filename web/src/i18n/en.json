@@ -23,7 +23,8 @@
     "notFoundBody": "The page you are looking for does not exist or has moved.",
     "goHome": "Go to the home page",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "backToTop": "Back to the top"
   },
   "lang": {
     "label": "Language"
@@ -48,7 +49,12 @@
     "summary": "Summary",
     "alerts": "Alerts",
     "tariffs": "Tariffs",
-    "openCount": "{{count}} open"
+    "openCount": "{{count}} open",
+    "collapse": "Make the menu smaller",
+    "expand": "Make the menu larger",
+    "find": "Find a page",
+    "findCustomer": "Search customers for “{{q}}”",
+    "findNone": "No page with that name."
   },
   "area": {
     "admin": "Admin console",
@@ -217,6 +223,12 @@
     "draftNotice": "Draft — pending legal review. This text may change before launch.",
     "lastUpdated": "Last updated: {{date}}",
     "backToApp": "Back to the app",
+    "contents": "On this page",
     "contents": "Contents"
+  },
+  "greet": {
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening"
   }
 }

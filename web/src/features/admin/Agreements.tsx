@@ -3,20 +3,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge } from '../../components/Badge'
 import { Plus } from 'lucide-react'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { FormError } from '../../components/FormError'
 import { PageHeader } from '../../components/PageHeader'
+import { Reveal } from '../../components/Reveal'
 import { useToast } from '../../components/toast-context'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { formatBpsPercent, formatDateTime, formatRwf } from '../../lib/format'
 import { SelectField, TextField } from './fields'
 import { adminError, useTranslation } from './i18n'
 import { parseScaled } from './numbers'
 import { kigaliIso, periodStates, periodValid } from './period'
 import type { Agreement, Station } from './types'
-import { BackLink, DataTable, TableSkeleton } from './ui'
+import { BackLink, TableSkeleton } from './ui'
 import { getAll } from './usePaged'
 
 const MODELS = ['revenue_share', 'host_fee', 'hybrid'] as const
@@ -111,29 +114,39 @@ export function Agreements({ orgId }: { orgId: string }) {
     // A station's own agreement and the general one are separate series.
     const states = new Map([...new Set(rows.map((r) => r.station_id))].flatMap((st) => [...periodStates(rows.filter((r) => r.station_id === st), at)]))
     body = (
-      <DataTable
-        label={t('admin.agreement.title')}
-        rows={rows}
-        rowKey={(r) => r.id}
-        columns={[
-          { key: 'st', header: t('admin.col.status'), cell: (r) => <PeriodBadge state={states.get(r.id) ?? 'ended'} /> },
-          { key: 'm', header: t('admin.agreement.model'), cell: (r) => t(`admin.agreement.models.${r.model}`, { defaultValue: r.model }) },
-          { key: 's', header: t('admin.agreement.station'), cell: (r) => (r.station_id ? (names.get(r.station_id) ?? r.station_id) : t('admin.agreement.allStations')) },
-          {
-            key: 't',
-            header: t('admin.agreement.terms'),
-            cell: (r) => (
-              <ul className="text-xs">
-                <li>{`${t('admin.agreement.share')}: ${formatBpsPercent(r.revenue_share_bps, lng)}`}</li>
-                <li>{`${t('admin.agreement.fee')}: ${formatRwf(r.host_fee_per_session_rwf, lng)}`}</li>
-                <li>{`${t('admin.agreement.buy')}: ${formatRwf(r.energy_buy_price_rwf_kwh, lng)}`}</li>
-                <li>{`${t('admin.agreement.vat')}: ${formatBpsPercent(r.vat_bps, lng)}`}</li>
-              </ul>
-            ),
-          },
-          { key: 'p', header: t('admin.agreement.period'), cell: (r) => <span className="tabular text-xs">{`${formatDateTime(r.valid_from, lng)} – ${formatDateTime(r.valid_to, lng) || t('admin.agreement.noEnd')}`}</span> },
-        ]}
-      />
+      <ul aria-label={t('admin.agreement.title')} className="grid gap-4 lg:grid-cols-2 xl:gap-5">
+        {rows.map((r, i) => {
+          const state = states.get(r.id) ?? 'ended'
+          const terms = [
+            [t('admin.agreement.share'), formatBpsPercent(r.revenue_share_bps, lng)],
+            [t('admin.agreement.fee'), formatRwf(r.host_fee_per_session_rwf, lng)],
+            [t('admin.agreement.buy'), formatRwf(r.energy_buy_price_rwf_kwh, lng)],
+            [t('admin.agreement.vat'), formatBpsPercent(r.vat_bps, lng)],
+          ]
+          return (
+            <Reveal as="li" key={r.id} delay={(i % 2) * 70}>
+              <Card tint={state === 'current' ? 'mint' : 'white'} className="h-full">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-semibold tracking-tight text-navy-900">{t(`admin.agreement.models.${r.model}`, { defaultValue: r.model })}</h2>
+                    <p className="mt-0.5 text-sm text-slate-700">{r.station_id ? (names.get(r.station_id) ?? r.station_id) : t('admin.agreement.allStations')}</p>
+                  </div>
+                  <PeriodBadge state={state} />
+                </div>
+                <dl className="mt-5 grid grid-cols-2 gap-2.5">
+                  {terms.map(([label, value]) => (
+                    <div key={label} className={cn('flex flex-col-reverse justify-end rounded-3xl p-4', state === 'current' ? 'bg-white/70' : 'bg-canvas')}>
+                      <dt className="text-xs text-slate-700">{label}</dt>
+                      <dd className="tabular font-display text-xl font-semibold text-navy-900">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="tabular mt-4 text-xs text-slate-700">{`${t('admin.agreement.period')}: ${formatDateTime(r.valid_from, lng)} – ${formatDateTime(r.valid_to, lng) || t('admin.agreement.noEnd')}`}</p>
+              </Card>
+            </Reveal>
+          )
+        })}
+      </ul>
     )
   }
   return (

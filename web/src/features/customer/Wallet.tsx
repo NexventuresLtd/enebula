@@ -4,6 +4,7 @@ import { Badge } from '../../components/Badge'
 import { Button, ButtonLink } from '../../components/Button'
 import { Cable } from '../../components/Cable'
 import { Card, SectionHeader } from '../../components/Card'
+import { CountUp } from '../../components/CountUp'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { IconTile, type TileTone } from '../../components/IconTile'
@@ -59,6 +60,8 @@ export default function Wallet() {
       <VerifyBanner />
       <SetPasswordBanner />
 
+      <div className="grid items-start gap-5 xl:grid-cols-12">
+      <div className="min-w-0 xl:sticky xl:top-24 xl:col-span-5">
       {wallet.isPending ? (
         <LoadingBlock lines={4} />
       ) : wallet.isError ? (
@@ -66,9 +69,9 @@ export default function Wallet() {
       ) : (
         w && (
           <>
-            <section className="brand-panel relative overflow-hidden rounded-3xl p-6 text-white shadow-lift">
-              <Cable flowing={false} className="pointer-events-none absolute -top-4 -right-16 w-72 opacity-60" />
-              <Kpi inverse label={t('wallet.available')} {...formatRwfParts(w.balance.available, lng)} className="relative" />
+            <section className="brand-panel relative overflow-hidden animate-rise rounded-tile p-6 text-white md:p-8">
+              <Cable className="pointer-events-none absolute -top-3 -right-16 w-96 opacity-45" />
+              <Kpi inverse big label={t('wallet.available')} value={<CountUp value={w.balance.available} format={(n) => formatRwfParts(n, lng).value} />} unit="RWF" className="relative" />
               <dl className="relative mt-5 grid grid-cols-2 gap-4 border-t border-white/15 pt-4">
                 {(
                   [
@@ -78,7 +81,7 @@ export default function Wallet() {
                 ).map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-xs text-slate-200">{k}</dt>
-                    <dd className="tabular mt-0.5 font-semibold">{formatRwf(v, lng)}</dd>
+                    <dd className="tabular mt-0.5 font-display text-xl font-semibold">{formatRwf(v, lng)}</dd>
                   </div>
                 ))}
               </dl>
@@ -118,6 +121,8 @@ export default function Wallet() {
         )
       )}
 
+      </div>
+      <div className="min-w-0 xl:col-span-7">
       <SectionHeader>{t('wallet.activity')}</SectionHeader>
       {ledger.isPending ? (
         <div role="status" aria-busy="true" className="space-y-3">
@@ -146,6 +151,8 @@ export default function Wallet() {
           )}
         </Card>
       )}
+      </div>
+      </div>
     </>
   )
 }

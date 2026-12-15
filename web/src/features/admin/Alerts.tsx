@@ -12,7 +12,7 @@ import { useTranslation } from './i18n'
 import { Severity } from './Severity'
 import type { Alert } from './types'
 import { usePaged } from './usePaged'
-import { DataTable, PagedView, ReasonDialog } from './ui'
+import { DataTable, Filters, PagedView, ReasonDialog } from './ui'
 
 /** The page for an alert's subject ("session:<id>"), or null when there is none or the role may not open it. */
 function subjectPath(subject: string, permissions: readonly string[]): string | null {
@@ -54,14 +54,16 @@ export default function Alerts() {
   return (
     <>
       <PageHeader title={t('nav.alerts')} />
-      <Field label={t('admin.alerts.show')} className="max-w-sm">
-        {(c) => (
-          <select {...c} className={inputClass} value={String(resolved)} onChange={(e) => setResolved(e.target.value === 'true')}>
-            <option value="false">{t('admin.alerts.open')}</option>
-            <option value="true">{t('admin.alerts.resolved')}</option>
-          </select>
-        )}
-      </Field>
+      <Filters>
+        <Field label={t('admin.alerts.show')}>
+          {(c) => (
+            <select {...c} className={inputClass} value={String(resolved)} onChange={(e) => setResolved(e.target.value === 'true')}>
+              <option value="false">{t('admin.alerts.open')}</option>
+              <option value="true">{t('admin.alerts.resolved')}</option>
+            </select>
+          )}
+        </Field>
+      </Filters>
       <PagedView paged={paged} empty={resolved ? t('admin.alerts.empty') : t('admin.dash.noAlerts')}>
         {(rows) => (
           <DataTable

@@ -5,6 +5,8 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from './i18n'
 import { useAuth } from '../../app/auth.store'
 import { Badge, type BadgeTone } from '../../components/Badge'
+import { Smartphone } from 'lucide-react'
+import { Banner } from '../../components/Banner'
 import { Button, ButtonLink, focusRing } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { ErrorState } from '../../components/ErrorState'
@@ -13,6 +15,7 @@ import { FormError } from '../../components/FormError'
 import { PageHeader } from '../../components/PageHeader'
 import { PhoneInput } from '../../components/PhoneInput'
 import { LoadingBlock } from '../../components/Skeleton'
+import { HowPanel, Split } from '../../components/Split'
 import { Spinner } from '../../components/Spinner'
 import { api, ApiError } from '../../lib/api'
 import { cn } from '../../lib/cn'
@@ -104,11 +107,11 @@ function TopUpForm() {
     <>
       <BackToWallet />
       <PageHeader title={t('topup.title')} subtitle={t('topup.subtitle')} />
+      <Split aside={<HowPanel />}>
       {unverified && accountPhone && (
-        <div role="note" className="mb-4 rounded-xl border border-warning-600 bg-warning-50 px-3 py-3 text-sm text-warning-800">
-          <p className="font-semibold">{t('verify.banner')}</p>
-          <p className="mt-1">{t('topup.verifyExplain', { phone: maskPhone(accountPhone) })}</p>
-        </div>
+        <Banner role="note" icon={Smartphone} title={t('verify.banner')}>
+          {t('topup.verifyExplain', { phone: maskPhone(accountPhone) })}
+        </Banner>
       )}
       <Card>
         <form onSubmit={submit} noValidate>
@@ -154,6 +157,7 @@ function TopUpForm() {
           </Button>
         </form>
       </Card>
+      </Split>
     </>
   )
 }
@@ -289,7 +293,7 @@ function PaymentStatus({ id }: { id: string }) {
     <>
       <BackToWallet />
       <PageHeader title={t('topup.title')} />
-      {body}
+      <Split aside={<HowPanel />}>{body}</Split>
     </>
   )
 }

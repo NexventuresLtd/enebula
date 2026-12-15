@@ -252,17 +252,17 @@ describe('MapPage: map', () => {
 })
 
 describe('MapPage: layout', () => {
-  it('uses the whole screen between the bars; other customer pages keep the narrow column', async () => {
+  it('uses the whole screen between the bars; other customer pages scroll at the shared page width', async () => {
     serve([makeStation()])
     server.use(http.get('*/api/v1/stations/:id', () => apiError(404, 'not_found')))
     const { router } = await openMap()
     await count(1)
     expect(mapMain().className).toContain('min-h-0')
-    expect(mapMain().className).not.toContain('max-w-xl')
     await act(async () => {
       await router.navigate('/stations/xyz')
     })
-    await waitFor(() => expect(mapMain().className).toContain('max-w-xl'))
+    await waitFor(() => expect(mapMain().className).not.toContain('min-h-0'))
+    expect(mapMain().className).toContain('page-width')
   })
 })
 

@@ -6,6 +6,7 @@ import { Card } from '../../components/Card'
 import { Field, TextInput } from '../../components/Field'
 import { IconTile } from '../../components/IconTile'
 import { PageHeader } from '../../components/PageHeader'
+import { HowPanel, Split } from '../../components/Split'
 import { Spinner } from '../../components/Spinner'
 import { cn } from '../../lib/cn'
 import { useTranslation } from './i18n'
@@ -63,7 +64,30 @@ export default function Scan() {
   return (
     <>
       <PageHeader title={t('pages.scan')} subtitle={t('scan.intro')} />
-      <div className="brand-panel relative aspect-square max-h-[60dvh] w-full overflow-hidden rounded-3xl shadow-lift">
+      <Split
+        aside={
+          <>
+      <Card>
+        <h2 className="mb-3 flex items-center gap-3 font-semibold text-navy-900">
+          <IconTile icon={Keyboard} tone="navy" size="sm" />
+          {t('scan.manualTitle')}
+        </h2>
+        <form onSubmit={submit} noValidate>
+          <Field label={t('scan.manualLabel')} error={invalid ? t('scan.manualInvalid') : undefined}>
+            {(c) => <TextInput {...c} value={code} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />}
+          </Field>
+          <Button type="submit" block disabled={code.trim() === ''}>
+            {t('scan.go')}
+          </Button>
+        </form>
+      </Card>
+            <div className="mt-5">
+              <HowPanel />
+            </div>
+          </>
+        }
+      >
+      <div className="brand-panel relative aspect-square max-h-[60dvh] w-full overflow-hidden rounded-tile xl:aspect-4/3 xl:max-h-[70dvh]">
         {/* Always mounted: the stream needs the element before the picture shows. */}
         <video ref={video} muted playsInline aria-hidden="true" className={cn('absolute inset-0 size-full object-cover transition-opacity duration-300', state === 'running' ? 'opacity-100' : 'opacity-0')} />
         {live && (
@@ -129,20 +153,7 @@ export default function Scan() {
         {t('scan.privacy')}
       </p>
 
-      <Card className="mt-6">
-        <h2 className="mb-3 flex items-center gap-3 font-semibold text-navy-900">
-          <IconTile icon={Keyboard} tone="navy" size="sm" />
-          {t('scan.manualTitle')}
-        </h2>
-        <form onSubmit={submit} noValidate>
-          <Field label={t('scan.manualLabel')} error={invalid ? t('scan.manualInvalid') : undefined}>
-            {(c) => <TextInput {...c} value={code} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />}
-          </Field>
-          <Button type="submit" block disabled={code.trim() === ''}>
-            {t('scan.go')}
-          </Button>
-        </form>
-      </Card>
+      </Split>
     </>
   )
 }

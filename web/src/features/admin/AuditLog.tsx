@@ -5,7 +5,7 @@ import { formatDateTime } from '../../lib/format'
 import { useTranslation } from './i18n'
 import type { AuditEntry } from './types'
 import { usePaged } from './usePaged'
-import { DataTable, PagedView } from './ui'
+import { DataTable, Filters, PagedView } from './ui'
 
 /** /admin/audit: who did what, newest first; exact filters on action and target. */
 export default function AuditLog() {
@@ -17,14 +17,14 @@ export default function AuditLog() {
   return (
     <>
       <PageHeader title={t('nav.audit')} />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <Filters className="xl:grid-cols-2">
         <Field label={t('admin.audit.action')} hint={t('admin.audit.exact')}>
           {(c) => <TextInput {...c} value={action} onChange={(e) => setAction(e.target.value)} />}
         </Field>
         <Field label={t('admin.audit.target')} hint={t('admin.audit.exact')}>
           {(c) => <TextInput {...c} value={target} onChange={(e) => setTarget(e.target.value)} />}
         </Field>
-      </div>
+      </Filters>
       <PagedView paged={paged} empty={t('admin.audit.empty')}>
         {(rows) => (
           <DataTable

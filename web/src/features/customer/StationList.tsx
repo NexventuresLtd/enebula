@@ -27,7 +27,7 @@ export interface StationListProps {
 /** A placeholder in the shape of a station card. */
 function CardSkeleton() {
   return (
-    <div className="space-y-3 glass-card rounded-2xl p-4">
+    <div className="space-y-3 glass-card rounded-tile p-5">
       <Skeleton className="h-5 w-2/3" />
       <Skeleton className="h-4 w-1/2" />
       <Skeleton className="h-4 w-full" />

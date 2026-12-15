@@ -85,7 +85,18 @@
       "customers": "Clients",
       "failedPayments": "Paiements échoués aujourd'hui",
       "alerts": "Alertes ouvertes",
-      "noAlerts": "Aucune alerte ouverte."
+      "noAlerts": "Aucune alerte ouverte.",
+      "live": "Réseau en direct",
+      "liveHint": "En ce moment, mis à jour toutes les 30 secondes",
+      "yesterday": "Hier : {{value}}",
+      "attention": "À surveiller",
+      "recent": "Dernières sessions",
+      "rhythm": "Jours chargés",
+      "rhythmHint": "Sessions réelles par jour. Plus foncé : plus de sessions.",
+      "busiest": "Jour le plus chargé",
+      "daySessions_one": "{{day}} : {{count}} session",
+      "daySessions_other": "{{day}} : {{count}} sessions",
+      "open": "Ouvrir {{page}}"
     },
     "severity": {
       "info": "Info",
@@ -137,7 +148,8 @@
       "type": "Type de prise",
       "maxPower": "Puissance maximale (kW)",
       "maxPowerHint": "Vide : la puissance nominale de la borne.",
-      "maxPowerKeep": "Laissez vide pour ne pas la modifier."
+      "maxPowerKeep": "Laissez vide pour ne pas la modifier.",
+      "about": "À propos de cette borne"
     },
     "customer": {
       "search": "Rechercher des clients",
@@ -187,7 +199,8 @@
       "passwordTemp": "Temporaire, à changer à la connexion",
       "signInLocked": "Connexion bloquée jusqu'au",
       "resetPassword": "Réinitialiser le mot de passe",
-      "passwordOnce": "Mot de passe temporaire, affiché une seule fois. Transmettez-le vous-même au client : il devra le changer à la prochaine connexion."
+      "passwordOnce": "Mot de passe temporaire, affiché une seule fois. Transmettez-le vous-même au client : il devra le changer à la prochaine connexion.",
+      "profile": "Profil"
     },
     "ledger": {
       "deposit": "Recharge",
@@ -241,7 +254,8 @@
       "closing": "Dans les portefeuilles à la fin",
       "unfinishedChange": "Variation du facturé sur sessions non terminées",
       "other": "Autres mouvements",
-      "simNet": "Activité de test simulée"
+      "simNet": "Activité de test simulée",
+      "split": "Mouvements d’argent"
     },
     "station": {
       "add": "Ajouter une station",

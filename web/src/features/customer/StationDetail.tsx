@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { ScanIcon } from '../../components/icons'
 import { PageHeader } from '../../components/PageHeader'
+import { Split } from '../../components/Split'
 import { Skeleton } from '../../components/Skeleton'
 import { ApiError } from '../../lib/api'
 import { cn } from '../../lib/cn'
@@ -86,12 +87,16 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
         </div>
       )}
 
+      <Split
+        aside={
+          <>
+            <Card tint="mint">
       <div className="space-y-2">
         <ButtonLink to={stationChargePath(station.id)} block>
           <ScanIcon className="size-5" />
           {t('station.chargeHere')}
         </ButtonLink>
-        <p className="text-center text-sm text-slate-600">{t('station.chargeHint')}</p>
+        <p className="text-center text-sm text-slate-700">{t('station.chargeHint')}</p>
         {directions && (
           <ButtonLink href={directions} variant="outline" block aria-label={t('station.directionsTo', { name: station.name })}>
             <DirectionsIcon className="size-5" />
@@ -107,51 +112,12 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
         )}
       </div>
 
-      <SectionHeader count={station.connectors.length}>{t('station.connectors')}</SectionHeader>
-      <Card className="py-2">
-        {station.connectors.length === 0 ? (
-          <p className="py-3 text-sm text-slate-600">{t('station.noConnectors')}</p>
-        ) : (
-          <ul className="divide-y divide-slate-200/70">
-            {station.connectors.map((c) => (
-              <ConnectorRow key={c.id} connector={c} />
-            ))}
-          </ul>
-        )}
-        {anyBusy && (
-          <p role="note" className="mt-1 border-t border-slate-200/70 pt-3 pb-1 text-sm text-slate-700">
-            {t('station.unconfirmedNote')}
-          </p>
-        )}
-        {station.connectors.some((c) => c.simulated) && <p className="pt-2 pb-1 text-xs text-slate-600">{t('station.simulatedNote')}</p>}
-      </Card>
-
+            </Card>
+            <div className="h-10" />
       <SectionHeader>{t('station.hours')}</SectionHeader>
       <Card className="p-3">
         <OpeningHours hours={station.opening_hours} />
       </Card>
-
-      <SectionHeader>{t('station.amenities')}</SectionHeader>
-      <Card>{station.amenities.length > 0 ? <AmenityChips amenities={station.amenities} /> : <p className="text-sm text-slate-600">{t('station.noAmenities')}</p>}</Card>
-
-      <SectionHeader>{t('station.photos')}</SectionHeader>
-      {photos.length > 0 ? (
-        <ul className="grid grid-cols-2 gap-2">
-          {photos.map((src, i) => (
-            <li key={src}>
-              <img
-                src={src}
-                alt={t('station.photoAlt', { number: i + 1, name: station.name })}
-                loading="lazy"
-                decoding="async"
-                className="aspect-[4/3] w-full rounded-2xl bg-slate-100 object-cover"
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyState title={t('station.noPhotos')} />
-      )}
 
       <SectionHeader>{t('station.about')}</SectionHeader>
       <Card>
@@ -178,6 +144,51 @@ function Content({ station, staleSince }: { station: StationDto; staleSince: num
           {LEGAL_CONTACT_EMAIL}
         </a>
       </Card>
+          </>
+        }
+      >
+      <SectionHeader count={station.connectors.length}>{t('station.connectors')}</SectionHeader>
+      <Card className="py-2">
+        {station.connectors.length === 0 ? (
+          <p className="py-3 text-sm text-slate-600">{t('station.noConnectors')}</p>
+        ) : (
+          <ul className="divide-y divide-slate-200/70">
+            {station.connectors.map((c) => (
+              <ConnectorRow key={c.id} connector={c} />
+            ))}
+          </ul>
+        )}
+        {anyBusy && (
+          <p role="note" className="mt-1 border-t border-slate-200/70 pt-3 pb-1 text-sm text-slate-700">
+            {t('station.unconfirmedNote')}
+          </p>
+        )}
+        {station.connectors.some((c) => c.simulated) && <p className="pt-2 pb-1 text-xs text-slate-600">{t('station.simulatedNote')}</p>}
+      </Card>
+
+      <SectionHeader>{t('station.amenities')}</SectionHeader>
+      <Card>{station.amenities.length > 0 ? <AmenityChips amenities={station.amenities} /> : <p className="text-sm text-slate-600">{t('station.noAmenities')}</p>}</Card>
+
+      <SectionHeader>{t('station.photos')}</SectionHeader>
+      {photos.length > 0 ? (
+        <ul className="grid grid-cols-2 gap-2">
+          {photos.map((src, i) => (
+            <li key={src}>
+              <img
+                src={src}
+                alt={t('station.photoAlt', { number: i + 1, name: station.name })}
+                loading="lazy"
+                decoding="async"
+                className="aspect-[4/3] w-full rounded-2xl bg-slate-100 object-cover"
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title={t('station.noPhotos')} />
+      )}
+
+      </Split>
     </>
   )
 }

@@ -1,24 +1,29 @@
 import { useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, KeyRound, RotateCcw, Scale, Search, Undo2 } from 'lucide-react'
 import { useAuth } from '../../app/auth.store'
+import { Avatar } from '../../components/Avatar'
 import { Badge } from '../../components/Badge'
-import { Button } from '../../components/Button'
+import { Button, focusRing } from '../../components/Button'
+import { Cable } from '../../components/Cable'
 import { Card, SectionHeader } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { Field, TextInput } from '../../components/Field'
+import { Kpi } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
 import { useToast } from '../../components/toast-context'
 import { api } from '../../lib/api'
-import { formatDateTime, formatRwf, formatSignedRwf } from '../../lib/format'
+import { cn } from '../../lib/cn'
+import { formatDateTime, formatRwf, formatRwfParts, formatSignedRwf } from '../../lib/format'
 import { IntentKey, isDefinitiveRefusal } from '../customer/idempotency'
+import { SessionLink } from './RecentSessions'
 import { adminError, useTranslation } from './i18n'
 import { SecretCard } from './SecretCard'
 import type { CustomerDetail, CustomerRow } from './types'
 import { withQuery } from './usePaged'
-import { BackLink, DataTable, ReasonDialog, Row, SimulatedTag, TableSkeleton } from './ui'
+import { BackLink, DataTable, ReasonDialog, Row, TableSkeleton } from './ui'
 
 type Dialog = 'adjust' | 'suspend' | 'unsuspend' | 'pin' | 'password' | null
 
@@ -106,12 +111,31 @@ function CustomerPanel({ id }: { id: string }) {
         }
       />
       {secret && <SecretCard label={t('admin.customer.passwordOnce')} secret={secret} onDone={() => setSecret(null)} />}
+      <div className="grid items-start gap-4 xl:grid-cols-12 xl:gap-5">
+      <div className="space-y-4 xl:sticky xl:top-24 xl:col-span-4 xl:space-y-5">
+      <section className="brand-panel relative animate-rise overflow-hidden rounded-tile p-6 text-white">
+        <Cable flowing={false} className="pointer-events-none absolute -top-3 -right-20 w-72 opacity-50" />
+        <Kpi inverse big className="relative" label={t('admin.customer.balance')} value={wallet ? formatRwfParts(wallet.balance_rwf, lng).value : '—'} unit={wallet ? 'RWF' : undefined} />
+        {wallet && (
+          <dl className="relative mt-5 grid grid-cols-2 gap-4 border-t border-white/15 pt-4">
+            {(
+              [
+                [t('admin.customer.available'), wallet.available_rwf],
+                [t('admin.customer.held'), wallet.held_rwf],
+              ] as const
+            ).map(([k, v]) => (
+              <div key={k}>
+                <dt className="text-sm text-slate-200">{k}</dt>
+                <dd className="tabular font-display text-xl font-semibold">{formatRwf(v, lng)}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
       <Card>
-        <dl className="gap-x-12 md:columns-2">
+        <h2 className="mb-2 text-xl font-semibold tracking-tight text-navy-900">{t('admin.customer.profile')}</h2>
+        <dl className="divide-y divide-slate-200/60">
           <Row label={t('admin.col.status')}>{c.suspended ? <Badge tone="danger">{t('admin.customer.suspended')}</Badge> : <Badge tone="success">{t('admin.customer.active')}</Badge>}</Row>
-          <Row label={t('admin.customer.balance')}>{wallet ? formatRwf(wallet.balance_rwf, lng) : '—'}</Row>
-          <Row label={t('admin.customer.available')}>{wallet ? formatRwf(wallet.available_rwf, lng) : '—'}</Row>
-          <Row label={t('admin.customer.held')}>{wallet ? formatRwf(wallet.held_rwf, lng) : '—'}</Row>
           <Row label={t('admin.customer.pin')}>{c.pin.locked ? t('admin.customer.pinLocked') : c.pin.has_pin ? t('admin.customer.pinSet') : t('admin.customer.pinNone')}</Row>
           <Row label={t('admin.customer.password')}>{c.must_change_password ? t('admin.customer.passwordTemp') : c.has_password ? t('admin.customer.pinSet') : t('admin.customer.pinNone')}</Row>
           <Row label={t('admin.customer.phoneVerified')}>{c.phone_verified_at ? t('admin.customer.verified') : t('admin.customer.notVerified')}</Row>
@@ -119,7 +143,9 @@ function CustomerPanel({ id }: { id: string }) {
           <Row label={t('admin.customer.lastLogin')}>{formatDateTime(c.last_login_at, lng) || '—'}</Row>
         </dl>
       </Card>
+      </div>
 
+      <div className="min-w-0 xl:col-span-8">
       <SectionHeader>{t('admin.customer.ledger')}</SectionHeader>
       {q.data.ledger.length === 0 ? (
         <EmptyState title={t('admin.customer.noLedger')} />
@@ -158,17 +184,18 @@ function CustomerPanel({ id }: { id: string }) {
       {q.data.sessions.length === 0 ? (
         <EmptyState title={t('admin.sessionsEmpty')} />
       ) : (
-        <ul className="space-y-2">
-          {q.data.sessions.map((s) => (
-            <li key={s.id}>
-              <Card className="p-4 text-sm">
-                {s.station_name} · {s.charger_identity} #{s.connector_no}
-                {s.simulated && <SimulatedTag />} · <span className="tabular">{formatRwf(s.cost_rwf, lng)}</span>
-              </Card>
-            </li>
-          ))}
-        </ul>
+        <Card>
+          <ul className="-my-3 divide-y divide-slate-200/70">
+            {q.data.sessions.map((s) => (
+              <li key={s.id}>
+                <SessionLink r={s} place max={Math.max(...q.data.sessions.map((x) => x.energy_wh), 1)} />
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
+      </div>
+      </div>
 
       <ReasonDialog
         open={dialog !== null}
@@ -199,8 +226,15 @@ export default function Customers() {
   const lng = i18n.resolvedLanguage ?? i18n.language
   const [params, setParams] = useSearchParams()
   const id = params.get('id')
-  const [q, setQ] = useState('')
-  const [term, setTerm] = useState('')
+  // The search words can be a phone number: kept in the history entry, never in the address. The top bar's search opens this list the same way.
+  const navigate = useNavigate()
+  const term = (useLocation().state as { q?: string } | null)?.q ?? ''
+  const [q, setQ] = useState(term)
+  const [lastTerm, setLastTerm] = useState(term)
+  if (term !== lastTerm) {
+    setLastTerm(term)
+    setQ(term)
+  }
   const list = useQuery({
     queryKey: ['admin', 'customers', term],
     enabled: !id,
@@ -224,10 +258,10 @@ export default function Customers() {
       <PageHeader title={t('nav.customers')} />
       <form
         role="search"
-        className="mb-4 flex max-w-lg items-start gap-2"
+        className="glass-card mb-4 flex items-start gap-3 rounded-tile p-5 sm:px-6"
         onSubmit={(e) => {
           e.preventDefault()
-          setTerm(q.trim())
+          void navigate('/admin/customers', { state: { q: q.trim() } })
         }}
       >
         <Field label={t('admin.customer.search')} hint={t('admin.customer.searchHint')} className="mb-0 flex-1">
@@ -255,9 +289,12 @@ export default function Customers() {
               key: 'name',
               header: t('admin.col.customer'),
               cell: (r) => (
-                <button type="button" className="min-h-11 text-left font-semibold text-brand-800 underline underline-offset-2" onClick={() => setParams({ id: r.id })}>
-                  {r.full_name || r.phone}
-                </button>
+                <span className="flex items-center gap-3 max-md:flex-row-reverse">
+                  <Avatar name={r.full_name || r.phone.slice(-2)} />
+                  <button type="button" className={cn('min-h-11 rounded-md text-left font-semibold text-navy-900 underline-offset-4 hover:underline', focusRing)} onClick={() => setParams({ id: r.id })}>
+                    {r.full_name || r.phone}
+                  </button>
+                </span>
               ),
             },
             { key: 'phone', header: t('admin.col.phone'), cell: (r) => <span className="tabular">{r.phone}</span> },

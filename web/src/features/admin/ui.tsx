@@ -32,29 +32,38 @@ export interface Column<T> {
 }
 
 /**
- * A table that stays inside its card at 360 px: the card scrolls sideways
- * (keyboard reachable) instead of the page.
+ * A table that fits any screen: on a phone every row becomes a card with the
+ * column's name beside each value (the roles keep it a table for screen readers).
  */
 export function DataTable<T>({ label, columns, rows, rowKey }: { label: string; columns: Column<T>[]; rows: T[]; rowKey: (row: T) => string }) {
   return (
-    <div role="region" aria-label={label} tabIndex={0} className="glass-card overflow-x-auto rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-700">
-      <table className="w-full min-w-[40rem] text-left text-sm">
+    <div role="region" aria-label={label} tabIndex={0} className="glass-card animate-rise overflow-x-auto rounded-tile max-md:overflow-visible max-md:bg-transparent max-md:shadow-none focus-visible:ring-2 focus-visible:ring-brand-700 focus-visible:outline-none">
+      <table role="table" className="w-full text-left text-sm max-md:block">
         <caption className="sr-only">{label}</caption>
-        <thead className="border-b border-slate-200/80 bg-slate-900/3 text-xs uppercase tracking-wider text-slate-600">
-          <tr>
+        <thead role="rowgroup" className="max-md:sr-only">
+          <tr role="row" className="border-b border-slate-200/80">
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={cn('px-4 py-3 font-semibold', c.className)}>
+              <th key={c.key} role="columnheader" scope="col" className={cn('px-4 pt-5 pb-3.5 text-xs font-medium whitespace-nowrap text-slate-600 first:pl-6 last:pr-6', c.className)}>
                 {c.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200/60">
+        <tbody role="rowgroup" className="divide-y divide-slate-200/60 max-md:block max-md:space-y-3 max-md:divide-y-0">
           {rows.map((r) => (
-            <tr key={rowKey(r)} className="transition-colors hover:bg-brand-50/60">
+            <tr key={rowKey(r)} role="row" className="transition-colors hover:bg-canvas/80 max-md:block max-md:rounded-tile max-md:bg-white max-md:px-5 max-md:py-3">
               {columns.map((c) => (
-                <td key={c.key} className={cn('px-4 py-3 align-middle text-slate-800', c.className)}>
-                  {c.cell(r)}
+                <td
+                  key={c.key}
+                  role="cell"
+                  data-label={typeof c.header === 'string' ? c.header : undefined}
+                  className={cn(
+                    'px-4 py-3.5 align-middle text-slate-800 first:pl-6 last:pr-6',
+                    'max-md:flex max-md:items-center max-md:justify-between max-md:gap-5 max-md:px-0! max-md:py-1.5 max-md:text-right max-md:before:shrink-0 max-md:before:text-left max-md:before:text-xs max-md:before:font-normal max-md:before:text-slate-600 max-md:before:content-[attr(data-label)]',
+                    c.className,
+                  )}
+                >
+                  <div className="min-w-0">{c.cell(r)}</div>
                 </td>
               ))}
             </tr>
@@ -63,6 +72,11 @@ export function DataTable<T>({ label, columns, rows, rowKey }: { label: string; 
       </table>
     </div>
   )
+}
+
+/** The filters above a list, in one white bar. */
+export function Filters({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('glass-card mb-4 grid gap-x-5 rounded-tile px-5 pt-4 sm:grid-cols-2 sm:px-6 xl:grid-cols-3', className)}>{children}</div>
 }
 
 export function TableSkeleton() {
@@ -176,7 +190,7 @@ export function Notice({ children }: { children: ReactNode }) {
 /** A key/value row. */
 export function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-1.5 text-sm break-inside-avoid">
+    <div className="flex items-baseline justify-between gap-4 py-2.5 text-sm break-inside-avoid">
       <dt className="text-slate-600">{label}</dt>
       <dd className="tabular text-right font-semibold text-slate-900">{children}</dd>
     </div>

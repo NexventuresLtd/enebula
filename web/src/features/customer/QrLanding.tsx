@@ -4,6 +4,7 @@ import { ButtonLink } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
+import { HowPanel, Split } from '../../components/Split'
 import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { ApiError } from '../../lib/api'
@@ -51,10 +52,12 @@ export default function QrLanding() {
     <>
       <PageHeader title={station.name} subtitle={station.address} />
       <p className="mb-3 text-sm text-slate-700">{t('qr.stationHint')}</p>
+      <Split aside={<HowPanel />}>
       <Card className="py-2">
         <ConnectorChoice connectors={station.connectors} hrefFor={(c) => chargePath(c.id, { qr: token })} />
         {!free && <p className="border-t border-slate-200/70 pt-3 pb-1 text-sm text-slate-700">{t('qr.nothingFree')}</p>}
       </Card>
+      </Split>
     </>
   )
 }

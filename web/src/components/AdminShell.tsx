@@ -20,5 +20,5 @@ export function AdminShell() {
     },
   })
   const items = visibleAdminNav(ADMIN_NAV, permissions, user?.role).map((i) => (i.to === '/admin/alerts' ? { ...i, badge: alerts.data } : i))
-  return <SidebarShell home="/admin" areaLabel={t('area.admin')} navLabel={t('nav.admin')} items={items} />
+  return <SidebarShell home="/admin" areaLabel={t('area.admin')} navLabel={t('nav.admin')} items={items} findCustomers={permissions.includes('customers:read')} />
 }

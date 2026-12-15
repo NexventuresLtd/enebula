@@ -1,16 +1,20 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Ban, Building2, FileText, KeyRound, Undo2, UserPlus, Users } from 'lucide-react'
+import { Ban, Building2, FileText, Handshake, KeyRound, Undo2, UserPlus, Users } from 'lucide-react'
 import { useAuth } from '../../app/auth.store'
+import { Avatar } from '../../components/Avatar'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Field, inputClass, TextInput } from '../../components/Field'
 import { FormError } from '../../components/FormError'
 import { PageHeader } from '../../components/PageHeader'
+import { Reveal } from '../../components/Reveal'
 import { useToast } from '../../components/toast-context'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { Agreements } from './Agreements'
 import { adminError, useTranslation } from './i18n'
 import { SecretCard } from './SecretCard'
@@ -84,7 +88,7 @@ function Members({ orgId }: { orgId: string }) {
             rows={rows}
             rowKey={(r) => r.id}
             columns={[
-              { key: 'n', header: t('admin.col.name'), cell: (r) => r.full_name },
+              { key: 'n', header: t('admin.col.name'), cell: (r) => <span className="inline-flex items-center gap-3 font-semibold text-navy-900"><Avatar name={r.full_name} />{r.full_name}</span> },
               { key: 'e', header: t('admin.col.email'), cell: (r) => r.email },
               { key: 'r', header: t('admin.col.role'), cell: (r) => t(`roles.${r.role}`, { defaultValue: r.role }) },
               { key: 's', header: t('admin.col.status'), cell: (r) => <Badge tone={r.suspended ? 'danger' : 'success'}>{r.suspended ? t('admin.customer.suspended') : t('admin.customer.active')}</Badge> },
@@ -201,22 +205,21 @@ export default function Organizations() {
       <PageHeader title={t('nav.organizations')} actions={canOrgs ? <Button onClick={() => setOpen(true)}><Building2 aria-hidden="true" />{t('admin.org.add')}</Button> : undefined} />
       <PagedView paged={paged} empty={t('admin.org.empty')}>
         {(rows) => (
-          <DataTable
-            label={t('nav.organizations')}
-            rows={rows}
-            rowKey={(r) => r.id}
-            columns={[
-              { key: 'n', header: t('admin.col.name'), cell: (r) => <span className="font-semibold text-navy-900">{r.name}</span> },
-              { key: 'k', header: t('admin.org.kind'), cell: (r) => t(`admin.org.kinds.${r.kind}`, { defaultValue: r.kind }) },
-              { key: 'c', header: t('admin.org.city'), cell: (r) => r.city ?? '—' },
-              { key: 's', header: t('admin.col.status'), cell: (r) => <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge> },
-              {
-                key: 'a',
-                header: t('admin.col.actions'),
-                cell: (r) =>
-                  r.kind === 'partner' ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" onClick={() => setParams({ org: r.id, view: 'agreements' })}>
+          <ul aria-label={t('nav.organizations')} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 xl:gap-5">
+            {rows.map((r, i) => (
+              <Reveal as="li" key={r.id} delay={(i % 3) * 70}>
+                <Card lift className="flex h-full flex-col">
+                  <div className="flex items-start justify-between gap-3">
+                    <span aria-hidden="true" className={cn('inline-flex size-14 items-center justify-center rounded-full text-navy-900', r.kind === 'operator' ? 'bg-sky' : 'bg-lilac')}>
+                      {r.kind === 'operator' ? <Building2 className="size-6" /> : <Handshake className="size-6" />}
+                    </span>
+                    <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge>
+                  </div>
+                  <h2 className="mt-4 text-xl font-semibold tracking-tight text-navy-900">{r.name}</h2>
+                  <p className="mt-0.5 text-sm text-slate-600">{[t(`admin.org.kinds.${r.kind}`, { defaultValue: r.kind }), r.city].filter(Boolean).join(' · ')}</p>
+                  {r.kind === 'partner' && (
+                    <div className="mt-auto flex flex-wrap gap-2 pt-6">
+                      <Button size="sm" variant="secondary" onClick={() => setParams({ org: r.id, view: 'agreements' })}>
                         <FileText aria-hidden="true" />
                         {t('admin.agreement.open')}
                       </Button>
@@ -227,10 +230,11 @@ export default function Organizations() {
                         </Button>
                       )}
                     </div>
-                  ) : null,
-              },
-            ]}
-          />
+                  )}
+                </Card>
+              </Reveal>
+            ))}
+          </ul>
         )}
       </PagedView>
       <ConfirmDialog

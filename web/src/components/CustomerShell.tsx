@@ -2,12 +2,14 @@ import { Link, NavLink, Outlet, useLocation, useMatches } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../app/auth.store'
 import { cn } from '../lib/cn'
+import { useScroll } from '../lib/motion'
 import { AccountMenu } from './AccountMenu'
 import { Backdrop } from './Backdrop'
 import { focusRing } from './Button'
 import { HistoryIcon, MapIcon, ScanIcon, UserIcon, WalletIcon } from './icons'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { Logo } from './Logo'
+import { ScrollTop } from './ScrollTop'
 import { SkipLink } from './SkipLink'
 
 const TABS = [
@@ -18,41 +20,39 @@ const TABS = [
   { to: '/account', key: 'nav.account', Icon: UserIcon, end: false },
 ] as const
 
-/** Mobile-first customer frame: top bar, content, and the tabs: a bottom bar on a phone, inside the top bar on a wide screen. */
+/**
+ * Customer frame: a floating glass bar, the page at 11/12 of the width, and the
+ * tabs: a floating dock on a phone, inside the top bar on a wide screen.
+ */
 export function CustomerShell() {
   const { t } = useTranslation()
   const signedIn = useAuth((s) => s.status === 'authenticated')
+  const scrolled = useScroll()
   const { pathname } = useLocation()
-  // A route with `handle: { fullBleed: true }` (the map) uses the whole screen between the bars.
+  // A route with `handle: { fullBleed: true }` (the map) fills the height between the bars.
   const fullBleed = useMatches().some((m) => (m.handle as { fullBleed?: boolean } | undefined)?.fullBleed)
   return (
     <div className={cn('relative isolate flex flex-col', fullBleed ? 'h-dvh' : 'min-h-dvh')}>
       <Backdrop />
       <SkipLink />
-      <header className="glass sticky top-0 z-30 border-x-0 border-t-0">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
-          <Logo />
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher />
-            {signedIn ? (
-              <AccountMenu />
-            ) : (
-              <Link to="/signin" className={cn('inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-50', focusRing)}>
-                {t('account.signIn')}
-              </Link>
-            )}
-          </div>
+      <header className={cn('glass page-width sticky top-3 z-30 mt-3 flex h-16 shrink-0 items-center justify-between gap-3 rounded-full pr-3 pl-4 transition-shadow duration-300', scrolled && 'shadow-lift')}>
+        <Logo compact={!signedIn} />
+        <div className="flex items-center gap-2">
+          <LanguageSwitcher />
+          {signedIn ? (
+            <AccountMenu />
+          ) : (
+            <Link to="/signin" className={cn('inline-flex min-h-11 items-center rounded-full bg-navy-900 px-5 text-sm font-semibold whitespace-nowrap text-white transition-colors hover:bg-navy-700 max-sm:px-3.5', focusRing)}>
+              {t('account.signIn')}
+            </Link>
+          )}
         </div>
       </header>
       <main
         id="main"
         tabIndex={-1}
-        className={cn(
-          'w-full flex-1 focus:outline-none',
-          fullBleed ? 'flex min-h-0 flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] xl:pb-0' : 'mx-auto max-w-xl px-4 pt-5 pb-28 xl:pt-8 xl:pb-12',
-        )}
+        className={cn('page-width flex-1 focus:outline-none', fullBleed ? 'flex min-h-0 flex-col pt-3 pb-[calc(5.75rem+env(safe-area-inset-bottom))] xl:pb-4' : 'pt-7 pb-36 md:pt-10 xl:pb-16')}
       >
-        {/* Keyed by page, so each one arrives with the same short rise; the map keeps its place. */}
         {fullBleed ? (
           <Outlet />
         ) : (
@@ -61,8 +61,11 @@ export function CustomerShell() {
           </div>
         )}
       </main>
-      <nav aria-label={t('nav.customer')} className="fixed inset-x-0 bottom-0 z-30 max-xl:glass max-xl:border-x-0 max-xl:border-b-0 max-xl:pb-[env(safe-area-inset-bottom)] xl:inset-x-auto xl:top-1.5 xl:bottom-auto xl:left-1/2 xl:-translate-x-1/2">
-        <ul className="mx-auto grid max-w-xl grid-cols-5 xl:flex xl:gap-1">
+      <nav
+        aria-label={t('nav.customer')}
+        className="fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-lg rounded-[1.75rem] bg-navy-900 p-1.5 shadow-lift xl:inset-x-auto xl:top-5.5 xl:bottom-auto xl:left-1/2 xl:max-w-none xl:-translate-x-1/2 xl:bg-transparent xl:p-0 xl:shadow-none"
+      >
+        <ul className="grid grid-cols-5 xl:flex xl:gap-1">
           {TABS.map(({ to, key, Icon, end }) => (
             <li key={to}>
               <NavLink
@@ -70,25 +73,20 @@ export function CustomerShell() {
                 end={end}
                 className={({ isActive }) =>
                   cn(
-                    'group flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-center text-[11px] leading-tight font-medium transition-colors xl:min-h-11 xl:flex-row xl:gap-2 xl:px-3 xl:text-left xl:text-sm',
-                    isActive ? 'text-brand-800 xl:bg-brand-100' : 'text-slate-600 hover:text-slate-900 xl:hover:bg-slate-900/5',
+                    'group flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.375rem] text-center text-[0.65rem] leading-tight font-medium tracking-tight transition-colors duration-200 xl:min-h-11 xl:flex-row xl:gap-2 xl:rounded-full xl:px-4 xl:text-left xl:text-sm xl:tracking-normal',
+                    isActive ? 'bg-white text-navy-900 xl:bg-navy-900 xl:text-white' : 'text-slate-200 hover:bg-white/10 xl:text-slate-700 xl:hover:bg-slate-900/5 xl:hover:text-navy-900',
                     focusRing,
                   )
                 }
               >
-                {({ isActive }) => (
-                  <>
-                    <span className={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200 xl:w-auto xl:bg-transparent', isActive ? 'bg-brand-100' : 'group-hover:bg-slate-900/5')}>
-                      <Icon className={cn('size-5.5 transition-transform duration-200 ease-out-soft', isActive && 'scale-105')} />
-                    </span>
-                    {t(key)}
-                  </>
-                )}
+                <Icon className="size-5 shrink-0 transition-transform duration-300 ease-out-soft group-hover:scale-112" />
+                {t(key)}
               </NavLink>
             </li>
           ))}
         </ul>
       </nav>
+      {!fullBleed && <ScrollTop show={scrolled} className="right-4 bottom-24 xl:right-6 xl:bottom-6" />}
     </div>
   )
 }

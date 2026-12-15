@@ -9,6 +9,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { Kpi } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
+import { Split } from '../../components/Split'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api, ApiError } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
@@ -121,17 +122,10 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch, beg
         </p>
       )}
 
-      <section className="brand-panel relative overflow-hidden rounded-3xl p-6 text-white shadow-lift">
-        {/* Energy moves along the cable only while the server says the session is charging. */}
-        <Cable flowing={charging} className="mb-4 w-full" />
-        <div className="grid grid-cols-2 gap-x-4 gap-y-5">
-          <Kpi inverse label={t('session.energy')} {...energy} />
-          <Kpi inverse label={t('session.cost')} {...cost} />
-          <Kpi inverse label={t('session.duration')} value={formatDuration(session.duration_s + elapsed)} />
-          <Kpi inverse label={t('session.power')} value={charging || serverPhase === 'charging' ? formatPowerW(session.power_w, lng) : '—'} />
-        </div>
-      </section>
-      <Card className="mt-4 py-2">
+      <Split
+        aside={
+          <>
+      <Card className="py-2">
         <dl className="divide-y divide-slate-200/70">
           {rows.map(([k, v]) => (
             <div key={k} className="flex items-baseline justify-between gap-4 py-2">
@@ -190,6 +184,20 @@ function SessionView({ session, dataUpdatedAt, live, refreshFailed, refetch, beg
           </ButtonLink>
         )}
       </div>
+          </>
+        }
+      >
+      <section className="brand-panel relative overflow-hidden rounded-tile p-6 text-white md:p-10">
+        {/* Energy moves along the cable only while the server says the session is charging. */}
+        <Cable flowing={charging} className="mb-6 max-h-56 w-full" />
+        <div className="grid grid-cols-2 gap-x-5 gap-y-8 max-sm:grid-cols-1 max-sm:gap-y-5">
+          <Kpi inverse big label={t('session.energy')} {...energy} />
+          <Kpi inverse big label={t('session.cost')} {...cost} />
+          <Kpi inverse label={t('session.duration')} value={formatDuration(session.duration_s + elapsed)} />
+          <Kpi inverse label={t('session.power')} value={charging || serverPhase === 'charging' ? formatPowerW(session.power_w, lng) : '—'} />
+        </div>
+      </section>
+      </Split>
     </>
   )
 }

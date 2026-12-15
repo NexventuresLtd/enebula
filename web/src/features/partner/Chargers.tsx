@@ -1,7 +1,8 @@
 import { PlugZap } from 'lucide-react'
-import { IconTile } from '../../components/IconTile'
 import { Card } from '../../components/Card'
 import { PageHeader } from '../../components/PageHeader'
+import { Reveal } from '../../components/Reveal'
+import { cn } from '../../lib/cn'
 import { OnlinePill, StatusPill } from '../admin/ChargerStatus'
 import { SimulatedTag } from '../admin/ui'
 import { useTranslation } from './i18n'
@@ -16,22 +17,24 @@ export default function Chargers() {
   const body = (
     <PagedView paged={paged} empty={t('partner.noChargers')}>
       {(rows) => (
-        <ul className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rows.map((c) => (
-            <li key={c.id}>
-              <Card className="h-full">
-                <div className="flex flex-wrap items-center gap-2">
-                  <IconTile icon={PlugZap} tone={c.online ? 'brand' : 'neutral'} size="sm" />
-                  <h2 className="font-semibold text-navy-900">{c.identity}</h2>
-                  {c.simulated && <SimulatedTag />}
-                  <span className="ml-auto">
-                    <OnlinePill online={c.online} />
+            <Reveal as="li" key={c.id}>
+              <Card lift tint={c.online ? 'white' : 'blush'} className="h-full">
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <span aria-hidden="true" className={cn('inline-flex size-14 items-center justify-center rounded-full text-navy-900', c.online ? 'bg-mint' : 'bg-white/70')}>
+                    <PlugZap className="size-6" />
                   </span>
+                  <OnlinePill online={c.online} />
                 </div>
-                <p className="text-sm text-slate-600">
+                <h2 className="text-xl font-semibold tracking-tight text-navy-900">
+                  {c.identity}
+                  {c.simulated && <SimulatedTag />}
+                </h2>
+                <p className="text-sm text-slate-700">
                   {c.name} · {c.station_name}
                 </p>
-                <ul className="mt-3 space-y-2">
+                <ul className="mt-5 space-y-3 rounded-3xl bg-canvas/80 p-4">
                   {c.connectors.map((k) => (
                     <li key={k.id} className="flex items-center justify-between gap-2 text-sm">
                       <span>
@@ -43,7 +46,7 @@ export default function Chargers() {
                   ))}
                 </ul>
               </Card>
-            </li>
+            </Reveal>
           ))}
         </ul>
       )}

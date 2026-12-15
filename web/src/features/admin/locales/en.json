@@ -85,7 +85,18 @@
       "customers": "Customers",
       "failedPayments": "Failed payments today",
       "alerts": "Open alerts",
-      "noAlerts": "No open alerts."
+      "noAlerts": "No open alerts.",
+      "live": "Live network",
+      "liveHint": "Right now, updated every 30 seconds",
+      "yesterday": "Yesterday: {{value}}",
+      "attention": "Needs attention",
+      "recent": "Latest sessions",
+      "rhythm": "Busy days",
+      "rhythmHint": "Real sessions per day. Darker means busier.",
+      "busiest": "Busiest day",
+      "daySessions_one": "{{day}}: {{count}} session",
+      "daySessions_other": "{{day}}: {{count}} sessions",
+      "open": "Open {{page}}"
     },
     "severity": {
       "info": "Info",
@@ -137,7 +148,8 @@
       "type": "Plug type",
       "maxPower": "Maximum power (kW)",
       "maxPowerHint": "Empty means the charger's rated power.",
-      "maxPowerKeep": "Leave empty to keep it as it is."
+      "maxPowerKeep": "Leave empty to keep it as it is.",
+      "about": "About this charger"
     },
     "customer": {
       "search": "Search customers",
@@ -187,7 +199,8 @@
       "passwordTemp": "Temporary, to be changed at sign-in",
       "signInLocked": "Sign-in locked until",
       "resetPassword": "Reset password",
-      "passwordOnce": "Temporary password, shown this once. Give it to the customer yourself: it must be changed at the next sign-in."
+      "passwordOnce": "Temporary password, shown this once. Give it to the customer yourself: it must be changed at the next sign-in.",
+      "profile": "Profile"
     },
     "ledger": {
       "deposit": "Top-up",
@@ -241,7 +254,8 @@
       "closing": "In wallets at the end",
       "unfinishedChange": "Change in charges on unfinished sessions",
       "other": "Other movements",
-      "simNet": "Simulated test activity"
+      "simNet": "Simulated test activity",
+      "split": "Where the money went"
     },
     "station": {
       "add": "Add station",

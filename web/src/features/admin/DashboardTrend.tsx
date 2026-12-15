@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { cn } from '../../lib/cn'
 import { focusRing } from '../../components/Button'
+import { still } from '../../lib/motion'
 import { formatKwh, formatRwf, intlLocale } from '../../lib/format'
 import { useTranslation } from './i18n'
 import type { DailyTotals } from './types'
@@ -11,8 +12,6 @@ type Metric = 'energy' | 'sessions' | 'revenue'
 /** Chart colours, checked together for colour-blind separation and contrast on white. Keep in step with theme.css. */
 const REAL = '#00a735'
 const SIMULATED = '#2a6fc9'
-
-const still = () => typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The last 14 days as stacked bars, one measure at a time; simulated activity is its own series and never in the total. */
 export default function DashboardTrend({ daily }: { daily: DailyTotals[] }) {
@@ -46,17 +45,18 @@ export default function DashboardTrend({ daily }: { daily: DailyTotals[] }) {
     <figure aria-label={t('admin.trend.title')} className="m-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="tabular text-2xl font-bold tracking-tight text-navy-900">{t('admin.trend.total', { value: show(total) })}</p>
+          <h2 className="text-sm font-medium text-slate-600">{t('admin.trend.title')}</h2>
+          <p className="tabular mt-1 font-display text-3xl font-semibold tracking-tight text-navy-900">{t('admin.trend.total', { value: show(total) })}</p>
           <p className="mt-0.5 text-xs text-slate-600">{t('admin.trend.totalNote')}</p>
         </div>
-        <div role="group" aria-label={t('admin.trend.show')} className="inline-flex rounded-xl bg-slate-900/5 p-1">
+        <div role="group" aria-label={t('admin.trend.show')} className="inline-flex rounded-full bg-canvas p-1">
           {metrics.map((m) => (
             <button
               key={m}
               type="button"
               aria-pressed={m === metric}
               onClick={() => setChosen(m)}
-              className={cn('min-h-9 rounded-lg px-3 text-sm font-semibold transition-colors duration-150 max-md:min-h-11', m === metric ? 'bg-white text-navy-900 shadow-sm' : 'text-slate-600 hover:text-navy-900', focusRing)}
+              className={cn('min-h-10 rounded-full px-4 text-sm font-medium transition-colors duration-200 max-md:min-h-11', m === metric ? 'bg-navy-900 text-white' : 'text-slate-600 hover:text-navy-900', focusRing)}
             >
               {t(`admin.trend.${m}`)}
             </button>
@@ -67,7 +67,7 @@ export default function DashboardTrend({ daily }: { daily: DailyTotals[] }) {
       {empty ? (
         <p className="flex h-64 items-center justify-center text-sm text-slate-600">{t('admin.trend.none')}</p>
       ) : (
-        <div className="mt-4 h-64 w-full">
+        <div className="mt-5 h-72 w-full">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <BarChart data={rows} margin={{ left: -8, right: 4, top: 4 }} barCategoryGap="28%">
               <CartesianGrid vertical={false} stroke="#e2e8f0" />
@@ -80,8 +80,8 @@ export default function DashboardTrend({ daily }: { daily: DailyTotals[] }) {
                 labelStyle={{ fontWeight: 600, color: 'var(--color-navy-900)' }}
                 itemStyle={{ color: '#334155' }}
               />
-              <Bar dataKey="real" name={t('admin.trend.real')} stackId="a" fill={REAL} maxBarSize={28} radius={hasSimulated ? 0 : [4, 4, 0, 0]} isAnimationActive={animate} animationDuration={600} />
-              {hasSimulated && <Bar dataKey="simulated" name={t('admin.trend.simulated')} stackId="a" fill={SIMULATED} stroke="#fff" strokeWidth={1} maxBarSize={28} radius={[4, 4, 0, 0]} isAnimationActive={animate} animationDuration={600} />}
+              <Bar dataKey="real" name={t('admin.trend.real')} stackId="a" fill={REAL} maxBarSize={26} radius={hasSimulated ? 0 : [8, 8, 0, 0]} isAnimationActive={animate} animationDuration={600} />
+              {hasSimulated && <Bar dataKey="simulated" name={t('admin.trend.simulated')} stackId="a" fill={SIMULATED} stroke="#fff" strokeWidth={1} maxBarSize={26} radius={[8, 8, 0, 0]} isAnimationActive={animate} animationDuration={600} />}
             </BarChart>
           </ResponsiveContainer>
         </div>

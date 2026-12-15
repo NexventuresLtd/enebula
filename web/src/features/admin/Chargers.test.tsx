@@ -18,8 +18,8 @@ describe('Chargers', () => {
     serve([makeCharger({ id: 'a', identity: 'SIM-01', is_simulated: true }), makeCharger({ id: 'b', identity: 'DOVE-01' })])
     signInAs('operations_manager', ALL_PERMS)
     renderApp('/admin/chargers')
-    const sim = (await screen.findByRole('link', { name: 'SIM-01' })).closest('tr')!
-    const real = screen.getByRole('link', { name: 'DOVE-01' }).closest('tr')!
+    const sim = (await screen.findByRole('link', { name: 'SIM-01' })).closest('li')!
+    const real = screen.getByRole('link', { name: 'DOVE-01' }).closest('li')!
     expect(within(sim).getByText('SIMULATED')).toBeVisible()
     expect(within(real).queryByText('SIMULATED')).toBeNull()
   })

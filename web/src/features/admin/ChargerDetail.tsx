@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth.store'
+import { TickRing } from '../../components/TickRing'
 import { useToast } from '../../components/toast-context'
 import { Badge } from '../../components/Badge'
 import { Button } from '../../components/Button'
@@ -13,6 +14,7 @@ import { PageHeader } from '../../components/PageHeader'
 import { LoadingBlock } from '../../components/Skeleton'
 import { api } from '../../lib/api'
 import { saveBlob } from '../../lib/download'
+import { cn } from '../../lib/cn'
 import { formatDateTime } from '../../lib/format'
 import { ConnectorDialog, EditChargerDialog } from './ChargerForms'
 import { OnlinePill, StatusPill } from './ChargerStatus'
@@ -22,7 +24,7 @@ import { SessionActions } from './SessionActions'
 import { SessionState } from './SessionState'
 import type { AdminSession, Connector, FleetCharger } from './types'
 import { getAll, useStationEvents } from './usePaged'
-import { BackLink, ReasonDialog, Row, SimulatedTag } from './ui'
+import { BackLink, ReasonDialog, SimulatedTag } from './ui'
 
 type Action = { kind: 'reset'; hard: boolean } | { kind: 'availability'; connectorNo: number; available: boolean }
 
@@ -80,6 +82,7 @@ export default function ChargerDetail() {
   if (q.isPending) return <LoadingBlock lines={5} />
   if (q.isError) return <ErrorState title={t('admin.loadFailed')} message={adminError(t, q.error)} onRetry={() => void q.refetch()} />
   const c = q.data
+  const free = c.connectors.filter((k) => k.effective_status === 'available').length
 
   const title =
     action?.kind === 'reset' ? t('admin.charger.resetTitle') : action?.kind === 'availability' ? (action.available ? t('admin.charger.enableTitle') : t('admin.charger.disableTitle')) : ''
@@ -136,21 +139,40 @@ export default function ChargerDetail() {
           {note}
         </p>
       )}
-      <Card>
-        <dl>
-          <Row label={t('admin.col.status')}>
-            <OnlinePill online={c.online} />
-          </Row>
-          <Row label={t('admin.charger.protocol')}>{c.protocol}</Row>
-          <Row label={t('admin.charger.rated')}>{c.rated_kw ?? '—'}</Row>
-          <Row label={t('admin.charger.vendor')}>{[c.vendor, c.model].filter(Boolean).join(' ') || '—'}</Row>
-          <Row label={t('admin.charger.firmware')}>{c.firmware_version ?? '—'}</Row>
-          <Row label={t('admin.col.lastSeen')}>{formatDateTime(c.last_seen_at, lng) || '—'}</Row>
-        </dl>
-      </Card>
-
+      <div className="grid items-start gap-4 xl:grid-cols-12 xl:gap-5">
+        <section className={cn('relative animate-rise overflow-hidden rounded-tile p-6 xl:sticky xl:top-24 xl:col-span-4', c.online ? 'bg-mint' : 'bg-blush')}>
+          <div className="flex items-center gap-5">
+            <TickRing value={free} total={c.connectors.length} className="w-32 shrink-0">
+              <span className="tabular font-display text-2xl font-semibold text-navy-900">
+                {free}/{c.connectors.length}
+              </span>
+            </TickRing>
+            <div>
+              <OnlinePill online={c.online} />
+              <p className="mt-2 text-sm font-medium text-navy-900">{t('admin.dash.connectorsAvailable')}</p>
+            </div>
+          </div>
+          <h2 className="mt-6 mb-1 text-lg font-semibold text-navy-900">{t('admin.charger.about')}</h2>
+          <dl className="divide-y divide-navy-900/10">
+            {(
+              [
+                [t('admin.charger.protocol'), c.protocol],
+                [t('admin.charger.rated'), c.rated_kw ?? '—'],
+                [t('admin.charger.vendor'), [c.vendor, c.model].filter(Boolean).join(' ') || '—'],
+                [t('admin.charger.firmware'), c.firmware_version ?? '—'],
+                [t('admin.col.lastSeen'), formatDateTime(c.last_seen_at, lng) || '—'],
+              ] as const
+            ).map(([k, v]) => (
+              <div key={k} className="flex items-baseline justify-between gap-4 py-2.5 text-sm">
+                <dt className="text-slate-700">{k}</dt>
+                <dd className="tabular text-right font-semibold text-navy-900">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <div className="min-w-0 xl:col-span-8">
       <SectionHeader count={c.connectors.length}>{t('admin.charger.connectors')}</SectionHeader>
-      <ul className="space-y-2">
+      <ul className="stagger space-y-3">
         {c.connectors.map((k) => (
           <li key={k.id}>
             <Card className="flex flex-wrap items-center gap-3 p-4">
@@ -191,7 +213,7 @@ export default function ChargerDetail() {
       {mine.length === 0 ? (
         <p className="text-sm text-slate-600">{t('admin.charger.noActive')}</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="stagger space-y-3">
           {mine.map((s) => (
             <li key={s.id}>
               <Card className="flex flex-wrap items-center gap-3 p-4">
@@ -208,6 +230,9 @@ export default function ChargerDetail() {
           ))}
         </ul>
       )}
+
+        </div>
+      </div>
 
       {setup?.kind === 'edit' && <EditChargerDialog charger={c} onClose={() => setSetup(null)} />}
       {setup?.kind === 'connector' && <ConnectorDialog charger={c} connector={setup.connector} onClose={() => setSetup(null)} />}

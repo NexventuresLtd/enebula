@@ -7,6 +7,8 @@ import { cn } from '../../lib/cn'
 import { useAuth } from '../../app/auth.store'
 import { useSignOut } from '../../app/session'
 import { Button } from '../../components/Button'
+import { Avatar } from '../../components/Avatar'
+import { Cable } from '../../components/Cable'
 import { Card, SectionHeader } from '../../components/Card'
 import { IconTile } from '../../components/IconTile'
 import { HistoryIcon, WalletIcon } from '../../components/icons'
@@ -34,18 +36,59 @@ export default function Account() {
     <>
       <PageHeader title={t('account.title')} />
       <VerifyBanner />
-      <Card>
-        <dl className="divide-y divide-slate-200/70">
-          {rows.map(([k, v]) => (
-            <div key={k} className="flex items-baseline justify-between gap-4 py-2">
-              <dt className="text-sm text-slate-600">{k}</dt>
-              <dd className="text-sm font-semibold text-slate-900">{v}</dd>
+      <div className="grid items-start gap-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:sticky xl:top-24 xl:col-span-5">
+          <section className="brand-panel relative animate-rise overflow-hidden rounded-tile p-6 text-white md:p-8">
+            <Cable flowing={false} className="pointer-events-none absolute -right-16 -bottom-4 w-96 opacity-40" />
+            <Avatar name={user.full_name || user.phone?.slice(-2) || ''} className="size-18 text-2xl" />
+            <dl className="relative mt-6 divide-y divide-white/12">
+              {rows.map(([k, v]) => (
+                <div key={k} className="flex items-baseline justify-between gap-4 py-3">
+                  <dt className="text-sm text-slate-200">{k}</dt>
+                  <dd className="text-right font-semibold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <Card className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <h2 className="mb-2 text-lg font-semibold text-navy-900">{t('lang.label')}</h2>
+              <LanguageSwitcher />
             </div>
+            <div>
+              <h2 className="mb-2 text-lg font-semibold text-navy-900">{t('account.legal')}</h2>
+              <LegalLinks />
+            </div>
+          </Card>
+          <Button variant="outline" block onClick={() => void signOut()}>
+            <LogOut aria-hidden="true" />
+            {t('account.signOut')}
+          </Button>
+        </div>
+        <div className="xl:col-span-7">
+      <SectionHeader>{t('account.shortcuts')}</SectionHeader>
+      <Card className="py-1">
+        <ul className="divide-y divide-slate-200/70">
+          {(
+            [
+              ['/wallet', 'account.walletLink', WalletIcon],
+              ['/wallet/pin', 'account.pinLink', KeyRound],
+              ['/history', 'account.historyLink', HistoryIcon],
+            ] as const
+          ).map(([to, key, icon]) => (
+            <li key={to}>
+              <Link to={to} className={cn('group flex min-h-14 items-center gap-3 rounded-lg text-sm font-semibold text-navy-900', focusRing)}>
+                <IconTile icon={icon} size="sm" />
+                <span className="flex-1 group-hover:underline">{t(key)}</span>
+                <ChevronRight aria-hidden="true" className="size-4 text-slate-500 transition-transform duration-150 group-hover:translate-x-0.5" />
+              </Link>
+            </li>
           ))}
-        </dl>
+        </ul>
       </Card>
+      <div className="mt-10">
       {user.role === 'customer' && (
-        <section id="password" aria-labelledby="password-heading" className="mt-8 scroll-mt-20">
+        <section id="password" aria-labelledby="password-heading" className="scroll-mt-24">
           <SectionHeader>
             <span id="password-heading">{t('account.passwordSection')}</span>
           </SectionHeader>
@@ -69,39 +112,8 @@ export default function Account() {
           </Card>
         </section>
       )}
-      <SectionHeader>{t('account.shortcuts')}</SectionHeader>
-      <Card className="py-1">
-        <ul className="divide-y divide-slate-200/70">
-          {(
-            [
-              ['/wallet', 'account.walletLink', WalletIcon],
-              ['/wallet/pin', 'account.pinLink', KeyRound],
-              ['/history', 'account.historyLink', HistoryIcon],
-            ] as const
-          ).map(([to, key, icon]) => (
-            <li key={to}>
-              <Link to={to} className={cn('group flex min-h-14 items-center gap-3 rounded-lg text-sm font-semibold text-navy-900', focusRing)}>
-                <IconTile icon={icon} size="sm" />
-                <span className="flex-1 group-hover:underline">{t(key)}</span>
-                <ChevronRight aria-hidden="true" className="size-4 text-slate-500 transition-transform duration-150 group-hover:translate-x-0.5" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Card>
-      <SectionHeader>{t('lang.label')}</SectionHeader>
-      <Card>
-        <LanguageSwitcher />
-      </Card>
-      <SectionHeader>{t('account.legal')}</SectionHeader>
-      <Card>
-        <LegalLinks />
-      </Card>
-      <div className="mt-6">
-        <Button variant="outline" block onClick={() => void signOut()}>
-          <LogOut aria-hidden="true" />
-          {t('account.signOut')}
-        </Button>
+      </div>
+        </div>
       </div>
     </>
   )

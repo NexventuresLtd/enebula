@@ -2,16 +2,20 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge } from '../../components/Badge'
-import { Plus } from 'lucide-react'
-import { Button } from '../../components/Button'
+import { ArrowUpRight, Building2, MapPinned, Plug, Plus } from 'lucide-react'
+import { Button, focusRing } from '../../components/Button'
+import { Cable } from '../../components/Cable'
 import { Card, SectionHeader } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { ErrorState } from '../../components/ErrorState'
 import { FormError } from '../../components/FormError'
+import { Kpi } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
+import { Reveal } from '../../components/Reveal'
 import { useToast } from '../../components/toast-context'
 import { api, ApiError } from '../../lib/api'
-import { formatBpsPercent, formatDateTime, formatKwh, formatRwf } from '../../lib/format'
+import { cn } from '../../lib/cn'
+import { formatBpsPercent, formatDateTime, formatKwh, formatRwf, formatRwfParts } from '../../lib/format'
 import { PeriodBadge } from './Agreements'
 import { CheckField, SelectField, TextField } from './fields'
 import { adminError, useTranslation } from './i18n'
@@ -22,6 +26,8 @@ import { BackLink, DataTable, PagedView, Row, TableSkeleton } from './ui'
 import { getAll, usePaged } from './usePaged'
 
 const SCOPES: TariffScope[] = ['organization', 'station', 'connector']
+
+const SCOPE_LOOK = { organization: { icon: Building2, tint: 'bg-lilac' }, station: { icon: MapPinned, tint: 'bg-butter' }, connector: { icon: Plug, tint: 'bg-mint' } } as const
 
 /** Everything a tariff can apply to, by scope, with a name to show. */
 function useTargets() {
@@ -189,6 +195,7 @@ function TariffDetail({ id }: { id: string }) {
   const { tariff, at } = q.data
   const versions = tariff.versions ?? []
   const states = periodStates(versions, at)
+  const current = versions.find((v) => states.get(v.id) === 'current')
   const close = () => setDialog(null)
   return (
     <>
@@ -204,20 +211,32 @@ function TariffDetail({ id }: { id: string }) {
           </>
         }
       />
-      <Card>
-        <dl>
-          <Row label={t('admin.col.status')}>
-            <Badge tone={tariff.enabled ? 'success' : 'neutral'}>{tariff.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge>
-          </Row>
-          <Row label={t(`admin.tariff.scopes.${tariff.scope}`)}>{targetName(targets.data, tariff)}</Row>
-        </dl>
-      </Card>
-      <SectionHeader>{t('admin.tariff.prices')}</SectionHeader>
-      {versions.length === 0 ? (
-        <p role="status" className="rounded-xl bg-warning-50 px-3 py-2 text-sm text-warning-800">
-          {t('admin.tariff.noPrice')}
-        </p>
-      ) : (
+      <div className="grid gap-4 xl:grid-cols-12 xl:gap-5">
+        <section className="brand-panel relative animate-rise overflow-hidden rounded-tile p-6 text-white md:p-8 xl:col-span-7">
+          <Cable className="pointer-events-none absolute -right-10 -bottom-3 w-96 max-w-full opacity-70" />
+          <div className="relative pb-16">
+            {current ? (
+              <>
+                <Kpi inverse big label={`${t('admin.tariff.perKwh')} · ${t('admin.tariff.state.current')}`} value={formatRwfParts(current.sell_per_kwh, lng).value} unit="RWF" />
+                <p className="mt-3 text-sm text-slate-200">{t(current.tax_inclusive ? 'admin.tariff.inclVat' : 'admin.tariff.exclVat', { vat: formatBpsPercent(current.vat_bps, lng) })}</p>
+              </>
+            ) : (
+              <p className="font-display text-2xl font-semibold">{t('admin.tariff.noPrice')}</p>
+            )}
+          </div>
+        </section>
+        <Card className="animate-rise xl:col-span-5">
+          <dl>
+            <Row label={t('admin.col.status')}>
+              <Badge tone={tariff.enabled ? 'success' : 'neutral'}>{tariff.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge>
+            </Row>
+            <Row label={t(`admin.tariff.scopes.${tariff.scope}`)}>{targetName(targets.data, tariff)}</Row>
+            {current && <Row label={t('admin.tariff.limits')}>{`${t('admin.tariff.minutes', { count: current.max_session_minutes })}, ${formatKwh(current.max_session_wh, lng)}`}</Row>}
+          </dl>
+        </Card>
+      </div>
+      {versions.length > 0 && <SectionHeader count={versions.length}>{t('admin.tariff.prices')}</SectionHeader>}
+      {versions.length > 0 && (
         <DataTable
           label={t('admin.tariff.prices')}
           rows={versions}
@@ -266,24 +285,38 @@ function TariffList({ onOpen }: { onOpen: (id: string) => void }) {
       <PageHeader title={t('nav.tariffs')} subtitle={t('admin.tariff.intro')} actions={<Button onClick={() => setAdding(true)}><Plus aria-hidden="true" />{t('admin.tariff.add')}</Button>} />
       <PagedView paged={paged} empty={t('admin.tariff.empty')}>
         {(rows) => (
-          <DataTable
-            label={t('nav.tariffs')}
-            rows={rows}
-            rowKey={(r) => r.id}
-            columns={[
-              {
-                key: 'n',
-                header: t('admin.col.name'),
-                cell: (r) => (
-                  <Link className="font-semibold text-brand-800 underline underline-offset-2" to={`/admin/tariffs?id=${encodeURIComponent(r.id)}`}>
-                    {r.name}
-                  </Link>
-                ),
-              },
-              { key: 's', header: t('admin.tariff.scope'), cell: (r) => `${t(`admin.tariff.scopes.${r.scope}`)}: ${targetName(targets.data, r)}` },
-              { key: 'e', header: t('admin.col.status'), cell: (r) => <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge> },
-            ]}
-          />
+          <ul aria-label={t('nav.tariffs')} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 xl:gap-5">
+            {rows.map((r, i) => {
+              const { icon: Icon, tint } = SCOPE_LOOK[r.scope]
+              return (
+                <Reveal as="li" key={r.id} delay={(i % 3) * 70}>
+                  <Card lift className="group relative flex h-full flex-col">
+                    <div className="flex items-start justify-between gap-3">
+                      <span aria-hidden="true" className={cn('inline-flex size-14 items-center justify-center rounded-full text-navy-900', tint)}>
+                        <Icon className="size-6" />
+                      </span>
+                      <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge>
+                    </div>
+                    <h2 className="mt-4 text-xl font-semibold tracking-tight text-navy-900">
+                      {/* The whole card opens the tariff. */}
+                      <Link to={`/admin/tariffs?id=${encodeURIComponent(r.id)}`} className={cn('after:absolute after:inset-0 after:rounded-tile', focusRing)}>
+                        {r.name}
+                      </Link>
+                    </h2>
+                    <div className="mt-auto flex items-end justify-between gap-3 pt-5">
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-600">{t(`admin.tariff.scopes.${r.scope}`)}</p>
+                        <p className="text-sm font-medium text-navy-900">{targetName(targets.data, r)}</p>
+                      </div>
+                      <span aria-hidden="true" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-canvas text-navy-900 transition-colors duration-200 group-hover:bg-navy-900 group-hover:text-white">
+                        <ArrowUpRight className="size-5" />
+                      </span>
+                    </div>
+                  </Card>
+                </Reveal>
+              )
+            })}
+          </ul>
         )}
       </PagedView>
       {adding && <NewTariff targets={targets.data} onClose={() => setAdding(false)} onCreated={onOpen} />}

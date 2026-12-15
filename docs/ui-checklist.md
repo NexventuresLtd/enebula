@@ -29,21 +29,30 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
       logo green), navy `--color-navy-900 #0b1d3a`, slate neutrals, white
       surfaces, semantic `danger` (red), `warning` (amber), `success` (= brand).
       No literal hex values in components.
-- [ ] Font: Inter (`@fontsource-variable/inter`), `font-variant-numeric:
+- [ ] Fonts: Outfit (`font-display`) for headings and big figures, Inter for the rest, `font-variant-numeric:
       tabular-nums` on every money/energy/time figure (4 of 4 pages do this).
-- [ ] **Look (owner's instruction of 2026-12-15, level 1; it replaces the earlier
-      "no gradients, no decorative animation" and the flat white surfaces).**
-      Glass over one soft backdrop (`Backdrop`, parent `isolate`):
-      `glass` (blurred) only for bars, menus and toasts, at most a few on screen;
-      `glass-card` (translucent, no blur, so a long list stays cheap) for every
-      card and table, through `Card` / `DataTable`. `brand-panel` (navy to green,
-      white text) for one hero at most per screen: sidebar, wallet balance, live
-      session, scanner, sign-in. Dialogs and menus with text over busy content are
-      opaque white.
+- [ ] **Look (owner's second instruction of 2026-12-15, level 1; it replaces the glass
+      cards of the first).** White rounded sheets on a mint ground (`Backdrop`, parent
+      `isolate`). Staff screens: one white frame holding the menu and a grey `bg-canvas`
+      page. Content sits on flat white `Card`s and on pastel tiles (`tint`: mint, butter,
+      lilac, sky, blush) with navy text. One dark `brand-panel` per screen holds its main
+      figure or action; on sign-in and legal pages it is the hero. `glass` only for the
+      floating top bar. Dialogs and menus are opaque white.
+- [ ] **Page width (owner's rule): content is `page-width`, 11/12 of the screen and
+      centred, on every page.** No `max-w-*` around a page; use columns. Only a text or a
+      form inside it may be narrower.
+- [ ] **Cards are not all the same size.** A screen has one leading block and smaller ones
+      beside it; rows of a grid end level.
 - [ ] Colour roles: green = brand, actions, "available", real figures; azure
       (`azure-600`) = second accent and the simulated series in charts; amber and
-      red only for warnings and faults; navy for headings. Muted text on glass is
-      `text-slate-600` or darker.
+      red only for warnings and faults; navy for headings. Tile colours carry no meaning.
+      Muted text is `text-slate-600` or darker, `text-slate-700` on a tile or the ground.
+- [ ] Scroll: blocks below the fold come in with `Reveal`; the cable behind the page fills
+      with green (`--scroll`, set by `useScroll`); the staff top bar turns to glass;
+      `ScrollTop` shows how far down the page is; legal pages mark the current section.
+      Figures count up (`CountUp`; screen readers only get the real value), rings, bars
+      and `Sparkline`s draw when they come on screen. Nothing is hidden without motion:
+      `still()` shows everything at once.
 - [ ] Motion explains or welcomes, once: pages `animate-rise` (the shell does it),
       lists and tile grids `stagger`, menus and dialogs `animate-pop`, the drawer
       `animate-drawer`. Only live things loop: `LiveDot`, `Cable` while the server
@@ -52,7 +61,9 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
 - [ ] Icons: `lucide-react` only, always `aria-hidden` beside words. Import from
       `lucide-react` in the screen that uses the icon (it ships in that chunk).
       `IconTile` for an icon on a soft tile, `StatTile` for a dashboard figure,
-      `Gauge` for a share of a whole beside the same figure as text.
+      `Gauge`, `TickRing`, `RingStack` (shares) and `Donut` (what a total is made of), always
+      beside the same figures as text. `ArrowLink` opens a tile's page, `Avatar` stands for
+      a person, `Banner` is a message with something to do about it.
 - [ ] Charts: one measure and one axis at a time; colours `#00a735` (real) and
       `#2a6fc9` (simulated) in that order, validated together; legend for two
       series, tooltip, and a table view. Revenue the role may not see is not
@@ -60,18 +71,17 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
 - [ ] Spacing on the 4 px Tailwind scale. Legacy values map as: card padding
       14–20 px → `p-4`/`p-5`; gaps 6–10 px → `gap-2`/`gap-3`; section header
       margin 22/10 px → `mt-6 mb-3`.
-- [ ] Radius: cards and dialogs `rounded-2xl`, hero panels `rounded-3xl`,
-      inputs, buttons and notes `rounded-xl`, badges/pills `rounded-full`.
+- [ ] Radius: cards, tiles and panels `rounded-tile` (1.75rem), blocks inside them
+      `rounded-3xl`, inputs `rounded-2xl`, buttons, badges and menu items `rounded-full`.
 - [ ] Card surface: the shared `Card` component (`lift` when the card is a tile or
       a link), never a hand-written white box.
 
 ## Typography roles
 
-- [ ] **Section header** (4 of 4): small uppercase label, `text-xs font-semibold
-      uppercase tracking-wider text-slate-600`, optional count to its right in
-      normal case. Rendered as a real heading (`h2`) — legacy used `div`.
-- [ ] **KPI / big figure** (4 of 4): label (uppercase, xs, muted) above a large
-      bold tabular number, unit in smaller muted text after it ("RWF", "kWh").
+- [ ] **Section header**: `SectionHeader`, `text-xl font-semibold` in Outfit, sentence
+      case, with an optional count and something on its right. A real heading (`h2`).
+- [ ] **KPI / big figure** (4 of 4): label (sm, muted) above a large
+      tabular number in Outfit, unit in smaller muted text after it ("RWF", "kWh").
 - [ ] **Key/value row** (4 of 4): muted key left, semibold value right, baseline
       aligned.
 - [ ] Page title is an `h1` (legacy had none; the logo stood in) — one per page.
@@ -157,16 +167,17 @@ and fonts (legacy green `#1a7a4a`, system font stack) — the decision is level 
 
 ## Layout and button placement
 
-- [ ] Customer: single column, max width ~420 px (legacy 400), primary action
-      full-width at the bottom of the card, secondary below it, ghost "Back"
-      last (guest, every screen). Bottom tab bar replaces legacy page stacking.
-- [ ] Admin/partner: content max width ~1280/1100 px, page padding 20 px,
-      KPI grid 5→3→2 columns (ops) / 3→2 (hotel), tables in a card with
-      horizontal scroll, header row uppercase muted, numeric columns right
-      aligned with tabular figures, totals in a muted footer row.
-- [ ] Sign-in: centered card, max width ~380 px, logo + one-line subtitle,
-      fields, inline error, full-width primary button (hotel, ops). Legal links
-      (Terms, Privacy) under the card — new requirement.
+- [ ] Customer: 11/12 wide; from `xl` two columns (`Split`: the task beside a dark panel,
+      or the wallet beside its activity), one column on a phone. The tabs are a floating
+      navy dock on a phone and sit in the top bar from `xl`.
+- [ ] Admin/partner: the menu folds to icons (saved on the device, `ebc.nav.slim`); the top
+      bar has `QuickFind` (Ctrl+K: pages, and customers for roles that may read them; the
+      words never go in the address). Things people pick from (stations, chargers,
+      organizations, tariffs) are card grids; long records (sessions, customers, audit log)
+      are a `DataTable`, whose rows become cards on a phone. Filters sit in `Filters`.
+      Numeric columns right aligned with tabular figures.
+- [ ] Sign-in: one sheet, the form left and a dark panel with three tinted points right;
+      the form alone on a phone. Legal links under the form.
 - [ ] Dialog: header with title left and close button right (ops), sections
       separated by small uppercase sub-headers, primary action full-width at the
       bottom. Close via Esc, overlay click and the close button.
@@ -199,7 +210,7 @@ spacing or radius tokens were introduced; everything below uses the tokens above
 
 ### Station card (`features/customer/StationCard`)
 
-- [ ] A `Card`-style article (`glass-card rounded-2xl p-4`, 4 px scale). The station name is the card's heading **and** a link to
+- [ ] A `Card`-style article (`rounded-tile p-5`, 4 px scale). The station name is the card's heading **and** a link to
       `/stations/:id`; the status pill sits at the top right.
 - [ ] Facts, in this order: distance ("1.2 km away", only with a location), "n of
       m available", plug types (`GB/T AC · CCS2`), "Up to 22 kW · 350 RWF/kWh",
@@ -271,7 +282,7 @@ spacing or radius tokens were introduced; everything below uses the tokens above
 ### Layout
 
 - [ ] A customer route that needs the whole screen sets `handle: { fullBleed:
-      true }` in the route table; `CustomerShell` then drops the 420 px column
+      true }` in the route table; `CustomerShell` then drops the page's scroll
       and padding and fits the page between the top bar and the tab bar. The map
       is the only user so far: list as a side panel from `md`, a Map/List toggle
       and a bottom panel on phones.

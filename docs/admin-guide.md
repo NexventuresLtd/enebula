@@ -43,6 +43,8 @@ shown (`VAT_REGISTERED` controls whether receipts print a VAT line).
 
 ## 4. Daily checks
 
+- The top bar: type in **Find a page** (or press Ctrl+K) to open a page, or to search for a customer. The button at the
+  bottom of the menu folds it to icons.
 - Dashboard: revenue, energy, chargers online and the last 14 days. Simulated test activity is shown in blue and never
   counted in the totals.
 - Chargers: connected or offline, last seen time, connector status.

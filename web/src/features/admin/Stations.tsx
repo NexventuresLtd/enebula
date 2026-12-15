@@ -2,19 +2,22 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth.store'
 import { Badge } from '../../components/Badge'
-import { Plus } from 'lucide-react'
+import { MapPinned, Plus, QrCode } from 'lucide-react'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Field, TextInput, inputClass } from '../../components/Field'
 import { FormError } from '../../components/FormError'
 import { PageHeader } from '../../components/PageHeader'
+import { Reveal } from '../../components/Reveal'
 import { useToast } from '../../components/toast-context'
 import { api } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { saveBlob } from '../../lib/download'
 import { adminError, useTranslation } from './i18n'
 import type { Organization, Station } from './types'
 import { usePaged } from './usePaged'
-import { DataTable, PagedView } from './ui'
+import { PagedView } from './ui'
 
 type Pending = { kind: 'qr' | 'toggle'; station: Station } | { kind: 'create' } | null
 
@@ -69,42 +72,33 @@ export default function Stations() {
       />
       <PagedView paged={paged} empty={t('admin.stationsEmpty')}>
         {(rows) => (
-          <DataTable
-            label={t('nav.stations')}
-            rows={rows}
-            rowKey={(r) => r.id}
-            columns={[
-              {
-                key: 'name',
-                header: t('admin.col.station'),
-                cell: (r) => (
-                  <>
-                    <span className="font-semibold text-navy-900">{r.name}</span>
-                    <div className="text-xs text-slate-600">{r.address}</div>
-                  </>
-                ),
-              },
-              { key: 'st', header: t('admin.col.status'), cell: (r) => <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge> },
-              ...(canWrite
-                ? [
-                    {
-                      key: 'actions',
-                      header: t('admin.col.actions'),
-                      cell: (r: Station) => (
-                        <div className="flex flex-wrap gap-2">
-                          <Button size="sm" variant="outline" onClick={() => setPending({ kind: 'qr', station: r })}>
-                            {t('admin.station.qr')}
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => setPending({ kind: 'toggle', station: r })}>
-                            {r.enabled ? t('admin.station.disable') : t('admin.station.enable')}
-                          </Button>
-                        </div>
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+          <ul aria-label={t('nav.stations')} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 xl:gap-5">
+            {rows.map((r, i) => (
+              <Reveal as="li" key={r.id} delay={(i % 3) * 70}>
+                <Card lift className="flex h-full flex-col">
+                  <div className="flex items-start justify-between gap-3">
+                    <span aria-hidden="true" className={cn('inline-flex size-14 items-center justify-center rounded-full text-navy-900', r.enabled ? 'bg-butter' : 'bg-canvas')}>
+                      <MapPinned className="size-6" />
+                    </span>
+                    <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? t('admin.station.enabled') : t('admin.station.disabled')}</Badge>
+                  </div>
+                  <h2 className="mt-4 text-xl font-semibold tracking-tight text-navy-900">{r.name}</h2>
+                  <p className="mt-0.5 text-sm text-slate-600">{r.address}</p>
+                  {canWrite && (
+                    <div className="mt-auto flex flex-wrap gap-2 pt-6">
+                      <Button size="sm" variant="secondary" onClick={() => setPending({ kind: 'qr', station: r })}>
+                        <QrCode aria-hidden="true" />
+                        {t('admin.station.qr')}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setPending({ kind: 'toggle', station: r })}>
+                        {r.enabled ? t('admin.station.disable') : t('admin.station.enable')}
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              </Reveal>
+            ))}
+          </ul>
         )}
       </PagedView>
 

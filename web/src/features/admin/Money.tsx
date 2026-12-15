@@ -1,10 +1,8 @@
-import type { ComponentType } from 'react'
-import type { TileTone } from '../../components/IconTile'
-import { StatTile } from '../../components/StatTile'
+import { CountUp } from '../../components/CountUp'
+import { StatTile, type StatTileProps } from '../../components/StatTile'
 import { formatRwfParts } from '../../lib/format'
 
-/** An amount as a card, with a line saying exactly what it counts. */
-export function Money({ label, rwf, hint, lng, icon, tone }: { label: string; rwf: number; hint?: string; lng: string; icon?: ComponentType<{ className?: string }>; tone?: TileTone }) {
-  const p = formatRwfParts(rwf, lng)
-  return <StatTile icon={icon} tone={tone} label={label} value={p.value} unit={p.unit} hint={hint} />
+/** An amount as a tile, with a line saying exactly what it counts. */
+export function Money({ rwf, lng, ...tile }: Omit<StatTileProps, 'value' | 'unit'> & { rwf: number; lng: string }) {
+  return <StatTile {...tile} value={<CountUp value={rwf} format={(n) => formatRwfParts(n, lng).value} />} unit={formatRwfParts(rwf, lng).unit} />
 }

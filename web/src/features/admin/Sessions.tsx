@@ -11,7 +11,7 @@ import { SessionState } from './SessionState'
 import type { AdminSession } from './types'
 import { useCsv } from './useCsv'
 import { usePaged } from './usePaged'
-import { DataTable, Notice, PagedView, SimulatedTag } from './ui'
+import { DataTable, Filters, Notice, PagedView, SimulatedTag } from './ui'
 
 const STATES = ['active', 'reconciliation_pending', 'authorized', 'start_requested', 'starting', 'charging', 'stop_requested', 'stopping', 'interrupted', 'completed', 'failed', 'payment_pending', 'created'] as const
 
@@ -41,18 +41,20 @@ function SessionList() {
         }
       />
       {csv.truncated && <Notice>{t('admin.truncated.sessions')}</Notice>}
-      <Field label={t('admin.filterState')} className="max-w-sm">
-        {(c) => (
-          <select {...c} className={inputClass} value={state} onChange={(e) => setState(e.target.value)}>
-            <option value="">{t('admin.allStates')}</option>
-            {STATES.map((s) => (
-              <option key={s} value={s}>
-                {t(`admin.sessionState.${s}`)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <Filters>
+        <Field label={t('admin.filterState')}>
+          {(c) => (
+            <select {...c} className={inputClass} value={state} onChange={(e) => setState(e.target.value)}>
+              <option value="">{t('admin.allStates')}</option>
+              {STATES.map((s) => (
+                <option key={s} value={s}>
+                  {t(`admin.sessionState.${s}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </Filters>
       <PagedView paged={paged} empty={t('admin.sessionsEmpty')}>
         {(rows) => (
           <DataTable
