@@ -204,19 +204,35 @@ NEXPAY_KEY="$(envget NEXPAY_PRIVATE_KEY)"
 if [[ "$(envget PAYMENT_DEFAULT)" != simulator ]]; then
   # The API exits at start when the signing key cannot be read, so settle it here. An inline PEM is left as it is;
   # anything else must be a file the service user can read: $NEXPAY_KEY_FILE (home directories are hidden from it).
-  if [[ "$NEXPAY_KEY" != *"-----BEGIN"* ]]; then
-    if ! placeholder "$NEXPAY_KEY" && [[ "$NEXPAY_KEY" != "$NEXPAY_KEY_FILE" && ! -f "$NEXPAY_KEY_FILE" ]]; then
-      KEY_SRC="$NEXPAY_KEY"; [[ "$KEY_SRC" == /* ]] || KEY_SRC="$SRC_DIR/backend/$KEY_SRC"
-      [[ -f "$KEY_SRC" ]] && install -m 640 -o root -g "$RUN_USER" "$KEY_SRC" "$NEXPAY_KEY_FILE" && ok "copied $KEY_SRC → $NEXPAY_KEY_FILE"
+  # A key kept anywhere else (e.g. /root/nexpay.pem) stays where it is: systemd reads it as root at each start and hands
+  # the service a private in-memory copy (LoadCredential), which home-directory hiding and file modes do not block.
+  CRED_PATH="/run/credentials/$SERVICE.service/nexpay.pem"
+  KEY_DROPIN="/etc/systemd/system/$SERVICE.service.d/nexpay-key.conf"
+  KEY_SRC=""
+  if [[ "$NEXPAY_KEY" == "$CRED_PATH" ]]; then KEY_SRC="$(cat "$STATE_DIR/nexpay_key_src" 2>/dev/null || true)"
+  elif [[ "$NEXPAY_KEY" != *"-----BEGIN"* && "$NEXPAY_KEY" != "$NEXPAY_KEY_FILE" ]] && ! placeholder "$NEXPAY_KEY"; then
+    KEY_SRC="$NEXPAY_KEY"; [[ "$KEY_SRC" == /* ]] || KEY_SRC="$SRC_DIR/backend/$KEY_SRC"
+  fi
+  if [[ -n "$KEY_SRC" ]]; then
+    [[ -s "$KEY_SRC" ]] || die "NEXPAY_PRIVATE_KEY: there is no key file at $KEY_SRC"
+    openssl pkey -in "$KEY_SRC" -noout -text 2>/dev/null | grep -q ED25519 || die "NEXPAY_PRIVATE_KEY: $KEY_SRC is not an Ed25519 PEM private key"
+    install -d -m 755 "$(dirname "$KEY_DROPIN")"
+    printf '[Service]\nLoadCredential=nexpay.pem:%s\n' "$KEY_SRC" > "$KEY_DROPIN"
+    echo "$KEY_SRC" > "$STATE_DIR/nexpay_key_src"
+    envset NEXPAY_PRIVATE_KEY "$CRED_PATH"
+    ok "the NexPay key stays at $KEY_SRC (systemd passes it to $SERVICE)"
+  else
+    rm -f "$KEY_DROPIN" "$STATE_DIR/nexpay_key_src"
+    if [[ "$NEXPAY_KEY" != *"-----BEGIN"* ]]; then
+      if [[ ! -s "$NEXPAY_KEY_FILE" ]]; then
+        (umask 077; openssl genpkey -algorithm ed25519 -out "$NEXPAY_KEY_FILE")
+        warn "no NexPay key was found: a new one is in $NEXPAY_KEY_FILE. Payments fail until its PUBLIC key (below) is registered in the NexPay console and NEXPAY_KEY_ID is set — or set NEXPAY_PRIVATE_KEY to your registered key's path and rerun"
+        openssl pkey -in "$NEXPAY_KEY_FILE" -pubout
+      fi
+      chown root:"$RUN_USER" "$NEXPAY_KEY_FILE"; chmod 640 "$NEXPAY_KEY_FILE"
+      envset NEXPAY_PRIVATE_KEY "$NEXPAY_KEY_FILE"
+      sudo -u "$RUN_USER" test -r "$NEXPAY_KEY_FILE" || die "the user $RUN_USER cannot read $NEXPAY_KEY_FILE (check: namei -l $NEXPAY_KEY_FILE)"
     fi
-    if [[ ! -s "$NEXPAY_KEY_FILE" ]]; then
-      (umask 077; openssl genpkey -algorithm ed25519 -out "$NEXPAY_KEY_FILE")
-      warn "no NexPay key was found: a new one is in $NEXPAY_KEY_FILE. Payments fail until its PUBLIC key (below) is registered in the NexPay console and NEXPAY_KEY_ID is set — or replace the file with your registered key and rerun"
-      openssl pkey -in "$NEXPAY_KEY_FILE" -pubout
-    fi
-    chown root:"$RUN_USER" "$NEXPAY_KEY_FILE"; chmod 640 "$NEXPAY_KEY_FILE"
-    envset NEXPAY_PRIVATE_KEY "$NEXPAY_KEY_FILE"
-    sudo -u "$RUN_USER" test -r "$NEXPAY_KEY_FILE" || die "the user $RUN_USER cannot read $NEXPAY_KEY_FILE (check: namei -l $NEXPAY_KEY_FILE)"
   fi
   [[ -n "$(envget NEXPAY_KEY_ID)" ]] || die "set NEXPAY_KEY_ID in backend/.env.p (the API refuses to start without it)"
   placeholder "$(envget NEXPAY_KEY_ID)" && warn "NEXPAY_KEY_ID is not set — payments do not work until it is the key id NexPay gave for your public key"
