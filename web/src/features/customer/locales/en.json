@@ -309,7 +309,17 @@
     "checkAgain": "Check again",
     "verifyExplain": "Pay from your own number ({{phone}}) to verify it. A payment from another number tops up your wallet but does not verify your number.",
     "verifiedNow": "Your phone number is now verified. You can start charging.",
-    "continueCharging": "Continue charging"
+    "continueCharging": "Continue charging",
+    "rowReason": "Reason",
+    "reason": {
+      "payer_not_found": "This number is not registered for mobile money.",
+      "insufficient_funds": "Not enough money on the phone account.",
+      "payer_declined": "The payment was declined on the phone.",
+      "timeout": "The prompt was not approved in time.",
+      "amount_too_small": "The amount is below what the payment service accepts.",
+      "amount_too_large": "The amount is above what the payment service accepts.",
+      "limit_exceeded": "The account has reached its limit."
+    }
   },
   "charge": {
     "vatIncluded": "Price includes VAT.",

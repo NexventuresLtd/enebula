@@ -309,7 +309,17 @@
     "checkAgain": "Ongera urebe",
     "verifyExplain": "Ishyure ukoresheje nimero yawe ({{phone}}) kugira ngo uyemeze. Kwishyura ukoresheje indi nimero bishyira amafaranga mu ikofi ariko ntibyemeza nimero yawe.",
     "verifiedNow": "Nimero ya telefoni yawe yemejwe. Ushobora gutangira gushyiramo umuriro.",
-    "continueCharging": "Komeza gucana umuriro"
+    "continueCharging": "Komeza gucana umuriro",
+    "rowReason": "Impamvu",
+    "reason": {
+      "payer_not_found": "Iyi nimero ntiyanditse muri mobile money.",
+      "insufficient_funds": "Nta mafaranga ahagije ari kuri konti ya telefoni.",
+      "payer_declined": "Ubwishyu bwanzwe kuri telefoni.",
+      "timeout": "Ubusabe ntibwemejwe ku gihe.",
+      "amount_too_small": "Umubare uri munsi y’uwo serivisi yo kwishyura yemera.",
+      "amount_too_large": "Umubare urenze uwo serivisi yo kwishyura yemera.",
+      "limit_exceeded": "Konti yageze ku rugero rwayo."
+    }
   },
   "charge": {
     "vatIncluded": "Igiciro kirimo TVA.",

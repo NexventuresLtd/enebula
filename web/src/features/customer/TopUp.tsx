@@ -196,6 +196,8 @@ function PaymentStatus({ id }: { id: string }) {
       [t('topup.phone'), payment.phone_masked],
       [t('topup.rowReference'), payment.reference],
     ]
+    // Why it did not go through: in words for the usual reasons, else the provider's own code.
+    if (payment.failure_code) rows.push([t('topup.rowReason'), t(`topup.reason.${payment.failure_code}`, { defaultValue: payment.failure_code })])
     const open = payment.status === 'pending' || !known
     body = (
       <>

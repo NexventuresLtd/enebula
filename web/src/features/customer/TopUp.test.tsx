@@ -220,6 +220,17 @@ describe('TopUp: after the request', () => {
     return view
   }
 
+  it('a failed payment says why: in words for a usual reason, else by its code', async () => {
+    for (const [code, shown] of [['insufficient_funds', 'Not enough money on the phone account.'], ['bad_signature', 'bad_signature']] as const) {
+      serveWallet()
+      signInAs('customer')
+      server.use(http.get('*/api/v1/payments/pay-1', () => apiOk({ ...pending(), status: 'failed', failure_code: code })))
+      const view = renderApp('/wallet/topup?payment=pay-1')
+      expect(await screen.findByText(shown)).toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
   it('showsAmountPhoneProviderReferenceStatus: the payment is shown with what the API says, the number masked, and the address keeps the payment', async () => {
     server.use(http.get('*/api/v1/payments/pay-1', () => apiOk(pending())))
     const { router } = await startPayment()

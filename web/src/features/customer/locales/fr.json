@@ -309,7 +309,17 @@
     "checkAgain": "Vérifier à nouveau",
     "verifyExplain": "Payez depuis votre propre numéro ({{phone}}) pour le vérifier. Un paiement depuis un autre numéro recharge votre portefeuille mais ne vérifie pas votre numéro.",
     "verifiedNow": "Votre numéro de téléphone est maintenant vérifié. Vous pouvez démarrer une recharge.",
-    "continueCharging": "Continuer la recharge"
+    "continueCharging": "Continuer la recharge",
+    "rowReason": "Motif",
+    "reason": {
+      "payer_not_found": "Ce numéro n'est pas inscrit au mobile money.",
+      "insufficient_funds": "Solde insuffisant sur le compte du téléphone.",
+      "payer_declined": "Le paiement a été refusé sur le téléphone.",
+      "timeout": "La demande n'a pas été validée à temps.",
+      "amount_too_small": "Le montant est inférieur à ce que le service de paiement accepte.",
+      "amount_too_large": "Le montant dépasse ce que le service de paiement accepte.",
+      "limit_exceeded": "Le compte a atteint sa limite."
+    }
   },
   "charge": {
     "vatIncluded": "Le prix comprend la TVA.",
