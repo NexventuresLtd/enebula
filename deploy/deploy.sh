@@ -202,10 +202,26 @@ placeholder "$(envget OPS_ADMIN_EMAIL)" && die "set OPS_ADMIN_EMAIL in backend/.
 if [[ -z "$CERTBOT_EMAIL" ]]; then v="$(envget OPS_ADMIN_EMAIL)"; [[ "$v" == *@* && "$v" != *.local && "$v" != *.example ]] && CERTBOT_EMAIL="$v"; fi
 NEXPAY_KEY="$(envget NEXPAY_PRIVATE_KEY)"
 if [[ "$(envget PAYMENT_DEFAULT)" != simulator ]]; then
-  placeholder "$(envget NEXPAY_KEY_ID)" && warn "NEXPAY_KEY_ID is not set — the API refuses to start in production without it"
-  placeholder "$NEXPAY_KEY" && warn "NEXPAY_PRIVATE_KEY is not set (put the key at $NEXPAY_KEY_FILE and set NEXPAY_PRIVATE_KEY=$NEXPAY_KEY_FILE)"
-  [[ "$NEXPAY_KEY" == /* && ! -r "$NEXPAY_KEY" ]] && warn "NEXPAY_PRIVATE_KEY points to $NEXPAY_KEY, which does not exist — copy the NexPay key there (root:$RUN_USER, mode 640)"
-  placeholder "$(envget NEXPAY_WEBHOOK_KEY)" && warn "NEXPAY_WEBHOOK_KEY is not set — NexPay webhooks cannot be verified"
+  # The API exits at start when the signing key cannot be read, so settle it here. An inline PEM is left as it is;
+  # anything else must be a file the service user can read: $NEXPAY_KEY_FILE (home directories are hidden from it).
+  if [[ "$NEXPAY_KEY" != *"-----BEGIN"* ]]; then
+    if ! placeholder "$NEXPAY_KEY" && [[ "$NEXPAY_KEY" != "$NEXPAY_KEY_FILE" && ! -f "$NEXPAY_KEY_FILE" ]]; then
+      KEY_SRC="$NEXPAY_KEY"; [[ "$KEY_SRC" == /* ]] || KEY_SRC="$SRC_DIR/backend/$KEY_SRC"
+      [[ -f "$KEY_SRC" ]] && install -m 640 -o root -g "$RUN_USER" "$KEY_SRC" "$NEXPAY_KEY_FILE" && ok "copied $KEY_SRC → $NEXPAY_KEY_FILE"
+    fi
+    if [[ ! -s "$NEXPAY_KEY_FILE" ]]; then
+      (umask 077; openssl genpkey -algorithm ed25519 -out "$NEXPAY_KEY_FILE")
+      warn "no NexPay key was found: a new one is in $NEXPAY_KEY_FILE. Payments fail until its PUBLIC key (below) is registered in the NexPay console and NEXPAY_KEY_ID is set — or replace the file with your registered key and rerun"
+      openssl pkey -in "$NEXPAY_KEY_FILE" -pubout
+    fi
+    chown root:"$RUN_USER" "$NEXPAY_KEY_FILE"; chmod 640 "$NEXPAY_KEY_FILE"
+    envset NEXPAY_PRIVATE_KEY "$NEXPAY_KEY_FILE"
+    sudo -u "$RUN_USER" test -r "$NEXPAY_KEY_FILE" || die "the user $RUN_USER cannot read $NEXPAY_KEY_FILE (check: namei -l $NEXPAY_KEY_FILE)"
+  fi
+  [[ -n "$(envget NEXPAY_KEY_ID)" ]] || die "set NEXPAY_KEY_ID in backend/.env.p (the API refuses to start without it)"
+  placeholder "$(envget NEXPAY_KEY_ID)" && warn "NEXPAY_KEY_ID is not set — payments do not work until it is the key id NexPay gave for your public key"
+  # a CHANGE_ME here stops the API (not a public key); empty makes it fetch NexPay's webhook key itself
+  v="$(envget NEXPAY_WEBHOOK_KEY)"; if [[ -n "$v" ]] && placeholder "$v"; then envset NEXPAY_WEBHOOK_KEY ""; fi
 fi
 if ! placeholder "$(envget INTOUCHPAY_USERNAME)" && placeholder "$(envget INTOUCHPAY_CALLBACK_URL)"; then
   warn "IntouchPay is configured but INTOUCHPAY_CALLBACK_URL is not — set it to https://$API_DOMAIN/api/v1/webhooks/intouchpay"
@@ -355,7 +371,8 @@ if ((!healthy)); then
     warn "new release is unhealthy — rolling back to $(basename "$PREV")"; switch_to "$PREV"; systemctl restart "$SERVICE"
     die "deploy rolled back (journal above). The failed release stays in $REL for inspection."
   fi
-  die "$SERVICE is not answering on port $HTTP_PORT (journal above)"
+  systemctl stop "$SERVICE" 2>/dev/null || true   # no release to fall back to: do not leave it restarting for ever
+  die "$SERVICE is not answering on port $HTTP_PORT (journal above); it is stopped — fix the cause and rerun"
 fi
 ok "$SERVICE healthy on 127.0.0.1:$HTTP_PORT — release $(basename "$REL")"
 port_busy "$OCPP_PORT" && ok "OCPP gateway listening on 127.0.0.1:$OCPP_PORT" || warn "nothing listens on the OCPP port $OCPP_PORT — chargers cannot connect (journalctl -u $SERVICE)"
