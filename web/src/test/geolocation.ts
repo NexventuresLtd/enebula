@@ -13,6 +13,10 @@ export interface GeoMock {
   /** Answer the oldest unanswered request with an error. */
   fail: (code: 1 | 2 | 3) => void
   pending: () => number
+  /** Report a new position to whoever is watching. */
+  move: (lat: number, lng: number) => void
+  /** How many watches are running. */
+  watching: () => number
 }
 
 function position(lat: number, lng: number): GeolocationPosition {
@@ -33,12 +37,21 @@ export function mockGeolocation(): GeoMock {
   const getCurrentPosition = vi.fn((ok: Success, err?: Failure) => {
     queue.push({ ok, err: err ?? (() => {}) })
   })
-  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition, watchPosition: vi.fn(), clearWatch: vi.fn() } })
+  const watches = new Map<number, Success>()
+  let nextWatch = 0
+  const watchPosition = vi.fn((ok: Success) => {
+    watches.set(++nextWatch, ok)
+    return nextWatch
+  })
+  const clearWatch = vi.fn((id: number) => void watches.delete(id))
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition, watchPosition, clearWatch } })
   return {
     getCurrentPosition,
     grant: (lat, lng) => queue.shift()?.ok(position(lat, lng)),
     fail: (code) => queue.shift()?.err(positionError(code)),
     pending: () => queue.length,
+    move: (lat, lng) => watches.forEach((ok) => ok(position(lat, lng))),
+    watching: () => watches.size,
   }
 }
 

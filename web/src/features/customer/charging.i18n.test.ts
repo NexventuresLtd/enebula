@@ -5,7 +5,6 @@ import fr from '../../i18n/fr.json'
 import featureEn from './locales/en.json'
 import featureRw from './locales/rw.json'
 import featureFr from './locales/fr.json'
-import { PAYMENT_CHANNELS } from './chargingTypes'
 
 function merged(main: object, feature: object): object {
   const out: Record<string, unknown> = JSON.parse(JSON.stringify(main))
@@ -24,7 +23,7 @@ function lookup(obj: unknown, path: string): unknown {
 
 /** Keys the charging screens build from data (a status, an error code, a ledger type), so no `t('literal')` scan sees them. */
 const DYNAMIC = [
-  ...PAYMENT_CHANNELS.map((c) => `topup.channel.${c}`),
+  ...['mtn_momo', 'airtel_money'].map((c) => `topup.channel.${c}`), // old payments still name Airtel
   ...['pending', 'successful', 'failed', 'cancelled', 'expired', 'reversed', 'refunded', 'other'].map((s) => `topup.status.${s}`),
   ...['successful', 'failed', 'cancelled', 'expired', 'reversed', 'refunded'].flatMap((s) => [`topup.outcome.${s}.title`, `topup.outcome.${s}.body`]),
   ...['deposit', 'charge', 'refund', 'reversal', 'adjustment', 'other'].map((x) => `wallet.entryType.${x}`),

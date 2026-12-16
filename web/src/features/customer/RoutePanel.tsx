@@ -5,6 +5,8 @@ import { LocateIcon, CloseRouteIcon, BoltIcon, DirectionsIcon } from './icons'
 import { stationChargePath } from './paths'
 import { formatDistance, directionsUrl } from './stationFormat'
 import { formatDuration } from './routing'
+import { alongRoute } from './followRoute'
+import type { Coords } from './stationTypes'
 import type { RouteResult, RouteTarget } from './useRoute'
 
 /**
@@ -12,11 +14,26 @@ import type { RouteResult, RouteTarget } from './useRoute'
  * and the next steps (charge there, or hand over to the device's maps app).
  * It says what is happening while the position or the route is still coming.
  */
-export function RoutePanel({ target, result, onClose }: { target: RouteTarget; result: RouteResult; onClose: () => void }) {
+export function RoutePanel({
+  target,
+  result,
+  position,
+  onFollow,
+  onClose,
+}: {
+  target: RouteTarget
+  result: RouteResult
+  /** Where the person is now: distance and time count down from here. */
+  position?: Coords
+  /** Offered while the map is not following the drive. */
+  onFollow?: () => void
+  onClose: () => void
+}) {
   const { t, i18n } = useTranslation()
   const lng = i18n.resolvedLanguage ?? i18n.language
   const external = directionsUrl(target.lat, target.lng)
   const { status, route } = result
+  const left = route && position ? alongRoute(position, route.points).remaining : 1
 
   return (
     <section aria-label={t('directions.routeTo', { name: target.name })} className="glass-card pointer-events-auto rounded-2xl p-3 shadow-lift md:max-w-md">
@@ -36,7 +53,7 @@ export function RoutePanel({ target, result, onClose }: { target: RouteTarget; r
                 {t('directions.loading')}
               </span>
             )}
-            {status === 'ready' && route && t('directions.summary', { distance: formatDistance(route.distanceM, lng), duration: formatDuration(route.durationS) })}
+            {status === 'ready' && route && t('directions.summary', { distance: formatDistance(route.distanceM * left, lng), duration: formatDuration(route.durationS * left) })}
             {status === 'no-location' && t('directions.noLocation')}
             {status === 'error' && <span className="text-danger-700">{t('directions.error')}</span>}
           </p>
@@ -61,6 +78,12 @@ export function RoutePanel({ target, result, onClose }: { target: RouteTarget; r
         {status === 'error' && (
           <Button size="sm" variant="outline" onClick={result.retry}>
             {t('common.tryAgain')}
+          </Button>
+        )}
+        {onFollow && status === 'ready' && (
+          <Button size="sm" variant="secondary" onClick={onFollow}>
+            <LocateIcon aria-hidden="true" />
+            {t('directions.follow')}
           </Button>
         )}
         <ButtonLink to={stationChargePath(target.id)} size="sm">

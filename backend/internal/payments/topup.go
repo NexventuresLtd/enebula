@@ -69,7 +69,11 @@ func (s *Service) StartTopup(ctx context.Context, in StartTopupInput) (Payment, 
 	if err := checkClientKey(in.IdempotencyKey); err != nil {
 		return Payment{}, err
 	}
-	if in.AmountRWF < s.minTopup {
+	minTopup, err := s.MinTopup(ctx)
+	if err != nil {
+		return Payment{}, fmt.Errorf("payments: reading the minimum top-up: %w", err)
+	}
+	if in.AmountRWF < minTopup {
 		return Payment{}, ErrAmountTooLow
 	}
 	if !in.Channel.valid() {

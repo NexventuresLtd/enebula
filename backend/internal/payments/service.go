@@ -1,6 +1,5 @@
 // Package payments tops up customers' prepaid wallets through mobile-money
-// providers (NexPay for MTN MoMo, IntouchPay for Airtel Money, the simulator
-// in development).
+// providers (NexPay for MTN MoMo; the simulator in development).
 //
 // Money rules:
 //

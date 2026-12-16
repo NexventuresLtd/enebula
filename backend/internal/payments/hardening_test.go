@@ -166,8 +166,6 @@ func TestWebhookHTTP_RawBodyOnly(t *testing.T) {
 	big.Set("Content-Length", strconv.Itoa(payments.MaxWebhookBody+1))
 	r = a.raw(http.MethodPost, "/api/v1/webhooks/nexpay", big, bytes.Repeat([]byte(" "), payments.MaxWebhookBody+1))
 	assert.Equal(t, http.StatusRequestEntityTooLarge, r.status)
-	r = a.raw(http.MethodPost, "/api/v1/webhooks/intouchpay", nil, bytes.Repeat([]byte(" "), payments.MaxWebhookBody+1))
-	assert.Equal(t, http.StatusRequestEntityTooLarge, r.status, "every webhook route")
 
 	// the normal body is applied
 	r = a.raw(http.MethodPost, "/api/v1/webhooks/nexpay", h, body)

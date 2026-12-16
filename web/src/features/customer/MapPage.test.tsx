@@ -446,6 +446,36 @@ describe('MapPage: in-app directions', () => {
     expect(document.querySelectorAll('.leaflet-overlay-pane path')).toHaveLength(0)
   })
 
+  it('follows the drive: the distance counts down, leaving the line asks for a new route, closing stops watching', async () => {
+    const geo = mockGeolocation()
+    serve([makeStation({ name: 'Dove Hotel Kigali', lat: -1.9441, lng: 30.0619 })])
+    const asked: string[] = []
+    server.use(http.get('https://router.project-osrm.org/*', ({ request }) => { asked.push(request.url); return HttpResponse.json(osrm) }))
+    await openMap()
+    await waitFor(() => expect(geo.pending()).toBe(1))
+    act(() => geo.grant(-1.95, 30.06))
+    await count(1)
+    expect(geo.watching()).toBe(0) // nothing is watched without a route
+
+    await chooseOurMap()
+    const panel = await screen.findByRole('region', { name: 'Route to Dove Hotel Kigali' })
+    await within(panel).findByText('2.5 km · 7 min by car')
+    expect(geo.watching()).toBe(1)
+
+    // Half way along the line: the same route, less of it left.
+    act(() => geo.move(-1.94705, 30.06095))
+    expect(await within(panel).findByText('1.3 km · 4 min by car')).toBeInTheDocument()
+    expect(asked).toHaveLength(1)
+
+    // Well off the line: asked again, from the new place.
+    act(() => geo.move(-1.95, 30.07))
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(asked[1]).toContain('/30.070000,-1.950000;')
+
+    await userEvent.click(within(panel).getByRole('button', { name: 'Close route' }))
+    expect(geo.watching()).toBe(0)
+  })
+
   it('with the location refused it says so and offers to ask again; nothing is sent to the routing service', async () => {
     const geo = mockGeolocation()
     serve([makeStation({ name: 'Dove Hotel Kigali' })])

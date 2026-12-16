@@ -53,13 +53,19 @@ export interface StationMapProps {
   fitToken: string
   /** A route to draw (the in-app directions); the view fits it when it arrives. */
   route?: Route | null
+  /** Which station the route leads to: the view fits a new one, not a redraw of the same one. */
+  routeKey?: string
+  /** While driving: the position the view stays on. */
+  follow?: Coords
+  /** The person moved the map by hand. Must be stable. */
+  onDrag?: () => void
 }
 
 /**
  * Keeps the map's view in step with the page: location, search results and
  * selection. Moves are instant (no decorative animation).
  */
-function ViewportController({ center, stations, selectedId, fitToken, hasUser, route }: { center: Coords; stations: StationDto[]; selectedId: string | null; fitToken: string; hasUser: boolean; route?: Route | null }) {
+function ViewportController({ center, stations, selectedId, fitToken, hasUser, route, routeKey, follow, onDrag }: { center: Coords; stations: StationDto[]; selectedId: string | null; fitToken: string; hasUser: boolean; route?: Route | null; routeKey?: string; follow?: Coords; onDrag?: () => void }) {
   const map = useMap()
 
   // The map sits in a pane that is hidden on the phone's List view and resized by the bottom panel:
@@ -83,11 +89,35 @@ function ViewportController({ center, stations, selectedId, fitToken, hasUser, r
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, fitToken])
 
-  // A new route brings the whole way into view.
+  // A new route brings the whole way into view; a redraw on the way leaves the camera where it is.
+  const fitted = useRef<string | null>(null)
   useEffect(() => {
-    if (!route) return
+    if (!route) {
+      fitted.current = null
+      return
+    }
+    if (fitted.current === (routeKey ?? '')) return
+    fitted.current = routeKey ?? ''
     map.fitBounds(L.latLngBounds(route.points), { padding: [56, 56], maxZoom: 17, animate: false })
-  }, [map, route])
+  }, [map, route, routeKey])
+
+  // Following: zoom in once, then keep the person in the middle at whatever zoom they choose.
+  const wasFollowing = useRef(false)
+  useEffect(() => {
+    if (!follow) {
+      wasFollowing.current = false
+      return
+    }
+    if (wasFollowing.current) map.panTo([follow.lat, follow.lng])
+    else map.setView([follow.lat, follow.lng], Math.max(map.getZoom(), 17), { animate: false })
+    wasFollowing.current = true
+  }, [map, follow])
+
+  useEffect(() => {
+    if (!onDrag) return
+    map.on('dragstart', onDrag)
+    return () => void map.off('dragstart', onDrag)
+  }, [map, onDrag])
 
   useEffect(() => {
     const s = stations.find((x) => x.id === selectedId)
@@ -157,7 +187,7 @@ function UserMarker({ at, title }: { at: Coords; title: string }) {
  * markers are not keyboard stops: the station list is the accessible
  * equivalent of the map and has every station and action.
  */
-export default function StationMap({ stations, center, user, selectedId, onSelect, fitToken, route }: StationMapProps) {
+export default function StationMap({ stations, center, user, selectedId, onSelect, fitToken, route, routeKey, follow, onDrag }: StationMapProps) {
   const { t, i18n } = useTranslation()
   const reduceMotion = useReducedMotion()
   const lng = i18n.resolvedLanguage ?? i18n.language
@@ -218,7 +248,7 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
           </>
         )}
         {user && <UserMarker at={user} title={t('map.myLocation')} />}
-        <ViewportController center={center} stations={stations} selectedId={selectedId} fitToken={fitToken} hasUser={!!user} route={route} />
+        <ViewportController center={center} stations={stations} selectedId={selectedId} fitToken={fitToken} hasUser={!!user} route={route} routeKey={routeKey} follow={follow} onDrag={onDrag} />
       </MapContainer>
       <MapLegend />
       <PoweredBy className="pointer-events-auto absolute bottom-1.5 left-2 z-[1100] rounded-full bg-white/85 px-2 py-0.5 shadow-xs" />

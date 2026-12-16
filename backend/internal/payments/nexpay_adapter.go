@@ -20,8 +20,7 @@ import (
 
 // Provider names (payments.provider, webhook paths).
 const (
-	NexPayName     = "nexpay"
-	IntouchPayName = "intouchpay"
+	NexPayName = "nexpay"
 )
 
 // topupDescription is what the payer sees on the MoMo prompt: no personal data.

@@ -100,7 +100,7 @@
             "Izina ryawe, niba uhisemo kuritanga (si ngombwa).",
             "Imeyili yawe, ari uko uyongeyeho gusa (si ngombwa ku bakiriya; konti z'abakozi ziyikoresha mu kwinjira). Tuyikoresha kuri kode zo kwinjira no guhindura ijambobanga, ubutumwa bw'umutekano, kwemeza ko amafaranga yageze mu ikofi n'inyemezabwishyu, kandi tubika ururimi wayongereyemo.",
             "Konti yawe n'igitabo cyayo: amafaranga ariho, buri yinjiye n'asohotse, n'ishusho ihishe (hash) ya PIN yawe (nta na rimwe PIN ubwayo).",
-            "Amakuru y'ubwishyu bw'amafaranga washyize kuri konti: umubare, uburyo (MTN MoMo cyangwa Airtel Money), uko byagenze, indangamwishyu yacu, indangamwishyu y'utanga serivisi yo kwishyura, na nimero ya telefoni yakoreshejwe mu kwishyura na mobile money.",
+            "Amakuru y'ubwishyu bw'amafaranga washyize kuri konti: umubare, uburyo (MTN MoMo), uko byagenze, indangamwishyu yacu, indangamwishyu y'utanga serivisi yo kwishyura, na nimero ya telefoni yakoreshejwe mu kwishyura na mobile money.",
             "Amakuru y'abatanga serivisi zo kwishyura: ibisubizo by'umwimerere by'abatanga serivisi zo kwishyura n'ubutumwa (webhooks) batwoherereza ku bwishyu bwawe, bibikwa hamwe n'ubwishyu kugira ngo bihuzwe kandi bigenzurwe.",
             "Amateka yawe yo gushyira umuriro: sitasiyo n'icyuma wakoresheje, igihe watangiriye n'igihe warangirije, ingufu zatanzwe, igiciro n'inyemezabwishyu.",
             "Ubutumwa tukoherereza muri porogaramu, urugero ku gikorwa cyo gushyira umuriro cyangwa ku bwishyu.",
@@ -120,7 +120,7 @@
         "notStored": {
           "title": "3. Ibyo tutabika",
           "body": [
-            "Aho uherereye. Niba ubyemeye, aho telefoni yawe iri bikoreshwa gusa mu gushaka sitasiyo zikwegereye: byoherezwa hamwe n'ubwo bushakashatsi kandi ntibibikwa cyangwa ngo bihuzwe na konti yawe.",
+            "Aho uherereye. Niba ubyemeye, aho telefoni yawe iri bikoreshwa gusa mu gushaka sitasiyo zikwegereye: byoherezwa hamwe n'ubwo bushakashatsi kandi ntibibikwa cyangwa ngo bihuzwe na konti yawe. Iyo usabye inzira ku ikarita yacu, aho uri n'aho sitasiyo iri byoherezwa kuri serivisi rusange y'inzira ya OSRM (project-osrm.org). Igihe inzira ifunguye dukurikirana aho uri kugira ngo ikarita igendane nawe, tukongera kuhohereza gusa iyo uvuye mu nzira; ekara ntizima. Gufunga inzira birabihagarika.",
             "Amashusho ya kamera yawe. Iyo ufunguye uburyo bwo gusikana, ishusho isomerwa ku gikoresho cyawe gusa hashakishwa QR code y'imashini: ntibikwa kandi ntitwoherezwa.",
             "PIN yawe ya mobile money cyangwa amakuru y'ikarita ya banki.",
             "Ururimi n’ubwoko bw’ikarita wahisemo: bibikwa ku gikoresho cyawe gusa, ntibitwoherezwa."
@@ -149,7 +149,7 @@
           "items": [
             "Abakozi ba Enebula, bakurikije gusa ibyo inshingano zabo zisaba: abafasha abakiriya n'abashinzwe ibikorwa babona amakuru ya konti, amafaranga n'ibikorwa kugira ngo bagufashe; abashinzwe imari babona ubwishyu; abayobozi bacunga sisitemu. Ibikorwa by'ubuyobozi byandikwa mu gitabo cy'igenzura.",
             "Abafatanyabikorwa (urugero hoteli) bakira imashini babona ibikorwa byakorewe ku mashini zabo, ingufu n'amafaranga yishyujwe, nimero yawe ihishe igice. Ntibabona konti yawe cyangwa ubwishyu bwawe.",
-            "Abatanga serivisi zo kwishyura (NexPay, IntouchPay n'ibigo bya mobile money) bahabwa nimero, umubare w'amafaranga n'indangamwishyu bikenewe mu kwakira amafaranga.",
+            "Abatanga serivisi zo kwishyura (NexPay n'ibigo bya mobile money) bahabwa nimero, umubare w'amafaranga n'indangamwishyu bikenewe mu kwakira amafaranga.",
             "Utanga serivisi ya SMS ahabwa nimero yawe na kode agomba kukugezaho.",
             "Seriveri yacu y'imeyili yakira aderesi yawe n'ibikubiye mu butumwa tukoherereza, kugira ngo ibugezeho.",
             "Abatubikira amakuru (hosting) bayabika mu izina ryacu bakurikije amasezerano.",

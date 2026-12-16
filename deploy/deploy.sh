@@ -239,9 +239,6 @@ if [[ "$(envget PAYMENT_DEFAULT)" != simulator ]]; then
   # a CHANGE_ME here stops the API (not a public key); empty makes it fetch NexPay's webhook key itself
   v="$(envget NEXPAY_WEBHOOK_KEY)"; if [[ -n "$v" ]] && placeholder "$v"; then envset NEXPAY_WEBHOOK_KEY ""; fi
 fi
-if ! placeholder "$(envget INTOUCHPAY_USERNAME)" && placeholder "$(envget INTOUCHPAY_CALLBACK_URL)"; then
-  warn "IntouchPay is configured but INTOUCHPAY_CALLBACK_URL is not — set it to https://$API_DOMAIN/api/v1/webhooks/intouchpay"
-fi
 
 DATABASE_URL="$(envget DATABASE_URL)"
 [[ "$DATABASE_URL" =~ ^postgres(ql)?://([^:@/]+)(:([^@]*))?@([^:/?]+)(:([0-9]+))?/([^?]+) ]] || die "DATABASE_URL is not postgres://user:password@host:port/db (see backend/.env.p.example)"

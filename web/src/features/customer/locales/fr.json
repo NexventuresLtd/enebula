@@ -171,7 +171,7 @@
     "current_pin_required": "Saisissez votre code PIN actuel pour le changer.",
     "wallet_not_found": "Nous n’avons pas trouvé votre portefeuille.",
     "channel_unavailable": "Ce moyen de paiement n’est pas disponible pour le moment.",
-    "invalid_channel": "Choisissez MTN Mobile Money ou Airtel Money.",
+    "invalid_channel": "Choisissez MTN Mobile Money.",
     "payments_unavailable": "Les paiements sont indisponibles pour le moment. Veuillez réessayer plus tard.",
     "idempotency_conflict": "Cette demande a déjà servi à autre chose. Veuillez réessayer.",
     "idempotency_key_required": "Une erreur s’est produite. Veuillez réessayer.",
@@ -257,8 +257,6 @@
     "phoneHint": "Le numéro depuis lequel l’argent est prélevé. Vous approuvez le paiement sur ce téléphone.",
     "phoneRequired": "Saisissez votre numéro mobile money.",
     "invalidPhoneMtn": "Utilisez un numéro MTN Rwanda (078 ou 079) pour MTN Mobile Money.",
-    "invalidPhoneAirtel": "Utilisez un numéro Airtel Rwanda (072 ou 073) pour Airtel Money.",
-    "airtelUnavailable": "Airtel Money n’est pas encore disponible. Utilisez MTN Mobile Money.",
     "pay": "Payer",
     "paying": "Demande de paiement…",
     "pendingMessage": "Approuvez le paiement sur votre téléphone. Votre opérateur vous demande votre code PIN mobile money. Cette page se met à jour toute seule ; votre portefeuille n’est crédité qu’après la confirmation de l’opérateur.",
@@ -471,6 +469,7 @@
     "error": "Impossible de tracer l’itinéraire. Vérifiez votre connexion et réessayez.",
     "close": "Fermer l’itinéraire",
     "openApp": "Ouvrir dans mon application de cartes",
-    "chargeNow": "Recharger ici"
+    "chargeNow": "Recharger ici",
+    "follow": "Me suivre"
   }
 }

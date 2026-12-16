@@ -7,6 +7,7 @@ import { inputClass } from '../../components/Field'
 import { cn } from '../../lib/cn'
 import { defaultCenter } from './defaultCenter'
 import { FilterSheet } from './FilterSheet'
+import { distanceM, useFollowPosition } from './followRoute'
 import { FilterIcon, ListIcon, LocateIcon, SearchIcon } from './icons'
 import { LocationBanner } from './LocationBanner'
 import { MapSlot } from './MapSlot'
@@ -28,6 +29,7 @@ import { useLocationReady } from './useLocationReady'
 import { useSearchField } from './useSearchField'
 import { parseRouteTarget, useRoute } from './useRoute'
 import { useStations } from './useStations'
+import type { Coords } from './stationTypes'
 
 /** The map (Leaflet) is its own chunk, fetched when the screen opens. */
 const loadStationMap = () => import('./StationMap')
@@ -56,8 +58,22 @@ export default function MapPage() {
   const location = useLocation()
   const [closedKey, setClosedKey] = useState<string | null>(null)
   const routeTarget = closedKey === location.key ? null : parseRouteTarget(location.state)
-  const routeResult = useRoute(routeTarget, coords, geo.state, geo.refresh)
-  const closeRoute = useCallback(() => setClosedKey(location.key), [location.key])
+  // While a route is open the position is watched, so the dot, the distance left and the line follow the drive.
+  const live = useFollowPosition(!!routeTarget && geo.state === 'granted')
+  const position = live ?? coords
+  const routeResult = useRoute(routeTarget, position, geo.state, geo.refresh)
+  const refreshPosition = geo.refresh
+  const closeRoute = useCallback(() => {
+    setClosedKey(location.key)
+    refreshPosition()
+  }, [location.key, refreshPosition])
+
+  // The camera follows once the person has set off (or asked for it), until they drag the map away.
+  const [camera, setCamera] = useState<{ key: string; mode: 'auto' | 'on' | 'off'; origin?: Coords }>({ key: '', mode: 'auto' })
+  if (routeTarget && (camera.key !== location.key || (!camera.origin && position))) setCamera({ key: location.key, mode: 'auto', origin: position })
+  const driving = !!live && !!camera.origin && distanceM(camera.origin, live) > 30
+  const following = !!routeTarget && !!live && (camera.mode === 'on' || (camera.mode === 'auto' && driving))
+  const stopFollowing = useCallback(() => setCamera((c) => ({ ...c, mode: 'off' })), [])
 
   const [view, setView] = useState<View>('map')
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -211,15 +227,24 @@ export default function MapPage() {
             load={loadStationMap}
             stations={list.stations}
             center={coords ?? fallbackCenter}
-            user={coords}
+            user={position}
             selectedId={selectedId}
             onSelect={openCharge}
             fitToken={fitToken}
             route={routeResult.route && routeTarget ? routeResult.route : null}
+            routeKey={routeTarget?.id}
+            follow={following ? live : undefined}
+            onDrag={stopFollowing}
           />
           {routeTarget && (
             <div className="pointer-events-none absolute inset-x-3 bottom-10 z-[1100]">
-              <RoutePanel target={routeTarget} result={routeResult} onClose={closeRoute} />
+              <RoutePanel
+                target={routeTarget}
+                result={routeResult}
+                position={position}
+                onFollow={live && !following ? () => setCamera((c) => ({ ...c, mode: 'on' })) : undefined}
+                onClose={closeRoute}
+              />
             </div>
           )}
         </div>

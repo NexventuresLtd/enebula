@@ -24,7 +24,7 @@ var expectedTables = []string{
 	"audit_logs", "charger_connections", "charger_credentials", "charger_events",
 	"charger_meter_values", "chargers", "charging_authorizations", "charging_sessions",
 	"connectors", "customer_profiles", "maintenance_records", "notifications", "ocpp_transactions",
-	"organization_members", "organizations", "otp_codes", "email_codes", "passkeys", "email_notifications", "partner_agreements",
+	"organization_members", "organizations", "otp_codes", "email_codes", "passkeys", "email_notifications", "app_settings", "partner_agreements",
 	"payment_attempts", "payment_webhooks", "payments", "qr_tokens", "receipt_counters",
 	"receipts", "refresh_tokens", "station_photos", "stations", "tariff_versions",
 	"tariffs", "users", "wallet_holds", "wallet_ledger_entries", "wallets",
@@ -169,7 +169,7 @@ func TestMigrationsUpAndDown(t *testing.T) {
 
 	version, err := p.GetDBVersion(ctx)
 	require.NoError(t, err)
-	assert.EqualValues(t, 17, version, "the template is migrated to the latest version")
+	assert.EqualValues(t, 18, version, "the template is migrated to the latest version")
 	assert.Equal(t, sortedCopy(append(slices.Clone(expectedTables), gooseTable)), publicTables(t, pool))
 
 	_, err = p.DownTo(ctx, 0)
@@ -201,7 +201,7 @@ func TestEveryPlannedTableExists(t *testing.T) {
 	for _, table := range expectedTables {
 		assert.Contains(t, got, table)
 	}
-	assert.Len(t, expectedTables, 35)
+	assert.Len(t, expectedTables, 36)
 }
 
 // --- wallet ------------------------------------------------------------------

@@ -32,7 +32,7 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Equal(t, "dev-only-change-me", cfg.JWTSecret)
 	assert.Empty(t, cfg.DatabaseURL)
 
-	assert.Equal(t, int64(5000), cfg.MinTopupRWF)
+	assert.Equal(t, int64(100), cfg.MinTopupRWF)
 	assert.Equal(t, int64(100), cfg.LowBalanceStopRWF)
 	assert.Equal(t, 90*time.Second, cfg.OfflineAfter)
 	assert.Equal(t, 30*time.Second, cfg.HeartbeatInterval)
@@ -69,11 +69,7 @@ func TestLoad_Defaults(t *testing.T) {
 	assert.Empty(t, cfg.NexPay.KeyID)
 	assert.Empty(t, cfg.NexPay.PrivateKey)
 	assert.Empty(t, cfg.NexPay.WebhookKey)
-	assert.Equal(t, "https://www.intouchpay.co.rw/api", cfg.IntouchPay.BaseURL)
-	assert.Empty(t, cfg.IntouchPay.PartnerPassword)
 	assert.Equal(t, 5*time.Second, cfg.SimulatorPaymentDelay)
-	assert.False(t, cfg.IntouchPay.Configured())
-	assert.False(t, cfg.IntouchPay.AllowResubmit, "IntouchPay is never re-sent by default")
 
 	assert.False(t, cfg.IsProduction())
 	assert.Empty(t, cfg.ProductionProblems())
@@ -81,56 +77,49 @@ func TestLoad_Defaults(t *testing.T) {
 
 func TestLoad_EnvNames(t *testing.T) {
 	cfg, err := config.Load(env(map[string]string{
-		"ENEBULA_ENV":                 "production",
-		"HTTP_ADDR":                   ":8100",
-		"OCPP_ADDR":                   ":9100",
-		"PUBLIC_BASE_URL":             "https://charge.example.rw",
-		"DATABASE_URL":                "postgres://u:p@h/db",
-		"REDIS_URL":                   "redis://r:6379/3",
-		"JWT_SECRET":                  "s3cret",
-		"CORS_ORIGINS":                "https://a.example.rw, https://b.example.rw,,",
-		"MIN_TOPUP_RWF":               "7000",
-		"LOW_BALANCE_STOP_RWF":        "250",
-		"OFFLINE_AFTER":               "2m",
-		"HEARTBEAT_INTERVAL":          "45s",
-		"INTERRUPTED_GRACE":           "15m",
-		"OPS_ADMIN_EMAIL":             "ops@example.rw",
-		"OPS_ADMIN_PASSWORD":          "pw",
-		"ALLOW_SIMULATED_CHARGERS":    "true",
-		"OTP_DEV_ECHO":                "1",
-		"OCPP_ALLOW_INSECURE":         "true",
-		"PAYMENT_DEFAULT":             "simulator",
-		"NEXPAY_BASE_URL":             "http://localhost:8099",
-		"NEXPAY_KEY_ID":               "key-1",
-		"NEXPAY_PRIVATE_KEY":          "/keys/nexpay.pem",
-		"NEXPAY_WEBHOOK_KEY":          "whk",
-		"INTOUCHPAY_USERNAME":         "iu",
-		"INTOUCHPAY_ACCOUNT_NO":       "ia",
-		"INTOUCHPAY_PARTNER_PASSWORD": "ip",
-		"INTOUCHPAY_BASE_URL":         "https://ip.example/api",
-		"INTOUCHPAY_CALLBACK_URL":     "https://charge.example.rw/cb",
-		"INTOUCHPAY_CALLBACK_SECRET":  "cbs",
-		"SIMULATOR_PAYMENT_DELAY":     "2s",
-		"INTOUCHPAY_ALLOW_RESUBMIT":   "true",
-		"OCPP_TRUSTED_PROXIES":        "10.0.0.0/8, 192.168.1.7,,fd00::/8",
-		"TRUSTED_PROXIES":             "172.18.0.0/16",
-		"OCPP_COMMAND_TIMEOUT":        "45s",
-		"OCPP_MAX_CONNECTIONS":        "250",
-		"QR_RESOLVE_PER_MINUTE":       "12",
-		"AUTH_LOGIN_PER_IP":           "40",
-		"AUTH_LOGIN_PER_PHONE":        "8",
-		"AUTH_REGISTER_PER_IP":        "6",
-		"AUTH_REGISTER_PER_PHONE":     "2",
-		"AUTH_LIFETIME":               "4m",
-		"START_TIMEOUT":               "90s",
-		"MAX_HOLD_RWF":                "20000",
-		"WS_TICKET_TTL":               "20s",
-		"WS_MAX_CONNS_PER_USER":       "3",
-		"WS_MAX_CONNS":                "500",
-		"WS_MAX_LIFETIME":             "30m",
-		"RETENTION_INTERVAL":          "30m",
-		"OTP_RETENTION":               "12h",
-		"TOKEN_RETENTION":             "800h",
+		"ENEBULA_ENV":              "production",
+		"HTTP_ADDR":                ":8100",
+		"OCPP_ADDR":                ":9100",
+		"PUBLIC_BASE_URL":          "https://charge.example.rw",
+		"DATABASE_URL":             "postgres://u:p@h/db",
+		"REDIS_URL":                "redis://r:6379/3",
+		"JWT_SECRET":               "s3cret",
+		"CORS_ORIGINS":             "https://a.example.rw, https://b.example.rw,,",
+		"MIN_TOPUP_RWF":            "7000",
+		"LOW_BALANCE_STOP_RWF":     "250",
+		"OFFLINE_AFTER":            "2m",
+		"HEARTBEAT_INTERVAL":       "45s",
+		"INTERRUPTED_GRACE":        "15m",
+		"OPS_ADMIN_EMAIL":          "ops@example.rw",
+		"OPS_ADMIN_PASSWORD":       "pw",
+		"ALLOW_SIMULATED_CHARGERS": "true",
+		"OTP_DEV_ECHO":             "1",
+		"OCPP_ALLOW_INSECURE":      "true",
+		"PAYMENT_DEFAULT":          "simulator",
+		"NEXPAY_BASE_URL":          "http://localhost:8099",
+		"NEXPAY_KEY_ID":            "key-1",
+		"NEXPAY_PRIVATE_KEY":       "/keys/nexpay.pem",
+		"NEXPAY_WEBHOOK_KEY":       "whk",
+		"SIMULATOR_PAYMENT_DELAY":  "2s",
+		"OCPP_TRUSTED_PROXIES":     "10.0.0.0/8, 192.168.1.7,,fd00::/8",
+		"TRUSTED_PROXIES":          "172.18.0.0/16",
+		"OCPP_COMMAND_TIMEOUT":     "45s",
+		"OCPP_MAX_CONNECTIONS":     "250",
+		"QR_RESOLVE_PER_MINUTE":    "12",
+		"AUTH_LOGIN_PER_IP":        "40",
+		"AUTH_LOGIN_PER_PHONE":     "8",
+		"AUTH_REGISTER_PER_IP":     "6",
+		"AUTH_REGISTER_PER_PHONE":  "2",
+		"AUTH_LIFETIME":            "4m",
+		"START_TIMEOUT":            "90s",
+		"MAX_HOLD_RWF":             "20000",
+		"WS_TICKET_TTL":            "20s",
+		"WS_MAX_CONNS_PER_USER":    "3",
+		"WS_MAX_CONNS":             "500",
+		"WS_MAX_LIFETIME":          "30m",
+		"RETENTION_INTERVAL":       "30m",
+		"OTP_RETENTION":            "12h",
+		"TOKEN_RETENTION":          "800h",
 	}))
 	require.NoError(t, err)
 
@@ -160,15 +149,7 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, "key-1", cfg.NexPay.KeyID)
 	assert.Equal(t, "/keys/nexpay.pem", cfg.NexPay.PrivateKey)
 	assert.Equal(t, "whk", cfg.NexPay.WebhookKey)
-	assert.Equal(t, "iu", cfg.IntouchPay.Username)
-	assert.Equal(t, "ia", cfg.IntouchPay.AccountNo)
-	assert.Equal(t, "ip", cfg.IntouchPay.PartnerPassword)
-	assert.Equal(t, "https://ip.example/api", cfg.IntouchPay.BaseURL)
-	assert.Equal(t, "https://charge.example.rw/cb", cfg.IntouchPay.CallbackURL)
-	assert.Equal(t, "cbs", cfg.IntouchPay.CallbackSecret)
 	assert.Equal(t, 2*time.Second, cfg.SimulatorPaymentDelay)
-	assert.True(t, cfg.IntouchPay.Configured())
-	assert.True(t, cfg.IntouchPay.AllowResubmit)
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.168.1.7/32"),
 		netip.MustParsePrefix("fd00::/8")}, cfg.OCPPTrustedProxies, "a bare address is a single-host prefix")
 	assert.Equal(t, []netip.Prefix{netip.MustParsePrefix("172.18.0.0/16")}, cfg.TrustedProxies)
@@ -186,20 +167,6 @@ func TestLoad_EnvNames(t *testing.T) {
 	assert.Equal(t, 3, cfg.WSMaxConnsPerUser)
 	assert.Equal(t, 500, cfg.WSMaxConns)
 	assert.Equal(t, 30*time.Minute, cfg.WSMaxLifetime)
-}
-
-func TestIntouchPay_Configured(t *testing.T) {
-	full := config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p"}
-	assert.True(t, full.Configured())
-	for name, mut := range map[string]func(*config.IntouchPay){
-		"no username": func(c *config.IntouchPay) { c.Username = "" },
-		"no account":  func(c *config.IntouchPay) { c.AccountNo = "" },
-		"no password": func(c *config.IntouchPay) { c.PartnerPassword = "" },
-	} {
-		c := full
-		mut(&c)
-		assert.False(t, c.Configured(), name)
-	}
 }
 
 func TestLoad_LegacyEnvironmentFallback(t *testing.T) {
@@ -256,7 +223,6 @@ func TestLoad_RejectsInvalidValues(t *testing.T) {
 		"bad duration":            {"OFFLINE_AFTER", "soon"},
 		"zero duration":           {"HEARTBEAT_INTERVAL", "0s"},
 		"bad simulator delay":     {"SIMULATOR_PAYMENT_DELAY", "later"},
-		"bad allow resubmit":      {"INTOUCHPAY_ALLOW_RESUBMIT", "sometimes"},
 		"bad bool":                {"OTP_DEV_ECHO", "maybe"},
 		"unknown payment":         {"PAYMENT_DEFAULT", "nexpya"},
 		"wildcard cors":           {"CORS_ORIGINS", "*"},
@@ -357,19 +323,6 @@ func TestProductionProblems(t *testing.T) {
 		{"otp dev echo", func(c *config.Config) { c.OTPDevEcho = true }, "OTP_DEV_ECHO"},
 		{"ocpp insecure", func(c *config.Config) { c.OCPPAllowInsecure = true }, "OCPP_ALLOW_INSECURE"},
 		{"simulator payments", func(c *config.Config) { c.PaymentDefault = "simulator" }, "PAYMENT_DEFAULT"},
-		{"intouchpay without callback secret", func(c *config.Config) {
-			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackURL: "https://x/cb"}
-		}, "INTOUCHPAY_CALLBACK_SECRET"},
-		{"intouchpay without callback url", func(c *config.Config) {
-			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackSecret: "s"}
-		}, "INTOUCHPAY_CALLBACK_URL"},
-		{"intouchpay partially configured", func(c *config.Config) {
-			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a"}
-		}, "INTOUCHPAY_PARTNER_PASSWORD"},
-		{"intouchpay with everything is fine", func(c *config.Config) {
-			c.IntouchPay = config.IntouchPay{Username: "u", AccountNo: "a", PartnerPassword: "p", CallbackSecret: "s", CallbackURL: "https://x/cb"}
-		}, ""},
-		{"no intouchpay at all needs no callback secret", func(c *config.Config) { c.IntouchPay = config.IntouchPay{} }, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -395,16 +348,6 @@ func TestProductionProblems(t *testing.T) {
 		c.OCPPAllowInsecure = true
 		// JWT, database URL, ops password, nexpay key id, nexpay private key, 3 dev switches
 		assert.Len(t, c.ProductionProblems(), 8)
-	})
-
-	t.Run("a partial IntouchPay config names the variables, never the values", func(t *testing.T) {
-		c := prodOK()
-		c.IntouchPay = config.IntouchPay{Username: "visible-user-1", PartnerPassword: "secret-pw-2"}
-		problems := c.ProductionProblems()
-		require.Len(t, problems, 1)
-		assert.Contains(t, problems[0], "INTOUCHPAY_ACCOUNT_NO")
-		assert.NotContains(t, problems[0], "visible-user-1")
-		assert.NotContains(t, problems[0], "secret-pw-2")
 	})
 
 	t.Run("problems never echo secret values", func(t *testing.T) {
@@ -458,20 +401,17 @@ func TestProductionProblems(t *testing.T) {
 
 func TestConfig_StringMasksSecrets(t *testing.T) {
 	cfg, err := config.Load(env(map[string]string{
-		"DATABASE_URL":                "postgres://enebula:db-pass-123@db.internal:5432/enebula?sslmode=require",
-		"REDIS_URL":                   "redis://:redis-pass-456@cache.internal:6379/7",
-		"JWT_SECRET":                  "jwt-secret-789-abcdefghijklmnopqrstuvwxyz",
-		"OPS_ADMIN_PASSWORD":          "ops-pass-000",
-		"NEXPAY_KEY_ID":               "pk_test_visible",
-		"NEXPAY_PRIVATE_KEY":          "-----BEGIN PRIVATE KEY-----\nnexpay-private-111\n-----END PRIVATE KEY-----",
-		"NEXPAY_WEBHOOK_KEY":          "webhook-key-222",
-		"INTOUCHPAY_PARTNER_PASSWORD": "intouch-pass-333",
-		"INTOUCHPAY_CALLBACK_SECRET":  "intouch-secret-444",
-		"INTOUCHPAY_CALLBACK_URL":     "https://charge.example.rw/api/v1/webhooks/intouchpay?key=cb-url-secret-555",
+		"DATABASE_URL":       "postgres://enebula:db-pass-123@db.internal:5432/enebula?sslmode=require",
+		"REDIS_URL":          "redis://:redis-pass-456@cache.internal:6379/7",
+		"JWT_SECRET":         "jwt-secret-789-abcdefghijklmnopqrstuvwxyz",
+		"OPS_ADMIN_PASSWORD": "ops-pass-000",
+		"NEXPAY_KEY_ID":      "pk_test_visible",
+		"NEXPAY_PRIVATE_KEY": "-----BEGIN PRIVATE KEY-----\nnexpay-private-111\n-----END PRIVATE KEY-----",
+		"NEXPAY_WEBHOOK_KEY": "webhook-key-222",
 	}))
 	require.NoError(t, err)
 	secrets := []string{"db-pass-123", "enebula:", "redis-pass-456", "jwt-secret-789", "ops-pass-000",
-		"nexpay-private-111", "webhook-key-222", "intouch-pass-333", "intouch-secret-444", "cb-url-secret-555"}
+		"nexpay-private-111", "webhook-key-222"}
 	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
 		out := fmt.Sprintf(format, cfg)
 		for _, s := range secrets {
@@ -491,7 +431,7 @@ func TestConfig_StringMasksSecrets(t *testing.T) {
 // string list) field, including any added later, prints redacted.
 var nonSecret = map[string]bool{
 	"Env": true, "HTTPAddr": true, "OCPPAddr": true, "PublicBaseURL": true, "PaymentDefault": true,
-	"CORSOrigins": true, "NexPay.BaseURL": true, "NexPay.KeyID": true, "IntouchPay.BaseURL": true,
+	"CORSOrigins": true, "NexPay.BaseURL": true, "NexPay.KeyID": true,
 }
 
 // stringFields sets every string and []string field of v (recursively) to a
@@ -528,7 +468,7 @@ func TestConfig_SecretByDefault(t *testing.T) {
 	var c config.Config
 	marks := map[string]string{}
 	stringFields(reflect.ValueOf(&c).Elem(), "", marks)
-	require.Greater(t, len(marks), 20, "every string field is covered")
+	require.Greater(t, len(marks), 12, "every string field is covered")
 	for _, format := range []string{"%v", "%+v", "%#v", "%s"} {
 		for _, out := range []string{fmt.Sprintf(format, c), fmt.Sprintf(format, &c)} {
 			for path, mark := range marks {

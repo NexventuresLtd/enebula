@@ -553,6 +553,11 @@
         "partner_staff": "Areba ibimwe n'umuyobozi w'umufatanyabikorwa."
       },
       "password": "Ijambo ry'ibanga"
+    },
+    "minTopup": {
+      "title": "Amafaranga make yemewe",
+      "current": "Abakiriya bagomba kongeraho nibura {{amount}} icyarimwe.",
+      "label": "Umubare muto mushya (RWF)"
     }
   }
 }

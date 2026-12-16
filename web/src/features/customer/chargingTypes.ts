@@ -18,8 +18,8 @@ export interface LedgerEntryDto {
   created_at: string
 }
 
-export const PAYMENT_CHANNELS = ['mtn_momo', 'airtel_money'] as const
-export type PaymentChannel = (typeof PAYMENT_CHANNELS)[number]
+/** `airtel_money` only appears on payments made before NexPay became the one way to pay. */
+export type PaymentChannel = 'mtn_momo' | 'airtel_money'
 
 /** `successful` is the only status that means the money arrived. */
 export type PaymentStatus = 'pending' | 'successful' | 'failed' | 'cancelled' | 'expired' | 'reversed' | 'refunded'

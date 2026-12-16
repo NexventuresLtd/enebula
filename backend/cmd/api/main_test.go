@@ -18,7 +18,6 @@ import (
 	"github.com/enebula/charge/internal/db/dbtest"
 	"github.com/enebula/charge/internal/ocpp"
 	"github.com/enebula/charge/internal/payments"
-	"github.com/enebula/charge/internal/payments/intouchpay/intouchpaytest"
 	"github.com/enebula/charge/internal/payments/nexpay/nexpaytest"
 	"github.com/enebula/charge/internal/stations"
 	"github.com/enebula/charge/internal/wallet"
@@ -135,22 +134,18 @@ func TestBuildPayments(t *testing.T) {
 }
 
 // TestBuildPayments_Registry is the channel routing matrix: MTN MoMo goes to
-// the default provider (NexPay or the simulator); Airtel Money goes to
-// IntouchPay when it is fully configured, else to the simulator when that is
-// the default, else nowhere (channel_unavailable). Airtel never goes to NexPay.
+// the default provider (NexPay or the simulator); nothing collects Airtel.
 func TestBuildPayments_Registry(t *testing.T) {
 	pool := dbtest.New(t)
 	quiet := zerolog.Nop()
 	ws, err := wallet.NewService(wallet.Options{Pool: pool})
 	require.NoError(t, err)
 	fake := nexpaytest.New(t)
-	gw := intouchpaytest.New(t)
 
 	nexpayCfg := func(c *config.Config) {
 		c.PaymentDefault = "nexpay"
 		c.NexPay.BaseURL, c.NexPay.KeyID, c.NexPay.PrivateKey = fake.URL(), fake.ClientKeyID(), fake.ClientPrivateKeyPEM()
 	}
-	intouch := func(c *config.Config) { c.IntouchPay = gw.Config() }
 	simCfg := func(c *config.Config) { c.PaymentDefault = "simulator" }
 	devNoKey := func(c *config.Config) { c.PaymentDefault = "nexpay" }
 
@@ -159,13 +154,9 @@ func TestBuildPayments_Registry(t *testing.T) {
 		muts        []func(*config.Config)
 		mtn, airtel string // "" = not registered; both "" = no service (503)
 	}{
-		{"nexpay + intouchpay", []func(*config.Config){nexpayCfg, intouch}, "nexpay", "intouchpay"},
-		{"nexpay alone: airtel unavailable", []func(*config.Config){nexpayCfg}, "nexpay", ""},
-		{"simulator on both channels", []func(*config.Config){simCfg}, "simulator", "simulator"},
-		{"simulator + intouchpay", []func(*config.Config){simCfg, intouch}, "simulator", "intouchpay"},
-		{"dev without nexpay key + intouchpay", []func(*config.Config){devNoKey, intouch}, "", "intouchpay"},
+		{"nexpay", []func(*config.Config){nexpayCfg}, "nexpay", ""},
+		{"simulator", []func(*config.Config){simCfg}, "simulator", ""},
 		{"none", []func(*config.Config){devNoKey}, "", ""},
-		{"partial intouchpay is not registered", []func(*config.Config){nexpayCfg, intouch, func(c *config.Config) { c.IntouchPay.PartnerPassword = "" }}, "nexpay", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -192,14 +183,6 @@ func TestBuildPayments_Registry(t *testing.T) {
 		assert.Nil(t, svc)
 	})
 
-	t.Run("intouchpay errors never echo credentials", func(t *testing.T) {
-		c := config.Config{Env: "development", MinTopupRWF: 5000, PaymentDefault: "nexpay"}
-		c.IntouchPay = gw.Config()
-		c.IntouchPay.BaseURL = "ftp://secretpw@x"
-		_, err := buildPayments(c, pool, nil, ws, quiet, nil)
-		require.Error(t, err)
-		assert.NotContains(t, err.Error(), "secretpw")
-	})
 }
 
 // syncBuf is a log sink safe for concurrent writes.

@@ -57,11 +57,12 @@ describe('TopUp: the form', () => {
   it('asks for amount, provider and mobile money number; MTN is chosen, the number starts from the account', async () => {
     await openForm()
     expect(amount()).toHaveAttribute('inputmode', 'numeric')
-    expect(screen.getByRole('radio', { name: 'MTN Mobile Money' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: 'Airtel Money' })).not.toBeChecked()
+    // One way to pay: shown, not asked.
+    expect(screen.getByText('Pay with: MTN Mobile Money')).toBeInTheDocument()
+    expect(screen.queryByRole('radio')).toBeNull()
     expect(phone()).toHaveValue('+250788123456')
     expect(phone()).toHaveAttribute('type', 'tel')
-    expect(screen.getByText('Minimum 5,000 RWF')).toBeInTheDocument()
+    expect(await screen.findByText('Minimum 5,000 RWF')).toBeInTheDocument()
   })
 
   it('minimumEnforced: an amount below the minimum is refused on the field, and no request is sent', async () => {
@@ -187,27 +188,13 @@ describe('TopUp: the form', () => {
     expect(posts[2]!.key).not.toBe(posts[0]!.key)
   })
 
-  it('airtelShowsUnavailableMessage: Airtel can be chosen; when the API says the channel is unavailable the message says so and the form stays', async () => {
-    await openForm()
-    serveTopup((posted) => (posted.body.channel === 'airtel_money' ? apiError(422, 'channel_unavailable', 'This payment channel is currently unavailable.') : apiOk(makePayment(), undefined, 201)))
-    await userEvent.click(screen.getByRole('radio', { name: 'Airtel Money' }))
-    await fill('5000', '0720000001')
-    await userEvent.click(payButton())
-    expect(await screen.findByText('Airtel Money is not available yet. Use MTN Mobile Money.')).toBeInTheDocument()
-    expect(amount()).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Airtel Money' })).toBeChecked()
-  })
-
-  it('a number that does not fit the provider is shown on the number, per provider', async () => {
+  it('a number that is not an MTN one is shown on the number', async () => {
     await openForm()
     serveTopup((posted) => apiError(422, 'invalid_phone', `Use a number for ${String(posted.body.channel)}.`))
     await fill('5000', '0720000001')
     await userEvent.click(payButton())
     expect(await screen.findByText('Use an MTN Rwanda number (078 or 079) for MTN Mobile Money.')).toBeInTheDocument()
     expect(phone()).toHaveAttribute('aria-invalid', 'true')
-    await userEvent.click(screen.getByRole('radio', { name: 'Airtel Money' }))
-    await userEvent.click(payButton())
-    expect(await screen.findByText('Use an Airtel Rwanda number (072 or 073) for Airtel Money.')).toBeInTheDocument()
   })
 
   it('is translated', async () => {
@@ -216,7 +203,7 @@ describe('TopUp: the form', () => {
     signInAs('customer')
     renderApp('/wallet/topup')
     expect(await screen.findByRole('heading', { level: 1, name: 'Recharger le portefeuille' })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'MTN Mobile Money' })).toBeInTheDocument()
+    expect(screen.getByText(/MTN Mobile Money/)).toBeInTheDocument()
   })
 })
 

@@ -29,7 +29,6 @@ import (
 	"github.com/enebula/charge/internal/ocpp"
 	"github.com/enebula/charge/internal/partner"
 	"github.com/enebula/charge/internal/payments"
-	"github.com/enebula/charge/internal/payments/intouchpay"
 	"github.com/enebula/charge/internal/payments/nexpay"
 	"github.com/enebula/charge/internal/payments/simulator"
 	"github.com/enebula/charge/internal/qr"
@@ -398,9 +397,7 @@ func startOCPP(ctx context.Context, gw *ocpp.Gateway, logger zerolog.Logger) <-c
 //   - mtn_momo -> the default provider: NexPay (PAYMENT_DEFAULT=nexpay with
 //     NEXPAY_KEY_ID; production always has one, ProductionProblems) or the
 //     simulator (PAYMENT_DEFAULT=simulator, development only);
-//   - airtel_money -> IntouchPay when its credentials are all set, else the
-//     simulator when it is the default, else nothing (channel_unavailable).
-//     Airtel is never routed to NexPay (it collects MTN only).
+//   - airtel_money -> nobody: NexPay collects MTN only (channel_unavailable).
 //
 // A provider that cannot be built (a malformed NexPay key, a bad base URL)
 // stops the boot; so does a simulator in production. With no provider at all
@@ -429,17 +426,6 @@ func buildPayments(cfg config.Config, pool *pgxpool.Pool, rdb *redis.Client, ws 
 		logger.Info().Str("nexpay_env", client.KeyEnvironment()).Msg("NexPay payments enabled for MTN MoMo")
 	default:
 		logger.Warn().Msg("NEXPAY_KEY_ID is empty; MTN MoMo top-ups are unavailable (development only)")
-	}
-	switch {
-	case cfg.IntouchPay.Configured():
-		ip, err := intouchpay.New(cfg.IntouchPay, nil, clock.Real, intouchpay.WithLogger(logger))
-		if err != nil {
-			return nil, err
-		}
-		providers[payments.ChannelAirtelMoney] = ip
-		logger.Info().Msg("IntouchPay payments enabled for Airtel Money")
-	case sim != nil:
-		providers[payments.ChannelAirtelMoney] = sim
 	}
 	if len(providers) == 0 {
 		logger.Warn().Msg("no payment provider is configured; payment routes answer 503 payments_unavailable (development only)")

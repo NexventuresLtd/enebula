@@ -16,6 +16,7 @@ import { cn } from '../../lib/cn'
 import { formatDateTime, formatKwh, formatRwf, formatRwfParts, formatSignedRwf } from '../../lib/format'
 import { adminError, useTranslation } from './i18n'
 import { Money } from './Money'
+import { MinimumTopup } from './MinimumTopup'
 import { Simulated } from './Simulated'
 import type { FinanceSummary, ReconciliationRow } from './types'
 import { withQuery } from './usePaged'
@@ -67,6 +68,7 @@ export default function Payments() {
           </Button>
         }
       />
+      <MinimumTopup />
       <Filters className="xl:grid-cols-2">
         <Field label={t('admin.from')} hint={t('admin.dateHint')}>
           {(c) => <TextInput {...c} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}

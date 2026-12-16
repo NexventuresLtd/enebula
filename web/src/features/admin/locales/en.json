@@ -553,6 +553,11 @@
         "partner_staff": "Sees the same as a partner admin."
       },
       "password": "Password"
+    },
+    "minTopup": {
+      "title": "Minimum top-up",
+      "current": "Customers must add at least {{amount}} at a time.",
+      "label": "New minimum (RWF)"
     }
   }
 }

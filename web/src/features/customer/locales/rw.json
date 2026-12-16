@@ -171,7 +171,7 @@
     "current_pin_required": "Andika PIN yawe isanzwe kugira ngo uyihindure.",
     "wallet_not_found": "Ntitwabonye ikofi yawe.",
     "channel_unavailable": "Iyi nzira yo kwishyura ntabwo iboneka ubu.",
-    "invalid_channel": "Hitamo MTN Mobile Money cyangwa Airtel Money.",
+    "invalid_channel": "Hitamo MTN Mobile Money.",
     "payments_unavailable": "Kwishyura ntibishoboka ubu. Ongera ugerageze nyuma.",
     "idempotency_conflict": "Iki cyifuzo cyari cyarakoreshejwe ku kindi. Ongera ugerageze.",
     "idempotency_key_required": "Hari ikitagenze neza. Ongera ugerageze.",
@@ -257,8 +257,6 @@
     "phoneHint": "Nimero amafaranga azakurwaho. Wemeza ubwishyu kuri iyi telefoni.",
     "phoneRequired": "Andika nimero yawe ya mobile money.",
     "invalidPhoneMtn": "Koresha nimero ya MTN Rwanda (078 cyangwa 079) kuri MTN Mobile Money.",
-    "invalidPhoneAirtel": "Koresha nimero ya Airtel Rwanda (072 cyangwa 073) kuri Airtel Money.",
-    "airtelUnavailable": "Airtel Money ntirabaho. Koresha MTN Mobile Money.",
     "pay": "Ishyura",
     "paying": "Biraseba ubwishyu…",
     "pendingMessage": "Emeza ubwishyu kuri telefoni yawe. Uwo mukorana ya mobile money agusaba PIN yawe ya mobile money. Uru rupapuro rwivugurura ubwarwo; ikofi yawe izashyirwamo amafaranga gusa nyuma y’uko ubwishyu bwemejwe.",
@@ -471,6 +469,7 @@
     "error": "Ntibishobotse gushushanya inzira. Reba murandasi ubigerageze nanone.",
     "close": "Funga inzira",
     "openApp": "Fungura muri porogaramu yanjye y’amakarita",
-    "chargeNow": "Cana hano"
+    "chargeNow": "Cana hano",
+    "follow": "Nkurikirana"
   }
 }

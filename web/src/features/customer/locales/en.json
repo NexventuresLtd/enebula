@@ -171,7 +171,7 @@
     "current_pin_required": "Enter your current PIN to change it.",
     "wallet_not_found": "We could not find your wallet.",
     "channel_unavailable": "This payment channel is currently unavailable.",
-    "invalid_channel": "Choose MTN Mobile Money or Airtel Money.",
+    "invalid_channel": "Choose MTN Mobile Money.",
     "payments_unavailable": "Payments are unavailable right now. Please try again later.",
     "idempotency_conflict": "That request was already used for something else. Please try again.",
     "idempotency_key_required": "Something went wrong. Please try again.",
@@ -257,8 +257,6 @@
     "phoneHint": "The number the money is taken from. You approve the payment on this phone.",
     "phoneRequired": "Enter your mobile money number.",
     "invalidPhoneMtn": "Use an MTN Rwanda number (078 or 079) for MTN Mobile Money.",
-    "invalidPhoneAirtel": "Use an Airtel Rwanda number (072 or 073) for Airtel Money.",
-    "airtelUnavailable": "Airtel Money is not available yet. Use MTN Mobile Money.",
     "pay": "Pay",
     "paying": "Requesting payment…",
     "pendingMessage": "Approve the payment on your phone. Your mobile-money provider asks for your mobile-money PIN. This page updates by itself; your wallet is credited only after the provider confirms.",
@@ -471,6 +469,7 @@
     "error": "Could not draw the route. Check your connection and try again.",
     "close": "Close route",
     "openApp": "Open in my maps app",
-    "chargeNow": "Charge here"
+    "chargeNow": "Charge here",
+    "follow": "Follow me"
   }
 }

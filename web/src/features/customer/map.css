@@ -35,7 +35,8 @@
 
 /* The satellite credits are long: wrap them short of the "Powered by" pill at the bottom left. */
 @media (width >= 40rem) {
-  .ebc-map .leaflet-control-attribution {
+  /* On the corner, not the credit inside it: a percentage there would be of its own shrunken box. */
+  .ebc-map .leaflet-bottom.leaflet-right {
     max-width: calc(100% - 14rem);
   }
 }

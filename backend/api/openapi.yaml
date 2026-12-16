@@ -88,7 +88,7 @@ paths:
       tags: [Platform]
       operationId: getConfig
       summary: Client settings
-      description: What an app needs before sign-in. Cacheable for 5 minutes.
+      description: What an app needs before sign-in. Not cached.
       security: []
       responses:
         '200':
@@ -916,6 +916,40 @@ paths:
             application/json: {schema: {$ref: '#/components/schemas/Error'}}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/settings/min-topup:
+    put:
+      tags: [Payments]
+      operationId: setMinimumTopup
+      summary: Set the smallest top-up
+      description: Needs `tariffs:write`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [amount], properties: {amount: {type: integer, format: int64, minimum: 1, maximum: 1000000}}}
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: object, required: [min_topup_rwf], properties: {min_topup_rwf: {type: integer, format: int64}}}
+        '401':
+          description: '`unauthorized`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '403':
+          description: '`forbidden`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '422':
+          description: '`validation_error`.'
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/Error'}}
+        '500': {$ref: '#/components/responses/InternalError'}
   /api/v1/auth/me:
     get:
       tags: [Auth]
@@ -1638,63 +1672,6 @@ paths:
                 properties:
                   received: {type: boolean, enum: [true]}
                   duplicate: {type: boolean, description: 'Only, and true, for a redelivery.'}
-        '400':
-          description: '`bad_request`: malformed, or the body is content-encoded.'
-          content:
-            application/json: {schema: {$ref: '#/components/schemas/Error'}}
-        '401':
-          description: '`unauthorized`: the delivery could not be verified.'
-          content:
-            application/json: {schema: {$ref: '#/components/schemas/Error'}}
-        '404':
-          description: '`not_found`: this provider is not configured.'
-          content:
-            application/json: {schema: {$ref: '#/components/schemas/Error'}}
-        '413':
-          description: '`payload_too_large`: over 64 KiB.'
-          content:
-            application/json: {schema: {$ref: '#/components/schemas/Error'}}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '503':
-          description: '`payments_unavailable`: no payment provider is configured (development only).'
-          content:
-            application/json: {schema: {$ref: '#/components/schemas/Error'}}
-  /api/v1/webhooks/intouchpay:
-    post:
-      tags: [Webhooks]
-      operationId: intouchpayWebhook
-      summary: IntouchPay callback
-      description: |-
-        Authenticated by the `key` in the URL, but not signed: a claimed success or failure is applied only after
-        IntouchPay's own status read confirms it.
-      security:
-        - {intouchpayKey: []}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              description: 'The fields, at the top level or inside `jsonpayload`.'
-              anyOf:
-                - type: object
-                  required: [jsonpayload]
-                  properties:
-                    jsonpayload: {$ref: '#/components/schemas/IntouchPayOutcome'}
-                - {$ref: '#/components/schemas/IntouchPayOutcome'}
-      responses:
-        '200':
-          description: Acknowledged, in the form IntouchPay expects.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [message, success, request_id]
-                properties:
-                  message: {type: string, enum: [success]}
-                  success: {type: boolean, enum: [true]}
-                  request_id:
-                    type: string
-                    description: The payment reference of the callback, not a request id.
         '400':
           description: '`bad_request`: malformed, or the body is content-encoded.'
           content:

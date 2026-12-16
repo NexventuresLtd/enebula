@@ -78,10 +78,6 @@ func (s *Service) webhookHandler(provider string) fiber.Handler {
 			ev = ev.Str("payment_id", res.PaymentID.String()).Str("status", string(res.Status))
 		}
 		ev.Msg("webhook received")
-		if provider == IntouchPayName {
-			// The answer IntouchPay expects, so it stops retrying.
-			return c.Status(http.StatusOK).JSON(fiber.Map{"message": "success", "success": true, "request_id": res.Reference})
-		}
 		out := fiber.Map{"received": true}
 		if res.Duplicate {
 			out["duplicate"] = true

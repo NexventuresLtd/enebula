@@ -199,7 +199,6 @@ func TestTopupHTTP_Errors(t *testing.T) {
 		"missing key":     {"", topupBody(5000, phoneMTN), 400, "idempotency_key_required"},
 		"long key":        {strings.Repeat("k", 129), topupBody(5000, phoneMTN), 400, "invalid_idempotency_key"},
 		"below minimum":   {"k1", topupBody(4999, phoneMTN), 422, "amount_too_low"},
-		"airtel on mtn":   {"k2", topupBody(5000, "0728123456"), 422, "invalid_phone"},
 		"foreign on mtn":  {"k3", topupBody(5000, "+254712345678"), 422, "invalid_phone"},
 		"airtel channel":  {"k4", map[string]any{"amount": 5000, "channel": "airtel_money", "phone": "0728123456"}, 422, "channel_unavailable"},
 		"unknown channel": {"k5", map[string]any{"amount": 5000, "channel": "cash", "phone": phoneMTN}, 422, "invalid_channel"},
@@ -419,7 +418,7 @@ func TestWebhookHTTP(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, r.status)
 
 	r = a.raw(http.MethodPost, "/api/v1/webhooks/intouchpay", h, body)
-	assert.Equal(t, http.StatusNotFound, r.status, "no IntouchPay provider yet")
+	assert.Equal(t, http.StatusNotFound, r.status, "there is no other provider")
 }
 
 func TestWebhookHTTP_NeverLogsBodiesSignaturesOrPhones(t *testing.T) {
@@ -469,7 +468,7 @@ func TestConfigHTTP_PublicMinTopup(t *testing.T) {
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
 	assert.EqualValues(t, 7000, r.data()["min_topup_rwf"], "the payments service's own minimum")
 	assert.Equal(t, "RWF", r.data()["currency"])
-	assert.Equal(t, "public, max-age=300", r.header.Get("Cache-Control"))
+	assert.Equal(t, "no-cache", r.header.Get("Cache-Control"))
 	assert.Equal(t, map[string]any{"password": true, "otp": true, "email": false, "passkey": false}, r.data()["auth"], "an SMS sender is configured")
 	assert.Len(t, r.data(), 3, "nothing else is exposed")
 }

@@ -36,7 +36,7 @@ export function useConfig() {
   const query = useQuery({
     queryKey: configKey,
     queryFn: async ({ signal }) => sanitize(await api.get<Partial<AppConfig>>('/config', { signal })),
-    staleTime: 5 * 60_000,
+    staleTime: 30_000,
     retry: false,
   })
   return { config: query.data ?? fallbackConfig(), isSettled: !query.isPending, isFallback: query.isError }

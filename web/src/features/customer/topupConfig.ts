@@ -1,7 +1,7 @@
 import { ApiError } from '../../lib/api'
 
 /** The platform's default minimum top-up (the API's MIN_TOPUP_RWF default). */
-export const DEFAULT_MIN_TOPUP_RWF = 5000
+export const DEFAULT_MIN_TOPUP_RWF = 100
 
 /**
  * The smallest top-up the app offers, in whole RWF. A build-time setting

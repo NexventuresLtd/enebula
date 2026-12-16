@@ -100,7 +100,7 @@
             "Votre nom, si vous choisissez de le donner (facultatif).",
             "Votre adresse e-mail, uniquement si vous l'ajoutez (facultative pour les clients ; les comptes du personnel s'en servent pour se connecter). Nous l'utilisons pour les codes de connexion et de réinitialisation, les avis de sécurité, les confirmations de recharge et les reçus, et gardons la langue dans laquelle vous l'avez ajoutée.",
             "Votre portefeuille et son grand livre : solde, chaque crédit et débit, et une empreinte (hachage) de votre code PIN (jamais le code PIN lui-même).",
-            "Les données de paiement de vos recharges : montant, canal (MTN MoMo ou Airtel Money), statut, notre référence, la référence du prestataire de paiement et le numéro de téléphone utilisé pour le paiement mobile money.",
+            "Les données de paiement de vos recharges : montant, canal (MTN MoMo), statut, notre référence, la référence du prestataire de paiement et le numéro de téléphone utilisé pour le paiement mobile money.",
             "Les données des prestataires de paiement : les réponses brutes des prestataires et les notifications (webhooks) qu'ils nous envoient au sujet de vos paiements, conservées avec le paiement pour le rapprochement et l'audit.",
             "Votre historique de recharge : station et connecteur, heures de début et de fin, énergie fournie, coût et reçus.",
             "Les notifications que nous vous envoyons dans l'application, par exemple au sujet d'une session de recharge ou d'un paiement.",
@@ -120,7 +120,7 @@
         "notStored": {
           "title": "3. Ce que nous ne conservons pas",
           "body": [
-            "Votre position. Si vous l'autorisez, la position de votre appareil sert uniquement à trouver les stations proches : elle est envoyée avec cette recherche et n'est jamais conservée ni rattachée à votre compte.",
+            "Votre position. Si vous l'autorisez, la position de votre appareil sert uniquement à trouver les stations proches : elle est envoyée avec cette recherche et n'est jamais conservée ni rattachée à votre compte. Si vous demandez l'itinéraire sur notre carte, votre position et celle de la station sont envoyées au service public d'itinéraires OSRM (project-osrm.org). Tant que l'itinéraire est ouvert, nous suivons votre position pour déplacer la carte et ne la renvoyons que si vous quittez l'itinéraire ; l'écran reste allumé. Fermer l'itinéraire arrête tout cela.",
             "Les images de votre caméra. Si vous ouvrez le scanner, l'image est lue sur votre appareil uniquement pour trouver le code QR d'une borne : elle n'est jamais conservée ni envoyée.",
             "Votre code PIN mobile money ou les données de votre carte bancaire.",
             "Vos choix de langue et de fond de carte : ils restent sur votre appareil et ne nous sont pas envoyés."
@@ -149,7 +149,7 @@
           "items": [
             "Le personnel d'Enebula, uniquement selon les besoins de son rôle : l'assistance et les opérations voient les données de compte, de portefeuille et de session pour vous aider ; la finance voit les paiements ; les administrateurs gèrent le système. Les actions privilégiées sont consignées dans un journal d'audit.",
             "Les sites partenaires (par exemple des hôtels) qui hébergent des bornes voient les sessions sur leurs propres bornes, avec l'énergie et les montants facturés et votre numéro masqué. Ils ne voient ni votre portefeuille ni vos paiements.",
-            "Les prestataires de paiement (NexPay, IntouchPay et les opérateurs de mobile money) reçoivent le numéro, le montant et la référence nécessaires pour encaisser une recharge.",
+            "Les prestataires de paiement (NexPay et les opérateurs de mobile money) reçoivent le numéro, le montant et la référence nécessaires pour encaisser une recharge.",
             "Notre prestataire SMS reçoit votre numéro et le code qu'il transmet.",
             "Notre serveur de messagerie reçoit votre adresse e-mail et le contenu des messages que nous vous envoyons, pour les acheminer.",
             "Nos hébergeurs conservent les données pour notre compte, sous contrat.",

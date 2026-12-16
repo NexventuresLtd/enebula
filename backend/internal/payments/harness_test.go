@@ -33,6 +33,7 @@ const (
 	phoneExpires  = "0780000003" // EXPIRED when settled
 	phoneRejected = "0780000005" // FAILED payer_not_found at submission
 	phoneMTN      = "0788123456" // any other MTN number succeeds when settled
+	phoneAirtel   = "0728123456"
 )
 
 // syncBuffer is a goroutine-safe log sink.
@@ -135,6 +136,16 @@ func (e *env) start(userID uuid.UUID, amount int64, ph string) payments.Payment 
 	e.t.Helper()
 	p, err := e.svc.StartTopup(e.ctx, payments.StartTopupInput{
 		UserID: userID, AmountRWF: amount, Channel: payments.ChannelMTNMoMo, Phone: ph, IdempotencyKey: uuid.NewString(),
+	})
+	require.NoError(e.t, err)
+	return p
+}
+
+// startAirtel starts a top-up on the channel only old payments and the tests' own providers use.
+func (e *env) startAirtel(userID uuid.UUID, amount int64) payments.Payment {
+	e.t.Helper()
+	p, err := e.svc.StartTopup(e.ctx, payments.StartTopupInput{
+		UserID: userID, AmountRWF: amount, Channel: payments.ChannelAirtelMoney, Phone: phoneAirtel, IdempotencyKey: uuid.NewString(),
 	})
 	require.NoError(e.t, err)
 	return p

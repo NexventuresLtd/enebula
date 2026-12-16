@@ -553,6 +553,11 @@
         "partner_staff": "Voit la même chose qu'un administrateur partenaire."
       },
       "password": "Mot de passe"
+    },
+    "minTopup": {
+      "title": "Recharge minimale",
+      "current": "Les clients doivent ajouter au moins {{amount}} à la fois.",
+      "label": "Nouveau minimum (RWF)"
     }
   }
 }

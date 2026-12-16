@@ -100,7 +100,7 @@
             "Your name, if you choose to give it (optional).",
             "Your email address, only if you add one (optional for customers; staff accounts sign in with it). We use it for sign-in and password-reset codes, security notices, top-up confirmations and charging receipts, and keep the language you added it in.",
             "Your wallet and its ledger: balance, every credit and debit, and a hash of your wallet PIN (never the PIN itself).",
-            "Payment records for your top-ups: amount, channel (MTN MoMo or Airtel Money), status, our reference, the payment provider's reference, and the phone number used for the mobile-money payment.",
+            "Payment records for your top-ups: amount, channel (MTN MoMo), status, our reference, the payment provider's reference, and the phone number used for the mobile-money payment.",
             "Payment provider records: the raw responses from payment providers and the notifications (webhooks) they send us about your payments, kept with the payment for reconciliation and audit.",
             "Your charging history: station and connector, start and end times, energy delivered, cost, and receipts.",
             "Notifications we send you in the app, for example about a charging session or a payment.",
@@ -120,7 +120,7 @@
         "notStored": {
           "title": "3. What we do not store",
           "body": [
-            "Your location. If you allow it, your device's position is used only to find stations near you: it is sent with that search and is never stored or linked to your account.",
+            "Your location. If you allow it, your device's position is used only to find stations near you: it is sent with that search and is never stored or linked to your account. If you ask for directions on our map, your position and the station's are sent to the public OSRM routing service (project-osrm.org). While the route is open we follow your position to move the map, and send it again only if you leave the route; the screen is kept awake. Closing the route stops this.",
             "Pictures from your camera. If you open the scanner, the camera picture is read on your own device only to find a charger's QR code: it is never stored and never sent to us.",
             "Your mobile-money PIN or any bank card details.",
             "Your language and map layer choices: they stay on your device and are not sent to us."
@@ -149,7 +149,7 @@
           "items": [
             "Enebula staff, only as their role requires: support and operations staff see account, wallet and session data to help you; finance staff see payments; administrators manage the system. Privileged actions are recorded in an audit log.",
             "Partner sites (for example hotels) that host chargers see the sessions on their own chargers, with energy and billing amounts and your phone number masked. They do not see your wallet or your payments.",
-            "Payment providers (NexPay, IntouchPay and the mobile-money operators) receive the phone number, amount and reference needed to collect a top-up.",
+            "Payment providers (NexPay and the mobile-money operators) receive the phone number, amount and reference needed to collect a top-up.",
             "Our SMS provider receives your phone number and the code it delivers.",
             "Our email server receives your email address and the content of the messages we send you, to deliver them.",
             "Our hosting providers store data for us under contract.",

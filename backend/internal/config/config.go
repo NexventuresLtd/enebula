@@ -102,53 +102,11 @@ type Config struct {
 
 	NexPay struct{ BaseURL, KeyID, PrivateKey, WebhookKey string }
 
-	IntouchPay IntouchPay
-
 	// Realtime (the client WebSocket, docs/realtime.md).
 	WSTicketTTL       time.Duration // a socket ticket's lifetime (single use)
 	WSMaxConnsPerUser int           // open sockets per user
 	WSMaxConns        int           // open sockets in the process
 	WSMaxLifetime     time.Duration // a socket is closed (clients reconnect) once this old
-}
-
-// IntouchPay is the IntouchPay gateway's configuration (Airtel Money).
-// AllowResubmit lets the reconciler re-send an ambiguous requestpayment once
-// (default false: IntouchPay has no idempotency key).
-type IntouchPay struct {
-	Username, AccountNo, PartnerPassword, BaseURL, CallbackURL, CallbackSecret string
-	AllowResubmit                                                              bool
-}
-
-// productionProblems: a partial credential set, or a configured IntouchPay
-// without its callback URL or callback secret. Variable names only.
-func (c IntouchPay) productionProblems() []string {
-	var missing []string
-	for _, f := range []struct{ name, v string }{
-		{"INTOUCHPAY_USERNAME", c.Username}, {"INTOUCHPAY_ACCOUNT_NO", c.AccountNo}, {"INTOUCHPAY_PARTNER_PASSWORD", c.PartnerPassword},
-	} {
-		if f.v == "" {
-			missing = append(missing, f.name)
-		}
-	}
-	switch {
-	case len(missing) == 3:
-		return nil // IntouchPay is not used
-	case len(missing) > 0:
-		return []string{"IntouchPay is partially configured; also set " + strings.Join(missing, ", ") + " (or unset them all)"}
-	}
-	var p []string
-	if c.CallbackURL == "" {
-		p = append(p, "IntouchPay is configured but INTOUCHPAY_CALLBACK_URL is empty; the gateway could not report payments")
-	}
-	if c.CallbackSecret == "" {
-		p = append(p, "IntouchPay is configured but INTOUCHPAY_CALLBACK_SECRET is empty; its callback would be unauthenticated")
-	}
-	return p
-}
-
-// Configured reports whether the credentials IntouchPay needs are all set.
-func (c IntouchPay) Configured() bool {
-	return c.Username != "" && c.AccountNo != "" && c.PartnerPassword != ""
 }
 
 // IsProduction reports whether the process runs outside development. Anything
@@ -215,13 +173,6 @@ func (c Config) IsProduction() bool {
 //	NexPay.KeyID                NEXPAY_KEY_ID
 //	NexPay.PrivateKey           NEXPAY_PRIVATE_KEY  (file path or PEM)
 //	NexPay.WebhookKey           NEXPAY_WEBHOOK_KEY
-//	IntouchPay.Username         INTOUCHPAY_USERNAME
-//	IntouchPay.AccountNo        INTOUCHPAY_ACCOUNT_NO
-//	IntouchPay.PartnerPassword  INTOUCHPAY_PARTNER_PASSWORD
-//	IntouchPay.BaseURL          INTOUCHPAY_BASE_URL
-//	IntouchPay.CallbackURL      INTOUCHPAY_CALLBACK_URL  (the key is appended from the secret)
-//	IntouchPay.CallbackSecret   INTOUCHPAY_CALLBACK_SECRET
-//	IntouchPay.AllowResubmit    INTOUCHPAY_ALLOW_RESUBMIT  (bool, default false)
 //	WSTicketTTL                 WS_TICKET_TTL  (Go duration, default 30s, at most 5m)
 //	WSMaxConnsPerUser           WS_MAX_CONNS_PER_USER  (whole number, 1 or more, default 5)
 //	WSMaxConns                  WS_MAX_CONNS  (whole number, 1 or more, default 10000)
@@ -247,7 +198,7 @@ func Load(getenv func(string) string) (Config, error) {
 	c.JWTSecret = r.str("JWT_SECRET", DevJWTSecret)
 	c.CORSOrigins = r.origins("CORS_ORIGINS", []string{"http://localhost:5173"})
 
-	c.MinTopupRWF = r.nonNegInt("MIN_TOPUP_RWF", 5000)
+	c.MinTopupRWF = r.nonNegInt("MIN_TOPUP_RWF", 100)
 	if c.MinTopupRWF < 1 {
 		r.fail("MIN_TOPUP_RWF", "must be at least 1 RWF")
 	}
@@ -304,14 +255,6 @@ func Load(getenv func(string) string) (Config, error) {
 	c.NexPay.PrivateKey = r.str("NEXPAY_PRIVATE_KEY", "")
 	c.NexPay.WebhookKey = r.str("NEXPAY_WEBHOOK_KEY", "")
 
-	c.IntouchPay.Username = r.str("INTOUCHPAY_USERNAME", "")
-	c.IntouchPay.AccountNo = r.str("INTOUCHPAY_ACCOUNT_NO", "")
-	c.IntouchPay.PartnerPassword = r.str("INTOUCHPAY_PARTNER_PASSWORD", "")
-	c.IntouchPay.BaseURL = r.str("INTOUCHPAY_BASE_URL", "https://www.intouchpay.co.rw/api")
-	c.IntouchPay.CallbackURL = r.str("INTOUCHPAY_CALLBACK_URL", "")
-	c.IntouchPay.CallbackSecret = r.str("INTOUCHPAY_CALLBACK_SECRET", "")
-	c.IntouchPay.AllowResubmit = r.boolean("INTOUCHPAY_ALLOW_RESUBMIT")
-
 	c.WSTicketTTL = r.duration("WS_TICKET_TTL", 30*time.Second)
 	if c.WSTicketTTL > 5*time.Minute {
 		r.fail("WS_TICKET_TTL", "must be at most 5m: a ticket is only a handshake credential")
@@ -340,7 +283,7 @@ type configPlain Config
 // database and Redis URLs print as scheme://host only.
 var shownAsIs = map[string]bool{
 	"Env": true, "HTTPAddr": true, "OCPPAddr": true, "PublicBaseURL": true, "PaymentDefault": true,
-	"CORSOrigins": true, "NexPay.BaseURL": true, "NexPay.KeyID": true, "IntouchPay.BaseURL": true,
+	"CORSOrigins": true, "NexPay.BaseURL": true, "NexPay.KeyID": true,
 }
 
 // hostOnly are the connection URLs reduced to scheme://host.
@@ -432,7 +375,6 @@ func (c Config) ProductionProblems() []string {
 	case "simulator":
 		p = append(p, "PAYMENT_DEFAULT is simulator; the simulator must not run in production")
 	}
-	p = append(p, c.IntouchPay.productionProblems()...)
 	if c.AllowSimulatedChargers {
 		p = append(p, "ALLOW_SIMULATED_CHARGERS is true; simulated chargers must not connect in production")
 	}

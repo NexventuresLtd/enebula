@@ -60,7 +60,6 @@ var publicRoutes = map[string]bool{
 	"GET /api/v1/stations/:id":                true,
 	"GET /api/v1/qr/:token":                   true,
 	"POST /api/v1/webhooks/nexpay":            true, // provider signature
-	"POST /api/v1/webhooks/intouchpay":        true,
 }
 
 // selfAuthenticated check the bearer token (version included) themselves and

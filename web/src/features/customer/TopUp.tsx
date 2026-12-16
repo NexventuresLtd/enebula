@@ -25,7 +25,7 @@ import { errorMessage } from '../../lib/errors'
 import { formatRwf, maskPhone } from '../../lib/format'
 import { DEFAULT_DIAL_CODE, toInternational } from '../../lib/phone'
 import { ArrowLeftIcon } from './icons'
-import { PAYMENT_CHANNELS, type PaymentChannel, type PaymentDto } from './chargingTypes'
+import type { PaymentDto } from './chargingTypes'
 import { IntentKey, isDefinitiveRefusal } from './idempotency'
 import { digitsOnly } from './inputs'
 import { topupPath, topupPaymentPath } from './paths'
@@ -35,6 +35,7 @@ import { useNow } from './useNow'
 import { useWallet, walletKey } from './useWallet'
 
 const MAX_AMOUNT_DIGITS = 9
+const CHANNEL = 'mtn_momo'
 
 function BackToWallet() {
   const { t } = useTranslation()
@@ -47,11 +48,11 @@ function BackToWallet() {
 }
 
 /** Which field an API refusal belongs to, and what it says. */
-function refusal(t: TFunction, err: unknown, channel: PaymentChannel, min: number, lng: string): { field: 'amount' | 'phone' | 'form'; message: string } {
+function refusal(t: TFunction, err: unknown, min: number, lng: string): { field: 'amount' | 'phone' | 'form'; message: string } {
   if (err instanceof ApiError) {
     if (err.code === 'amount_too_low') return { field: 'amount', message: t('topup.minimumError', { amount: formatRwf(minimumFromError(err) ?? min, lng) }) }
-    if (err.code === 'invalid_phone') return { field: 'phone', message: t(channel === 'airtel_money' ? 'topup.invalidPhoneAirtel' : 'topup.invalidPhoneMtn') }
-    if (err.code === 'channel_unavailable') return { field: 'form', message: channel === 'airtel_money' ? t('topup.airtelUnavailable') : t('errors.channel_unavailable') }
+    if (err.code === 'invalid_phone') return { field: 'phone', message: t('topup.invalidPhoneMtn') }
+    if (err.code === 'channel_unavailable') return { field: 'form', message: t('errors.channel_unavailable') }
   }
   return { field: 'form', message: errorMessage(t, err) }
 }
@@ -67,7 +68,6 @@ function TopUpForm() {
   // The API's minimum (GET /config); the build-time VITE_MIN_TOPUP_RWF only stands in while it cannot be read.
   const min = useConfig().config.min_topup_rwf
   const [amount, setAmount] = useState('')
-  const [channel, setChannel] = useState<PaymentChannel>('mtn_momo')
   const [phone, setPhone] = useState(accountPhone ?? DEFAULT_DIAL_CODE)
   const [errors, setErrors] = useState<{ amount?: string; phone?: string; form?: string }>({})
   const [busy, setBusy] = useState(false)
@@ -89,14 +89,14 @@ function TopUpForm() {
     inFlight.current = true
     setBusy(true)
     try {
-      const body = { amount: value, channel, phone: e164 }
-      const payment = await api.post<PaymentDto>('/payments/topups', body, { idempotencyKey: intent.current.get(`${value}|${channel}|${e164}`) })
+      const body = { amount: value, channel: CHANNEL, phone: e164 }
+      const payment = await api.post<PaymentDto>('/payments/topups', body, { idempotencyKey: intent.current.get(`${value}|${e164}`) })
       intent.current.settle()
       qc.setQueryData(paymentKey(payment.id), payment)
       navigate(topupPaymentPath(payment.id, next), { replace: true })
     } catch (err) {
       if (isDefinitiveRefusal(err)) intent.current.settle()
-      const r = refusal(t, err, channel, min, lng)
+      const r = refusal(t, err, min, lng)
       setErrors({ [r.field]: r.message })
     } finally {
       inFlight.current = false
@@ -130,23 +130,11 @@ function TopUpForm() {
             )}
           </Field>
 
-          <fieldset className="mb-4 min-w-0 border-0 p-0">
-            <legend className="mb-1 block text-sm font-semibold text-slate-800">{t('topup.provider')}</legend>
-            <div className="grid grid-cols-2 gap-2">
-              {PAYMENT_CHANNELS.map((ch) => (
-                <label
-                  key={ch}
-                  className={cn(
-                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-500 bg-white/90 px-3 transition-colors py-2 text-sm font-semibold text-slate-800',
-                    'has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-700',
-                  )}
-                >
-                  <input type="radio" name="channel" value={ch} checked={channel === ch} onChange={() => setChannel(ch)} className="size-4 accent-brand-700" />
-                  {t(`topup.channel.${ch}`)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {/* One way to pay (NexPay collects MTN Mobile Money), so it is shown, not asked. */}
+          <p className="mb-4 flex min-h-11 items-center gap-2 rounded-xl bg-butter px-3 text-sm font-semibold text-navy-900">
+            <Smartphone aria-hidden="true" className="size-4" />
+            {t('topup.provider')}: {t(`topup.channel.${CHANNEL}`)}
+          </p>
 
           <Field label={t('topup.phone')} hint={t('topup.phoneHint')} error={errors.phone}>
             {(c) => <PhoneInput {...c} value={phone} onChange={(e) => setPhone(e.target.value)} />}

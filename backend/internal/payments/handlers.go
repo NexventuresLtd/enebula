@@ -1,6 +1,7 @@
 package payments
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,10 +30,8 @@ var (
 		"The Idempotency-Key header must be 1 to 128 visible characters.")
 	errInvalidPhone = httpx.NewError(http.StatusUnprocessableEntity, "invalid_phone",
 		"Use an MTN Rwanda number (078 or 079) for MTN Mobile Money.")
-	errInvalidAirtelPhone = httpx.NewError(http.StatusUnprocessableEntity, "invalid_phone",
-		"Use an Airtel Rwanda number (072 or 073) for Airtel Money.")
 	errInvalidChannel = httpx.NewError(http.StatusUnprocessableEntity, "invalid_channel",
-		"Choose MTN Mobile Money or Airtel Money.")
+		"Choose MTN Mobile Money.")
 	errChannelUnavailable = httpx.NewError(http.StatusUnprocessableEntity, "channel_unavailable",
 		"This payment channel is currently unavailable.")
 	errConflict = httpx.NewError(http.StatusConflict, "idempotency_conflict",
@@ -79,9 +78,9 @@ func view(p Payment) paymentView {
 // first; webhooks are unauthenticated (the provider's signature is the proof).
 //
 //	POST /payments/topups  {amount, channel, phone} + Idempotency-Key -> 201 payment
-//	GET  /config                                                      -> {min_topup_rwf, currency, auth:{password, otp}} (public, cached 5 min)
+//	GET  /config                                                      -> {min_topup_rwf, currency, auth:{password, otp}} (public, not cached)
 //	GET  /payments/:id                                                -> payment (owner only)
-//	POST /webhooks/nexpay, /webhooks/intouchpay                       -> {received[, duplicate]}
+//	POST /webhooks/nexpay                                             -> {received[, duplicate]}
 func Mount(svc *Service) server.Mount {
 	return func(r fiber.Router, _ server.Deps) {
 		own := identity.Require(identity.PermSessionsReadOwn)
@@ -90,11 +89,11 @@ func Mount(svc *Service) server.Mount {
 			p, _ := identity.PrincipalFrom(c)
 			return p.UserID.String()
 		})
-		r.Get("/config", publicConfig(svc.minTopup))
+		r.Get("/config", publicConfig(svc.MinTopup))
+		r.Put("/admin/settings/min-topup", identity.Require(identity.PermTariffsWrite), svc.handleSetMinimum)
 		r.Post("/payments/topups", own, customer, limit, svc.handleTopup)
 		r.Get("/payments/:id", own, customer, svc.handleGet)
 		r.Post("/webhooks/nexpay", svc.webhookHandler(NexPayName))
-		r.Post("/webhooks/intouchpay", svc.webhookHandler(IntouchPayName))
 	}
 }
 
@@ -102,7 +101,7 @@ func Mount(svc *Service) server.Mount {
 // a development process without a configured provider.
 func MountUnavailable() server.Mount {
 	return func(r fiber.Router, d server.Deps) {
-		r.Get("/config", publicConfig(d.Cfg.MinTopupRWF))
+		r.Get("/config", publicConfig(func(context.Context) (int64, error) { return d.Cfg.MinTopupRWF, nil }))
 		// Rendered here: the error handler turns every 5xx error into internal_error.
 		h := func(c fiber.Ctx) error {
 			return httpx.Fail(c, http.StatusServiceUnavailable, "payments_unavailable",
@@ -111,18 +110,21 @@ func MountUnavailable() server.Mount {
 		r.Post("/payments/topups", h)
 		r.Get("/payments/:id", h)
 		r.Post("/webhooks/nexpay", h)
-		r.Post("/webhooks/intouchpay", h)
 	}
 }
 
 // publicConfig answers GET /config, public and unauthenticated: the client
 // settings a signed-out or freshly signed-in app needs: the smallest top-up
 // and the sign-in methods on offer (auth.password, auth.otp: one-time codes
-// only when an SMS sender is configured, R107(3)). Nothing secret. Cached for
-// 5 minutes.
-func publicConfig(minTopup int64) fiber.Handler {
+// only when an SMS sender is configured, R107(3)). Nothing secret. Not cached.
+func publicConfig(minimum func(context.Context) (int64, error)) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		c.Set(fiber.HeaderCacheControl, "public, max-age=300")
+		minTopup, err := minimum(c.Context())
+		if err != nil {
+			return err
+		}
+		// Always re-asked: an administrator's new minimum applies at once.
+		c.Set(fiber.HeaderCacheControl, "no-cache")
 		return httpx.OK(c, fiber.Map{"min_topup_rwf": minTopup, "currency": "RWF", "auth": identity.AuthModesFrom(c)})
 	}
 }
@@ -151,15 +153,16 @@ func (s *Service) handleTopup(c fiber.Ctx) error {
 	p, err := s.StartTopup(c.Context(), StartTopupInput{
 		UserID: userID, AmountRWF: req.Amount, Channel: Channel(req.Channel), Phone: req.Phone, IdempotencyKey: key,
 	})
-	if errors.Is(err, ErrInvalidPhone) && Channel(req.Channel) == ChannelAirtelMoney {
-		return errInvalidAirtelPhone
-	}
 	if errors.Is(err, ErrAmountTooLow) {
 		// Like wrong_pin's attempts_left, the minimum rides beside the usual
 		// fields so a client can show it without parsing the message.
+		minTopup, err := s.MinTopup(c.Context())
+		if err != nil {
+			return err
+		}
 		return c.Status(http.StatusUnprocessableEntity).JSON(fiber.Map{"error": fiber.Map{
-			"code": "amount_too_low", "message": fmt.Sprintf("The minimum top-up is %d RWF.", s.minTopup),
-			"request_id": httpx.RequestIDOf(c), "min_topup_rwf": s.minTopup,
+			"code": "amount_too_low", "message": fmt.Sprintf("The minimum top-up is %d RWF.", minTopup),
+			"request_id": httpx.RequestIDOf(c), "min_topup_rwf": minTopup,
 		}})
 	}
 	if err != nil {
@@ -191,9 +194,6 @@ func fail(s *Service, err error) error {
 		return errKeyRequired
 	case errors.Is(err, ErrInvalidIdempotencyKey):
 		return errBadKey
-	case errors.Is(err, ErrAmountTooLow):
-		return httpx.NewError(http.StatusUnprocessableEntity, "amount_too_low",
-			fmt.Sprintf("The minimum top-up is %d RWF.", s.minTopup))
 	case errors.Is(err, ErrInvalidPhone):
 		return errInvalidPhone
 	case errors.Is(err, ErrInvalidChannel):
