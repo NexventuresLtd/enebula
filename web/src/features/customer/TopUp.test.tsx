@@ -35,7 +35,7 @@ function serveTopup(reply: (posted: Posted, n: number) => Response | Promise<Res
 }
 
 const amount = () => screen.getByLabelText('Amount (RWF)') as HTMLInputElement
-const phone = () => screen.getByLabelText('Mobile money number') as HTMLInputElement
+const phone = () => screen.getByLabelText('Pay with: phone') as HTMLInputElement
 const payButton = () => screen.getByRole('button', { name: 'Pay' })
 
 async function openForm(over: { wallet?: ReturnType<typeof makeWallet> } = {}) {
@@ -57,8 +57,8 @@ describe('TopUp: the form', () => {
   it('asks for amount, provider and mobile money number; MTN is chosen, the number starts from the account', async () => {
     await openForm()
     expect(amount()).toHaveAttribute('inputmode', 'numeric')
-    // One way to pay: shown, not asked.
-    expect(screen.getByText('Pay with: MTN Mobile Money')).toBeInTheDocument()
+    // One way to pay: only the number is asked, and no provider is named.
+    expect(screen.queryByText(/MTN Mobile Money/)).toBeNull()
     expect(screen.queryByRole('radio')).toBeNull()
     expect(phone()).toHaveValue('+250788123456')
     expect(phone()).toHaveAttribute('type', 'tel')
@@ -135,7 +135,7 @@ describe('TopUp: the form', () => {
     await userEvent.clear(phone())
     await userEvent.click(payButton())
     expect(await screen.findByText('Enter an amount.')).toBeInTheDocument()
-    expect(screen.getByText('Enter your mobile money number.')).toBeInTheDocument()
+    expect(screen.getByText('Enter your phone number.')).toBeInTheDocument()
   })
 
   it('only digits are kept in the amount, and the request carries whole RWF, the +250 number, the channel and an Idempotency-Key', async () => {
@@ -193,7 +193,7 @@ describe('TopUp: the form', () => {
     serveTopup((posted) => apiError(422, 'invalid_phone', `Use a number for ${String(posted.body.channel)}.`))
     await fill('5000', '0720000001')
     await userEvent.click(payButton())
-    expect(await screen.findByText('Use an MTN Rwanda number (078 or 079) for MTN Mobile Money.')).toBeInTheDocument()
+    expect(await screen.findByText('Use a number that starts with 078 or 079.')).toBeInTheDocument()
     expect(phone()).toHaveAttribute('aria-invalid', 'true')
   })
 
@@ -203,7 +203,7 @@ describe('TopUp: the form', () => {
     signInAs('customer')
     renderApp('/wallet/topup')
     expect(await screen.findByRole('heading', { level: 1, name: 'Recharger le portefeuille' })).toBeInTheDocument()
-    expect(screen.getByText(/MTN Mobile Money/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Payer avec : téléphone')).toBeInTheDocument()
   })
 })
 
@@ -226,8 +226,7 @@ describe('TopUp: after the request', () => {
     const rows = Object.fromEntries(Array.from(document.querySelectorAll('dl > div')).map((d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent]))
     expect(rows).toEqual({
       Amount: '5,000 RWF',
-      'Mobile money number': '+25078*****01',
-      Provider: 'MTN Mobile Money',
+      'Pay with: phone': '+25078*****01',
       Reference: 'EBC-TOPUP-0001',
       Status: 'Waiting for approval',
     })

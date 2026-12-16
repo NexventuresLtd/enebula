@@ -130,12 +130,6 @@ function TopUpForm() {
             )}
           </Field>
 
-          {/* One way to pay (NexPay collects MTN Mobile Money), so it is shown, not asked. */}
-          <p className="mb-4 flex min-h-11 items-center gap-2 rounded-xl bg-butter px-3 text-sm font-semibold text-navy-900">
-            <Smartphone aria-hidden="true" className="size-4" />
-            {t('topup.provider')}: {t(`topup.channel.${CHANNEL}`)}
-          </p>
-
           <Field label={t('topup.phone')} hint={t('topup.phoneHint')} error={errors.phone}>
             {(c) => <PhoneInput {...c} value={phone} onChange={(e) => setPhone(e.target.value)} />}
           </Field>
@@ -200,7 +194,6 @@ function PaymentStatus({ id }: { id: string }) {
     const rows: [string, string][] = [
       [t('topup.rowAmount'), formatRwf(payment.amount, lng)],
       [t('topup.phone'), payment.phone_masked],
-      [t('topup.rowProvider'), t(`topup.channel.${payment.channel}`, { defaultValue: payment.channel })],
       [t('topup.rowReference'), payment.reference],
     ]
     const open = payment.status === 'pending' || !known
