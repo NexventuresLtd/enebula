@@ -4,6 +4,7 @@ import { KeyRound } from 'lucide-react'
 import { Cable } from '../../components/Cable'
 import { Card } from '../../components/Card'
 import { PageHeader } from '../../components/PageHeader'
+import { PasskeySettings } from './PasskeySettings'
 import { PasswordForm } from './PasswordForm'
 
 /** /admin/password and /partner/password: a signed-in staff or partner account changes its own password. */
@@ -33,6 +34,7 @@ export default function StaffPassword() {
           <Cable className="pointer-events-none absolute -right-10 -bottom-3 w-96 max-w-full opacity-70" />
         </section>
       </div>
+      <PasskeySettings />
     </>
   )
 }

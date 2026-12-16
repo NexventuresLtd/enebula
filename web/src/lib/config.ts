@@ -7,7 +7,7 @@ export interface AppConfig {
   min_topup_rwf: number
   currency: string
   /** Which customer sign-in methods the API offers. */
-  auth: { password: boolean; otp: boolean }
+  auth: { password: boolean; otp: boolean; email?: boolean; passkey?: boolean }
 }
 
 export const configKey = ['config'] as const
@@ -27,7 +27,7 @@ function sanitize(raw: Partial<AppConfig> | undefined): AppConfig {
   return {
     min_topup_rwf: typeof min === 'number' && Number.isSafeInteger(min) && min > 0 ? min : base.min_topup_rwf,
     currency: typeof raw.currency === 'string' ? raw.currency : base.currency,
-    auth: { password: raw.auth?.password ?? base.auth.password, otp: raw.auth?.otp === true },
+    auth: { password: raw.auth?.password ?? base.auth.password, otp: raw.auth?.otp === true, email: raw.auth?.email === true, passkey: raw.auth?.passkey === true },
   }
 }
 

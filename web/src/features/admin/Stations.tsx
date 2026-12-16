@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../app/auth.store'
 import { Badge } from '../../components/Badge'
-import { MapPinned, Plus, QrCode } from 'lucide-react'
+import { MapPinned, Pencil, Plus, QrCode } from 'lucide-react'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -15,6 +15,7 @@ import { api } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { saveBlob } from '../../lib/download'
 import { adminError, useTranslation } from './i18n'
+import { EditStationDialog } from './StationForm'
 import type { Organization, Station } from './types'
 import { usePaged } from './usePaged'
 import { PagedView } from './ui'
@@ -30,6 +31,7 @@ export default function Stations() {
   const paged = usePaged<Station>('stations', '/admin/stations')
   const orgs = useQuery({ queryKey: ['admin', 'orgs-pick'], enabled: canWrite, queryFn: ({ signal }) => api.get<Organization[]>('/admin/organizations?limit=100', { signal }) })
   const [pending, setPending] = useState<Pending>(null)
+  const [editing, setEditing] = useState<Station | null>(null)
   const [form, setForm] = useState({ name: '', address: '', lat: '', lng: '', organization_id: '' })
 
   const run = useMutation({
@@ -86,6 +88,10 @@ export default function Stations() {
                   <p className="mt-0.5 text-sm text-slate-600">{r.address}</p>
                   {canWrite && (
                     <div className="mt-auto flex flex-wrap gap-2 pt-6">
+                      <Button size="sm" variant="outline" onClick={() => setEditing(r)}>
+                        <Pencil aria-hidden="true" />
+                        {t('admin.station.edit')}
+                      </Button>
                       <Button size="sm" variant="secondary" onClick={() => setPending({ kind: 'qr', station: r })}>
                         <QrCode aria-hidden="true" />
                         {t('admin.station.qr')}
@@ -102,6 +108,7 @@ export default function Stations() {
         )}
       </PagedView>
 
+      {editing && <EditStationDialog key={editing.id} station={editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={pending !== null}
         title={pending?.kind === 'qr' ? t('admin.station.qrTitle') : pending?.kind === 'create' ? t('admin.station.add') : pending?.kind === 'toggle' && pending.station.enabled ? t('admin.station.disableTitle') : t('admin.station.enableTitle')}

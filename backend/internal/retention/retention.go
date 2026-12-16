@@ -83,6 +83,12 @@ DELETE FROM otp_codes WHERE id IN (
     WHERE GREATEST(expires_at, COALESCE(consumed_at, expires_at)) < $1
     ORDER BY id LIMIT $2)`
 
+const purgeEmailCodes = `
+DELETE FROM email_codes WHERE id IN (
+    SELECT id FROM email_codes
+    WHERE GREATEST(expires_at, COALESCE(consumed_at, expires_at)) < $1
+    ORDER BY id LIMIT $2)`
+
 // Refresh tokens, per row: a row is dead at LEAST(expires_at, revoked_at) and
 // goes TOKEN_RETENTION after that. A live row never matches. A used but
 // unexpired row stays until it expires plus the window (the reuse window is
@@ -140,6 +146,11 @@ func (s *Service) Purge(ctx context.Context) Result {
 
 	now := s.o.Clock.Now()
 	res.OTPCodes, res.Errors = s.loop(ctx, conn, purgeOTP, now.Add(-s.o.OTPRetention), res.Errors)
+	if ctx.Err() == nil {
+		var n int
+		n, res.Errors = s.loop(ctx, conn, purgeEmailCodes, now.Add(-s.o.OTPRetention), res.Errors)
+		res.OTPCodes += n
+	}
 	if ctx.Err() == nil {
 		res.RefreshTokens, res.Errors = s.loop(ctx, conn, purgeTokens, now.Add(-s.o.TokenRetention), res.Errors)
 	}

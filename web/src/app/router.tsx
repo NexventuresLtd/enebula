@@ -11,6 +11,7 @@ import { NotFound } from './NotFound'
 const AdminShell = lazy(() => import('../components/AdminShell').then((m) => ({ default: m.AdminShell })))
 const PartnerShell = lazy(() => import('../components/PartnerShell').then((m) => ({ default: m.PartnerShell })))
 const SignIn = lazy(() => import('../features/auth/SignIn'))
+const EmailCode = lazy(() => import('../features/auth/EmailCode'))
 const StaffSignIn = lazy(() => import('../features/auth/StaffSignIn'))
 const ChangePasswordRequired = lazy(() => import('../features/auth/ChangePasswordRequired'))
 const StaffPassword = lazy(() => import('../features/auth/StaffPassword'))
@@ -72,6 +73,8 @@ export const routes: RouteObject[] = [
         children: [
           { path: 'signin', element: page(<SignIn />) },
           { path: 'staff/signin', element: page(<StaffSignIn />) },
+          { path: 'signin/email', element: page(<EmailCode key="login" purpose="login" />) },
+          { path: 'forgot', element: page(<EmailCode key="reset" purpose="reset" />) },
         ],
       },
 
@@ -88,6 +91,9 @@ export const routes: RouteObject[] = [
           { path: 'stations/:id', element: page(<StationDetail />) },
           { path: 'c/:token', element: page(<QrLanding />) },
           { path: 'scan', element: page(<Scan />) },
+          // Charging: staff may see a station's connectors; paying needs a customer account.
+          { element: <RequireArea area="customer" others="view" />, children: [{ path: 'stations/:id/charge', element: page(<StationCharge />) }] },
+          { element: <RequireArea area="customer" others="explain" />, children: [{ path: 'charge/:connectorId', element: page(<Charge />) }] },
           // Signed-in customers only.
           {
             element: <RequireArea area="customer" />,
@@ -95,8 +101,6 @@ export const routes: RouteObject[] = [
               { path: 'wallet', element: page(<Wallet />) },
               { path: 'wallet/topup', element: page(<TopUp />) },
               { path: 'wallet/pin', element: page(<PinSettings />) },
-              { path: 'charge/:connectorId', element: page(<Charge />) },
-              { path: 'stations/:id/charge', element: page(<StationCharge />) },
               { path: 'session/:id', element: page(<LiveSession />) },
               { path: 'receipts/:id', element: page(<Receipt />) },
               { path: 'history', element: page(<History />) },

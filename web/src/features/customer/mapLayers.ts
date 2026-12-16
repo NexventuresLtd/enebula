@@ -17,6 +17,16 @@ export const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 /** Esri's public World Imagery service. */
 export const DEFAULT_SATELLITE_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
 
+/*
+ * Satellite pictures carry no names, so these go on top of them:
+ *   - Esri reference tiles: roads, and provinces, districts, sectors, villages and landmarks;
+ *   - OpenFreeMap (OpenStreetMap data): hotels, hospitals, fuel stations and other places.
+ * The standard map draws its own names and needs neither.
+ */
+export const ESRI_ROADS_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'
+export const ESRI_PLACES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+export const POI_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
+
 /** Invalid values already warned about, so a bad setting is reported once, not on every render. */
 const warned = new Set<string>()
 

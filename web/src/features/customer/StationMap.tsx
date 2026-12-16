@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css'
 import 'react-leaflet-cluster/dist/assets/MarkerCluster.css'
 import './map.css'
 import './leafletIcons'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { TFunction } from 'i18next'
 import L from 'leaflet'
 import { AttributionControl, MapContainer, Marker, Polyline, TileLayer, ZoomControl, useMap } from 'react-leaflet'
@@ -12,6 +12,7 @@ import { PoweredBy } from '../../components/PoweredBy'
 import { useTranslation } from './i18n'
 import { useReducedMotion } from '../../lib/useReducedMotion'
 import { MapLayerSwitch } from './MapLayerSwitch'
+import { SatelliteLabels } from './SatelliteLabels'
 import { OSM_TILE_URL, TILE_ERROR_LIMIT, nextTileErrors, configuredSatelliteAttribution, readLayer, satelliteTileUrl, saveLayer, type MapLayer } from './mapLayers'
 import { mapTestAttributes } from './mapTestAttributes'
 import { clusterIcon, markerIcon, userIcon } from './markerIcons'
@@ -197,7 +198,10 @@ export default function StationMap({ stations, center, user, selectedId, onSelec
         <AttributionControl position="bottomright" prefix={leafletCredit(t('map.leafletTitle'))} />
         {/* One base layer at a time, keyed so its credit replaces the other's in the attribution control. */}
         {layer === 'satellite' ? (
-          <TileLayer key="satellite" url={satelliteUrl} attribution={credit} maxZoom={19} maxNativeZoom={18} eventHandlers={tileEvents} />
+          <Fragment key="satellite">
+            <TileLayer url={satelliteUrl} attribution={credit} maxZoom={19} maxNativeZoom={18} eventHandlers={tileEvents} />
+            <SatelliteLabels />
+          </Fragment>
         ) : (
           <TileLayer key="map" url={OSM_TILE_URL} attribution={OSM_CREDIT} maxZoom={19} eventHandlers={tileEvents} />
         )}

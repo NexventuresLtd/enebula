@@ -39,22 +39,28 @@ import (
 
 // publicRoutes answer without a bearer token.
 var publicRoutes = map[string]bool{
-	"GET /api/v1/health":               true,
-	"GET /api/v1/openapi.yaml":         true,
-	"POST /api/v1/auth/register":       true,
-	"POST /api/v1/auth/login":          true,
-	"POST /api/v1/auth/otp/request":    true,
-	"POST /api/v1/auth/otp/verify":     true,
-	"POST /api/v1/auth/staff/login":    true,
-	"POST /api/v1/auth/refresh":        true, // cookie + CSRF header
-	"POST /api/v1/auth/logout":         true, // cookie + CSRF header
-	"GET /api/v1/config":               true,
-	"GET /api/v1/ws":                   true, // single-use ticket
-	"GET /api/v1/stations":             true,
-	"GET /api/v1/stations/:id":         true,
-	"GET /api/v1/qr/:token":            true,
-	"POST /api/v1/webhooks/nexpay":     true, // provider signature
-	"POST /api/v1/webhooks/intouchpay": true,
+	"GET /api/v1/health":                      true,
+	"GET /api/v1/openapi.yaml":                true,
+	"POST /api/v1/auth/register":              true,
+	"POST /api/v1/auth/login":                 true,
+	"POST /api/v1/auth/otp/request":           true,
+	"POST /api/v1/auth/otp/verify":            true,
+	"POST /api/v1/auth/staff/login":           true,
+	"POST /api/v1/auth/email/request":         true,
+	"POST /api/v1/auth/email/verify":          true,
+	"POST /api/v1/auth/password/forgot":       true,
+	"POST /api/v1/auth/password/reset":        true,
+	"POST /api/v1/auth/passkey/login/options": true,
+	"POST /api/v1/auth/passkey/login":         true,
+	"POST /api/v1/auth/refresh":               true, // cookie + CSRF header
+	"POST /api/v1/auth/logout":                true, // cookie + CSRF header
+	"GET /api/v1/config":                      true,
+	"GET /api/v1/ws":                          true, // single-use ticket
+	"GET /api/v1/stations":                    true,
+	"GET /api/v1/stations/:id":                true,
+	"GET /api/v1/qr/:token":                   true,
+	"POST /api/v1/webhooks/nexpay":            true, // provider signature
+	"POST /api/v1/webhooks/intouchpay":        true,
 }
 
 // selfAuthenticated check the bearer token (version included) themselves and

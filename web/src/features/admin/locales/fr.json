@@ -277,7 +277,18 @@
       "qrDesc": "L'ancien QR est annulé : les autocollants déjà imprimés cessent de fonctionner. Le nouveau est téléchargé en PNG.",
       "qrConfirm": "Émettre et télécharger",
       "qrDone": "Le nouvel autocollant QR a été téléchargé.",
-      "saved": "Enregistré."
+      "saved": "Enregistré.",
+      "edit": "Modifier",
+      "editTitle": "Modifier la station",
+      "description": "Description",
+      "amenities": "Services",
+      "amenitiesHint": "Séparez par des virgules, par exemple : wifi, parking, restaurant",
+      "hours": "Heures d'ouverture",
+      "hoursKeep": "Ne pas changer",
+      "hours24": "Ouvert 24 h/24",
+      "hoursDaily": "Mêmes heures chaque jour",
+      "opens": "Ouverture",
+      "closes": "Fermeture"
     },
     "org": {
       "add": "Ajouter une organisation",
@@ -300,7 +311,10 @@
       "unsuspendDesc": "Cette personne peut se reconnecter.",
       "resetTitle": "Réinitialiser le mot de passe de {{name}} ?",
       "resetDesc": "Vérifiez d'abord qui fait la demande. Ce compte est déconnecté partout et reçoit un mot de passe temporaire, qui vous est affiché une seule fois.",
-      "resetOnce": "Mot de passe temporaire de {{name}}, affiché une seule fois. Il devra être changé à la prochaine connexion."
+      "resetOnce": "Mot de passe temporaire de {{name}}, affiché une seule fois. Il devra être changé à la prochaine connexion.",
+      "edit": "Modifier",
+      "editTitle": "Modifier l'organisation",
+      "active": "Active"
     },
     "audit": {
       "action": "Action",

@@ -188,7 +188,14 @@
     "invalid_current_password": "Le mot de passe actuel n'est pas correct.",
     "current_password_required": "Saisissez votre mot de passe actuel.",
     "password_unchanged": "Le nouveau mot de passe doit être différent du mot de passe actuel.",
-    "password_managed": "Le mot de passe de ce compte est défini dans la configuration du serveur. Demandez à la personne qui gère le serveur de le changer."
+    "password_managed": "Le mot de passe de ce compte est défini dans la configuration du serveur. Demandez à la personne qui gère le serveur de le changer.",
+    "invalid_email": "Saisissez une adresse e-mail valide.",
+    "email_taken": "Cet e-mail appartient à un autre compte.",
+    "email_unavailable": "Les codes par e-mail ne sont pas disponibles pour le moment.",
+    "passkey_failed": "La clé d'accès n'a pas pu être vérifiée. Réessayez ou utilisez votre mot de passe.",
+    "passkey_exists": "Cette clé d'accès est déjà enregistrée.",
+    "passkey_limit": "Supprimez une clé d'accès avant d'en ajouter une autre.",
+    "passkey_unavailable": "Les clés d'accès ne sont pas disponibles pour le moment."
   },
   "states": {
     "loadFailed": "Chargement impossible.",
@@ -231,5 +238,43 @@
     "morning": "Bonjour",
     "afternoon": "Bon après-midi",
     "evening": "Bonsoir"
+  },
+  "passkey": {
+    "signIn": "Se connecter avec une clé d'accès",
+    "title": "Clés d'accès",
+    "body": "Connectez-vous avec votre empreinte, votre visage ou le verrou de l'écran au lieu d'un mot de passe.",
+    "name": "Nom de cet appareil",
+    "add": "Ajouter une clé d'accès",
+    "unnamed": "Clé d'accès",
+    "added": "Ajoutée le {{date}}",
+    "used": "utilisée le {{date}}",
+    "remove": "Supprimer",
+    "removeNamed": "Supprimer {{name}}",
+    "removeTitle": "Supprimer cette clé d'accès ?",
+    "removeBody": "Cet appareil ne pourra plus se connecter avec elle."
+  },
+  "email": {
+    "forgot": "Mot de passe oublié ?",
+    "useCode": "Recevoir un code par e-mail",
+    "loginTitle": "Connexion par e-mail",
+    "loginSubtitle": "Nous envoyons un code à 6 chiffres à l'adresse de votre compte.",
+    "resetTitle": "Réinitialiser le mot de passe",
+    "resetSubtitle": "Nous envoyons un code à 6 chiffres à l'adresse de votre compte.",
+    "sentTo": "Si {{email}} appartient à un compte, un code à 6 chiffres est en route.",
+    "badCode": "Ce code est incorrect ou a expiré.",
+    "change": "Changer d'e-mail",
+    "back": "Retour à la connexion",
+    "section": "E-mail",
+    "current": "Votre e-mail est {{email}}. Les reçus et les codes y sont envoyés.",
+    "none": "Ajoutez un e-mail pour recevoir vos reçus, vous connecter par code et réinitialiser votre mot de passe.",
+    "newAddress": "Nouvel e-mail",
+    "confirm": "Confirmer l'e-mail",
+    "saved": "E-mail enregistré."
+  },
+  "switchAccount": {
+    "title": "Connectez-vous en tant que client pour recharger",
+    "body": "Vous êtes connecté avec {{account}}, un compte du personnel ou partenaire. La recharge est payée depuis un portefeuille client.",
+    "signIn": "Changer de compte",
+    "back": "Retour à la carte"
   }
 }

@@ -15,7 +15,7 @@
           "title": "2. Your account",
           "body": [
             "You sign in with your mobile number and a one-time code sent by SMS. Keep your phone and your wallet PIN safe: you are responsible for what is done with your account.",
-            "Register your own phone number, and keep your password and your wallet PIN secret: never share them. You can sign in with your password or with a one-time code sent by SMS. Whatever is done with them is treated as done by you.",
+            "Register your own phone number, and keep your password and your wallet PIN secret: never share them. You can sign in with your password or with a one-time code sent by SMS. Whatever is done with them is treated as done by you. You can also sign in with a passkey, or with a code sent to the email address you added; whoever controls that device or mailbox can use your account.",
             "Tell us at once if you think someone else used your account. We may suspend an account that breaks these terms."
           ]
         },
@@ -98,7 +98,7 @@
           "items": [
             "Your phone number: it identifies your account and receives your sign-in codes. Where other people see it in our tools, for example partner sites, it is shown masked (like +25078*****56).",
             "Your name, if you choose to give it (optional).",
-            "Your email address, only if you give one (optional). Staff accounts sign in with email.",
+            "Your email address, only if you add one (optional for customers; staff accounts sign in with it). We use it for sign-in and password-reset codes, security notices, top-up confirmations and charging receipts, and keep the language you added it in.",
             "Your wallet and its ledger: balance, every credit and debit, and a hash of your wallet PIN (never the PIN itself).",
             "Payment records for your top-ups: amount, channel (MTN MoMo or Airtel Money), status, our reference, the payment provider's reference, and the phone number used for the mobile-money payment.",
             "Payment provider records: the raw responses from payment providers and the notifications (webhooks) they send us about your payments, kept with the payment for reconciliation and audit.",
@@ -109,10 +109,12 @@
             "A flag saying that you must change your password (for example after support has reset it), and when the password was last changed. This keeps a temporary password from being used for long. You and authorised Enebula staff can see them.",
             "A count of failed sign-ins and, after too many, a temporary lock of sign-in. This protects your account from guessing. You and authorised Enebula staff can see them.",
             "An internal sign-in version number, used to end your older sessions at once when your password changes or is reset. It is not shown to anyone but is visible to authorised staff in our tools.",
-            "There is no recovery by SMS or e-mail. If you forget your password, support resets it after checking your identity and gives you a temporary password that you must change at your next sign-in.",
+            "If your account has an email address, you can reset your password yourself with a code sent to it. There is no recovery by SMS. Without an email address, support resets it after checking your identity and gives you a temporary password that you must change at your next sign-in.",
             "Account status: when you last signed in and whether the account is suspended.",
             "The IP address of your device: it is used to limit repeated attempts (for example code requests) and is kept only in short-lived rate-limit counters; it is not written to our audit logs. Audit logs record privileged actions by staff: who acted, what changed and when.",
-            "Sign-in codes, stored only as hashes together with the phone number they were sent to (even when sign-in is never completed), and session (refresh) tokens, stored only as hashes. Codes expire after minutes and session tokens after days; expired records, including the phone number a code was sent to, are deleted automatically shortly afterwards (typically within a day for codes and about a month for tokens)."
+            "Sign-in codes, stored only as hashes together with the phone number they were sent to (even when sign-in is never completed), and session (refresh) tokens, stored only as hashes. Codes expire after minutes and session tokens after days; expired records, including the phone number a code was sent to, are deleted automatically shortly afterwards (typically within a day for codes and about a month for tokens).",
+            "Passkeys, only if you add one: the public key and identifier your device creates, the name you give it, and when it was added and last used. Your fingerprint, face or screen lock stays on your device and is never sent to us.",
+            "Email codes, stored only as hashes with the address they were sent to, and a record of which notification emails were sent so none is sent twice."
           ]
         },
         "notStored": {
@@ -149,8 +151,9 @@
             "Partner sites (for example hotels) that host chargers see the sessions on their own chargers, with energy and billing amounts and your phone number masked. They do not see your wallet or your payments.",
             "Payment providers (NexPay, IntouchPay and the mobile-money operators) receive the phone number, amount and reference needed to collect a top-up.",
             "Our SMS provider receives your phone number and the code it delivers.",
+            "Our email server receives your email address and the content of the messages we send you, to deliver them.",
             "Our hosting providers store data for us under contract.",
-            "Map providers: the request for the map pictures (tiles) goes to the provider of the layer you are viewing: OpenStreetMap (the standard map, shown by default) or, only if you choose the satellite layer, Esri. They supply the pictures from their own servers, so, like any web request, it carries your device's IP address, the map area you are viewing and the standard browser headers (such as your browser and device type and the page the request came from). We send them no account data: no name, phone number or wallet information.",
+            "Map providers: the request for the map pictures (tiles) goes to the provider of the layer you are viewing: OpenStreetMap (the standard map, shown by default) or, only if you choose the satellite layer, Esri. They supply the pictures from their own servers, so, like any web request, it carries your device's IP address, the map area you are viewing and the standard browser headers (such as your browser and device type and the page the request came from). We send them no account data: no name, phone number or wallet information. With the satellite layer, road and place names also come from Esri, and the names of hotels, hospitals and other places from OpenFreeMap; these requests carry the same things.",
             "Public authorities, when the law requires it."
           ],
           "body": [

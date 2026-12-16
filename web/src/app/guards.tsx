@@ -2,8 +2,10 @@ import type { ReactNode } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Backdrop } from '../components/Backdrop'
+import { Button, ButtonLink } from '../components/Button'
 import { ErrorState } from '../components/ErrorState'
 import { Spinner } from '../components/Spinner'
+import { logout } from '../lib/api'
 import { safeNext } from '../lib/auth'
 import { bootstrapSession } from './session'
 import { useAuth } from './auth.store'
@@ -44,7 +46,7 @@ export function SessionUnavailable({ standalone }: { standalone?: boolean }) {
  * Lets only signed-in users of `area` through. Anonymous visitors go to the
  * area's sign-in page with a return path; users of another area go home.
  */
-export function RequireArea({ area }: { area: Area }) {
+export function RequireArea({ area, others }: { area: Area; others?: 'view' | 'explain' }) {
   const { status, user } = useAuth()
   const location = useLocation()
   if (status === 'unknown') return <SessionPending />
@@ -54,8 +56,32 @@ export function RequireArea({ area }: { area: Area }) {
     const next = encodeURIComponent(location.pathname + location.search)
     return <Navigate to={`${signInPathFor(area)}?next=${next}`} replace />
   }
-  if (areaForRole(user.role) !== area) return <Navigate to={homeFor(user.role)} replace />
+  if (areaForRole(user.role) !== area) {
+    // Someone who pressed "Charge" must not land on a dashboard without a word.
+    if (others === 'view') return <Outlet />
+    if (others === 'explain') return <CustomerAccountNeeded />
+    return <Navigate to={homeFor(user.role)} replace />
+  }
   return <Outlet />
+}
+
+/** Charging is paid from a customer's wallet: a staff or partner account is offered the switch. */
+function CustomerAccountNeeded() {
+  const { t } = useTranslation()
+  const user = useAuth((s) => s.user)
+  return (
+    <div className="glass-card mx-auto mt-6 max-w-xl rounded-tile p-6 text-center md:p-8">
+      <h1 className="text-2xl font-semibold tracking-tight text-navy-900">{t('switchAccount.title')}</h1>
+      <p className="mt-2 text-slate-600">{t('switchAccount.body', { account: user?.email ?? user?.phone ?? '' })}</p>
+      <div className="mt-5 flex flex-wrap justify-center gap-2">
+        {/* Signing out here: the guard then asks for sign-in and brings the person back to this page. */}
+        <Button onClick={() => void logout()}>{t('switchAccount.signIn')}</Button>
+        <ButtonLink to="/" variant="outline">
+          {t('switchAccount.back')}
+        </ButtonLink>
+      </div>
+    </div>
+  )
 }
 
 /** Inside the admin area: needs one permission, else a "no access" message. */

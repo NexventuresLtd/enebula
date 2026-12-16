@@ -277,7 +277,18 @@
       "qrDesc": "The previous QR code is cancelled: stickers already printed stop working. The new sticker is downloaded as a PNG.",
       "qrConfirm": "Issue and download",
       "qrDone": "The new QR sticker was downloaded.",
-      "saved": "Saved."
+      "saved": "Saved.",
+      "edit": "Edit",
+      "editTitle": "Edit station",
+      "description": "Description",
+      "amenities": "Amenities",
+      "amenitiesHint": "Separate with commas, for example: wifi, parking, restaurant",
+      "hours": "Opening hours",
+      "hoursKeep": "Keep as they are",
+      "hours24": "Open 24 hours",
+      "hoursDaily": "Same hours every day",
+      "opens": "Opens",
+      "closes": "Closes"
     },
     "org": {
       "add": "Add organization",
@@ -300,7 +311,10 @@
       "unsuspendDesc": "This person can sign in again.",
       "resetTitle": "Reset the password of {{name}}?",
       "resetDesc": "Check who is asking first. This account is signed out everywhere and gets a temporary password, shown to you once.",
-      "resetOnce": "Temporary password for {{name}}, shown this once. It must be changed at the next sign-in."
+      "resetOnce": "Temporary password for {{name}}, shown this once. It must be changed at the next sign-in.",
+      "edit": "Edit",
+      "editTitle": "Edit organization",
+      "active": "Active"
     },
     "audit": {
       "action": "Action",

@@ -9,12 +9,15 @@ import { homeFor } from '../../app/roles'
 import { safeNext, staffLogin } from '../../lib/auth'
 import { errorMessage } from '../../lib/errors'
 import { AuthLayout } from './AuthLayout'
+import { PasskeyButton } from './PasskeyButton'
+import { useConfig } from '../../lib/config'
 
 /** Staff and partner sign-in: email + password (POST /auth/staff/login). */
 export default function StaffSignIn() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const { config } = useConfig()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -66,6 +69,14 @@ export default function StaffSignIn() {
         <Button type="submit" block busy={busy}>
           {busy ? t('auth.signingIn') : t('auth.signIn')}
         </Button>
+        {config.auth.email && (
+          <p className="mt-3 text-sm">
+            <Link to="/forgot" className="font-semibold text-brand-800 underline underline-offset-2">
+              {t('email.forgot')}
+            </Link>
+          </p>
+        )}
+        <PasskeyButton />
       </form>
     </AuthLayout>
   )

@@ -97,6 +97,9 @@ type Config struct {
 	// SimulatorPaymentDelay: how long a simulated top-up stays pending (development only).
 	SimulatorPaymentDelay time.Duration
 
+	// SMTP sends codes and notification e-mails; empty Host means none.
+	SMTP struct{ Host, Port, Username, Password, From string }
+
 	NexPay struct{ BaseURL, KeyID, PrivateKey, WebhookKey string }
 
 	IntouchPay IntouchPay
@@ -203,6 +206,11 @@ func (c Config) IsProduction() bool {
 //	MaxHoldRWF                  MAX_HOLD_RWF  (whole RWF, default 0 = no cap)
 //	PaymentDefault              PAYMENT_DEFAULT  (nexpay | simulator)
 //	SimulatorPaymentDelay       SIMULATOR_PAYMENT_DELAY  (Go duration, default 5s)
+//	SMTP.Host                   EMAIL_SMTP_SERVER      (empty: e-mail is off)
+//	SMTP.Port                   EMAIL_SMTP_PORT        (default 587 with STARTTLS; 465 is TLS from the start)
+//	SMTP.From                   EMAIL_SENDER_EMAIL
+//	SMTP.Password               EMAIL_SENDER_PASSWORD
+//	SMTP.Username               EMAIL_LOGIN            (default the sender address)
 //	NexPay.BaseURL              NEXPAY_BASE_URL
 //	NexPay.KeyID                NEXPAY_KEY_ID
 //	NexPay.PrivateKey           NEXPAY_PRIVATE_KEY  (file path or PEM)
@@ -286,6 +294,11 @@ func Load(getenv func(string) string) (Config, error) {
 		r.fail("PAYMENT_DEFAULT", `must be "nexpay" or "simulator"`)
 	}
 	c.SimulatorPaymentDelay = r.duration("SIMULATOR_PAYMENT_DELAY", 5*time.Second)
+	c.SMTP.Host = r.str("EMAIL_SMTP_SERVER", "")
+	c.SMTP.Port = r.str("EMAIL_SMTP_PORT", "587")
+	c.SMTP.From = r.str("EMAIL_SENDER_EMAIL", "")
+	c.SMTP.Password = r.str("EMAIL_SENDER_PASSWORD", "")
+	c.SMTP.Username = r.str("EMAIL_LOGIN", c.SMTP.From)
 	c.NexPay.BaseURL = r.str("NEXPAY_BASE_URL", "https://pay-api.nexventures.net")
 	c.NexPay.KeyID = r.str("NEXPAY_KEY_ID", "")
 	c.NexPay.PrivateKey = r.str("NEXPAY_PRIVATE_KEY", "")

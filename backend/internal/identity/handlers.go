@@ -74,6 +74,7 @@ func Mount(svc *Service) server.Mount {
 		a.Post("/refresh", requireCSRF, svc.handleRefresh)
 		a.Post("/logout", requireCSRF, svc.handleLogout)
 		a.Get("/me", svc.handleMe)
+		mountEmailAndPasskeys(a, svc)
 	}
 }
 
@@ -208,6 +209,7 @@ func (s *Service) handlePassword(c fiber.Ctx) error {
 	if err != nil {
 		return failPassword(c, err)
 	}
+	s.notifySecurity(c.Context(), p.UserID, "changed")
 	return s.respondSession(c, pair)
 }
 

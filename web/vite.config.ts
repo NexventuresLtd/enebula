@@ -43,6 +43,8 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // Never answer API, OCPP or health URLs with the app shell.
         navigateFallbackDenylist: [/^\/api(\/|$)/, /^\/ocpp(\/|$)/, /^\/(health|healthz|readyz|livez)(\/|$)/],
+        // The map-label library is fetched only when the satellite layer is shown.
+        globIgnores: ['**/poiLayer-*'],
         runtimeCaching: [],
         cleanupOutdatedCaches: true,
       },

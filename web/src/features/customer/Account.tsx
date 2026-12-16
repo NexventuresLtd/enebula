@@ -16,7 +16,9 @@ import { LanguageSwitcher } from '../../components/LanguageSwitcher'
 import { LegalLinks } from '../../components/LegalLinks'
 import { PageHeader } from '../../components/PageHeader'
 import { maskPhone } from '../../lib/format'
+import { PasskeySettings } from '../auth/PasskeySettings'
 import { PasswordForm } from '../auth/PasswordForm'
+import { EmailSettings } from './EmailSettings'
 import { VerifyBanner } from './AccountBanners'
 
 /** The customer's account page: profile, language, legal pages, sign out. Task 23 extends it. */
@@ -113,6 +115,8 @@ export default function Account() {
         </section>
       )}
       </div>
+      {user.role === 'customer' && <EmailSettings />}
+      <PasskeySettings />
         </div>
       </div>
     </>

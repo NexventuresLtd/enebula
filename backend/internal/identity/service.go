@@ -16,9 +16,11 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +33,7 @@ import (
 	"github.com/enebula/charge/internal/config"
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/httpx"
+	"github.com/enebula/charge/internal/mail"
 	"github.com/enebula/charge/internal/phone"
 	"github.com/enebula/charge/internal/ratelimit"
 )
@@ -85,6 +88,8 @@ type Options struct {
 	// OTP_DEV_ECHO (see OTPAvailable).
 	Sender Sender
 	Logger *zerolog.Logger // defaults to the global logger
+	// Mail sends codes and security notices. nil means SMTP is not configured.
+	Mail mail.Sender
 
 	// BcryptCost is the cost for new password hashes, the upgrade threshold
 	// and the unknown-email dummy hash. Zero means DefaultBcryptCost (12);
@@ -101,6 +106,11 @@ type Service struct {
 	sender Sender
 	log    zerolog.Logger
 	tokens tokens
+
+	mail       mail.Sender
+	mailWG     sync.WaitGroup
+	webauthn   *webauthn.WebAuthn // nil: passkeys unavailable
+	ceremonies sync.Map           // passkey challenges without Redis (development)
 
 	otpKey   []byte // HMAC key for stored OTP hashes
 	limitKey []byte // HMAC key turning phone numbers into limiter keys
@@ -157,6 +167,8 @@ func NewService(o Options) (*Service, error) {
 		limitKey: derive(secret, "enebula ratelimit phone v1"),
 		cost:     cost,
 		dummy:    dummyHash,
+		mail:     o.Mail,
+		webauthn: newWebAuthn(o.Cfg.PublicBaseURL, o.Cfg.CORSOrigins),
 
 		loginPerIP:       positiveOr(o.Cfg.AuthLoginPerIP, defaultLoginPerIP),
 		loginPerPhone:    positiveOr(o.Cfg.AuthLoginPerPhone, defaultLoginPerPhone),

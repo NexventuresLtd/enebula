@@ -48,13 +48,13 @@ describe('privacy policy: map providers', () => {
     expect(document.querySelector('article')!.textContent).toMatch(lng === 'en' ? /never stored/i : lng === 'fr' ? /jamais (conservée|enregistrée|stockée)/i : /ntibikomeza|ntibibikwa|ntibibikirwa|ntiyigera/i)
   })
 
-  it('the last-updated date is today (15 December 2026)', async () => {
-    expect(LEGAL_LAST_UPDATED).toBe('2026-12-15')
+  it('the last-updated date is today (16 December 2026)', async () => {
+    expect(LEGAL_LAST_UPDATED).toBe('2026-12-16')
     signedOut()
     renderApp('/privacy')
     await screen.findByRole('heading', { level: 1 })
     const time = document.querySelector('time')!
-    expect(time).toHaveAttribute('datetime', '2026-12-15')
-    expect(time).toHaveTextContent('15 December 2026')
+    expect(time).toHaveAttribute('datetime', '2026-12-16')
+    expect(time).toHaveTextContent('16 December 2026')
   })
 })

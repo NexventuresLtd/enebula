@@ -15,7 +15,7 @@
           "title": "2. Konti yawe",
           "body": [
             "Winjira ukoresheje nimero ya telefoni yawe na kode ikoreshwa rimwe ikoherezwa kuri SMS. Rinda telefoni yawe n'umubare w'ibanga (PIN) wa konti: ni wowe ubazwa ibikorerwa kuri konti yawe.",
-            "Iyandikishe ukoresheje nimero ya telefoni yawe bwite, kandi ubungabunge ijambobanga ryawe n'umubare w'ibanga (PIN) wa konti: ntukabisangize abandi. Ushobora kwinjira ukoresheje ijambobanga cyangwa kode ikoreshwa rimwe yoherejwe kuri SMS. Ibikorwa byose bikozwe hakoreshejwe ibyo bifatwa nk'ibyawe.",
+            "Iyandikishe ukoresheje nimero ya telefoni yawe bwite, kandi ubungabunge ijambobanga ryawe n'umubare w'ibanga (PIN) wa konti: ntukabisangize abandi. Ushobora kwinjira ukoresheje ijambobanga cyangwa kode ikoreshwa rimwe yoherejwe kuri SMS. Ibikorwa byose bikozwe hakoreshejwe ibyo bifatwa nk'ibyawe. Ushobora no kwinjira ukoresheje passkey, cyangwa kode yoherejwe kuri imeyili wongeyeho; ufite icyo gikoresho cyangwa iyo meyili ashobora gukoresha konti yawe.",
             "Tumenyeshe ako kanya niba ukeka ko undi muntu yakoresheje konti yawe. Dushobora guhagarika konti itubahiriza aya mabwiriza."
           ]
         },
@@ -98,7 +98,7 @@
           "items": [
             "Nimero ya telefoni yawe: iranga konti yawe kandi ni yo yakira kode zo kwinjira. Iyo abandi bayibonye mu bikoresho byacu, urugero abafatanyabikorwa, igaragara ihishe igice (nka +25078*****56).",
             "Izina ryawe, niba uhisemo kuritanga (si ngombwa).",
-            "Imeyili yawe, ari uko gusa uyitanze (si ngombwa). Abakozi binjira bakoresheje imeyili.",
+            "Imeyili yawe, ari uko uyongeyeho gusa (si ngombwa ku bakiriya; konti z'abakozi ziyikoresha mu kwinjira). Tuyikoresha kuri kode zo kwinjira no guhindura ijambobanga, ubutumwa bw'umutekano, kwemeza ko amafaranga yageze mu ikofi n'inyemezabwishyu, kandi tubika ururimi wayongereyemo.",
             "Konti yawe n'igitabo cyayo: amafaranga ariho, buri yinjiye n'asohotse, n'ishusho ihishe (hash) ya PIN yawe (nta na rimwe PIN ubwayo).",
             "Amakuru y'ubwishyu bw'amafaranga washyize kuri konti: umubare, uburyo (MTN MoMo cyangwa Airtel Money), uko byagenze, indangamwishyu yacu, indangamwishyu y'utanga serivisi yo kwishyura, na nimero ya telefoni yakoreshejwe mu kwishyura na mobile money.",
             "Amakuru y'abatanga serivisi zo kwishyura: ibisubizo by'umwimerere by'abatanga serivisi zo kwishyura n'ubutumwa (webhooks) batwoherereza ku bwishyu bwawe, bibikwa hamwe n'ubwishyu kugira ngo bihuzwe kandi bigenzurwe.",
@@ -109,10 +109,12 @@
             "Ikimenyetso kigaragaza ko ugomba guhindura ijambobanga (urugero nyuma y'uko ubufasha burisubizaho), n'igihe ijambobanga riheruka guhindurwa. Bibuza ko ijambobanga ry'agateganyo rimara igihe kirekire rikoreshwa. Wowe n'abakozi ba Enebula babifitiye uburenganzira murabibona.",
             "Umubare w'ibigeragezo byo kwinjira byanze kandi, iyo bibaye byinshi, guhagarika kwinjira by'agateganyo. Birinda konti yawe abayigerageza kuyiketsa. Wowe n'abakozi ba Enebula babifitiye uburenganzira murabibona.",
             "Nomero y'ubwoko bwo kwinjira y'imbere muri sisitemu, ikoreshwa mu guhagarika ako kanya inzira zawe za kera iyo ijambobanga rihinduwe cyangwa risubijweho. Nta wundi ugaragarizwa, uretse abakozi babifitiye uburenganzira mu bikoresho byacu.",
-            "Nta kugarura konti hakoreshejwe SMS cyangwa imeri bibaho. Nusiga ijambobanga ryawe, ubufasha buriguhindurira nyuma yo kugenzura uwo uri we, bukaguha ijambobanga ry'agateganyo ugomba guhindura ubutaha winjiye.",
+            "Niba konti yawe ifite imeyili, ushobora kwihindurira ijambobanga ukoresheje kode yoherejweho. Nta kugarura konti hakoreshejwe SMS. Niba nta meyili, abashinzwe ubufasha barihindura bamaze kugenzura uwo uri we bakaguha iry'agateganyo ugomba guhindura ubutaha winjiye.",
             "Uko konti ihagaze: igihe uheruka kwinjira n'uko konti yahagaritswe cyangwa itahagaritswe.",
             "Aderesi ya IP y'igikoresho cyawe: ikoreshwa mu kugabanya igerageza risubirwamo (urugero gusaba kode) kandi ibikwa gusa mu mibare y'igihe gito igenzura iryo gerageza; ntiyandikwa mu bitabo byacu by'igenzura. Ibitabo by'igenzura byandika ibikorwa by'ubuyobozi bikorwa n'abakozi: uwabikoze, icyahindutse n'igihe.",
-            "Kode zo kwinjira, zibikwa gusa mu ishusho ihishe hamwe na nimero ya telefoni zoherejweho (n'iyo kwinjira bitarangiye), n'ibimenyetso by'igihe cyo kwinjira (refresh), bibikwa gusa mu ishusho ihishe. Kode zita agaciro nyuma y'iminota mike, ibimenyetso nyuma y'iminsi mike; amakuru yataye agaciro, harimo na nimero kode yoherejweho, asibwa ubwayo nyuma y'igihe gito (akenshi mu munsi umwe ku makode n'ukwezi kumwe ku bimenyetso)."
+            "Kode zo kwinjira, zibikwa gusa mu ishusho ihishe hamwe na nimero ya telefoni zoherejweho (n'iyo kwinjira bitarangiye), n'ibimenyetso by'igihe cyo kwinjira (refresh), bibikwa gusa mu ishusho ihishe. Kode zita agaciro nyuma y'iminota mike, ibimenyetso nyuma y'iminsi mike; amakuru yataye agaciro, harimo na nimero kode yoherejweho, asibwa ubwayo nyuma y'igihe gito (akenshi mu munsi umwe ku makode n'ukwezi kumwe ku bimenyetso).",
+            "Passkey, ari uko uyongeyeho gusa: urufunguzo rusange n'ikiyiranga igikoresho cyawe cyakoze, izina uyihaye, n'igihe yongewemo n'igihe iheruka gukoreshwa. Igikumwe cyawe, isura cyangwa ifunga rya ekara biguma ku gikoresho cyawe ntibitwohererezwa.",
+            "Kode zoherezwa kuri imeyili, zibikwa gusa nk'ishusho ihishe hamwe na aderesi zoherejweho, n'urutonde rw'ubutumwa bwoherejwe kugira ngo butoherezwa kabiri."
           ]
         },
         "notStored": {
@@ -149,8 +151,9 @@
             "Abafatanyabikorwa (urugero hoteli) bakira imashini babona ibikorwa byakorewe ku mashini zabo, ingufu n'amafaranga yishyujwe, nimero yawe ihishe igice. Ntibabona konti yawe cyangwa ubwishyu bwawe.",
             "Abatanga serivisi zo kwishyura (NexPay, IntouchPay n'ibigo bya mobile money) bahabwa nimero, umubare w'amafaranga n'indangamwishyu bikenewe mu kwakira amafaranga.",
             "Utanga serivisi ya SMS ahabwa nimero yawe na kode agomba kukugezaho.",
+            "Seriveri yacu y'imeyili yakira aderesi yawe n'ibikubiye mu butumwa tukoherereza, kugira ngo ibugezeho.",
             "Abatubikira amakuru (hosting) bayabika mu izina ryacu bakurikije amasezerano.",
-            "Abatanga amakarita: ubusabe bw’amashusho y’ikarita (tiles) bujya ku mutanga w’ubwoko bw’ikarita urimo urebe: OpenStreetMap (ikarita isanzwe, igaragara mu busanzwe) cyangwa, niba uhisemo amashusho ya satelite gusa, Esri. Batanga ayo mashusho abavuye ku bikoresho byabo, bityo, nk’ubusabe ubwo ari bwo bwose bwa interineti, burimo aderesi ya IP y’igikoresho cyawe, igice cy’ikarita urimo urebe n’imitwe isanzwe ya mushakisha (nk’ubwoko bwa mushakisha n’igikoresho n’urupapuro ubusabe buturukaho). Ntitubaha amakuru ya konti: nta izina, nimero ya telefone cyangwa amakuru y’ikofi.",
+            "Abatanga amakarita: ubusabe bw’amashusho y’ikarita (tiles) bujya ku mutanga w’ubwoko bw’ikarita urimo urebe: OpenStreetMap (ikarita isanzwe, igaragara mu busanzwe) cyangwa, niba uhisemo amashusho ya satelite gusa, Esri. Batanga ayo mashusho abavuye ku bikoresho byabo, bityo, nk’ubusabe ubwo ari bwo bwose bwa interineti, burimo aderesi ya IP y’igikoresho cyawe, igice cy’ikarita urimo urebe n’imitwe isanzwe ya mushakisha (nk’ubwoko bwa mushakisha n’igikoresho n’urupapuro ubusabe buturukaho). Ntitubaha amakuru ya konti: nta izina, nimero ya telefone cyangwa amakuru y’ikofi. Iyo ukoresha amashusho ya satelite, amazina y'imihanda n'ahantu ava na none kuri Esri, naho aya za hoteli, ibitaro n'ahandi akava kuri OpenFreeMap; ubwo busabe bujyana amakuru amwe n'ayo.",
             "Inzego za Leta, iyo amategeko abisaba."
           ],
           "body": [

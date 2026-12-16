@@ -277,7 +277,18 @@
       "qrDesc": "QR yabanje irakuweho: ibirango byacapwe ntibizongera gukora. Ikishya kirakurwa nka PNG.",
       "qrConfirm": "Tanga kandi ukuremo",
       "qrDone": "Ikirango QR gishya cyakuwe.",
-      "saved": "Byabitswe."
+      "saved": "Byabitswe.",
+      "edit": "Hindura",
+      "editTitle": "Hindura sitasiyo",
+      "description": "Ibisobanuro",
+      "amenities": "Serivisi zihari",
+      "amenitiesHint": "Tandukanya ukoresheje akitso, urugero: wifi, parking, restaurant",
+      "hours": "Amasaha yo gufungura",
+      "hoursKeep": "Ntuyahindure",
+      "hours24": "Ifunguye amasaha 24",
+      "hoursDaily": "Amasaha amwe buri munsi",
+      "opens": "Ifungura",
+      "closes": "Ifunga"
     },
     "org": {
       "add": "Ongeramo ikigo",
@@ -300,7 +311,10 @@
       "unsuspendDesc": "Uyu muntu ashobora kongera kwinjira.",
       "resetTitle": "Gusubiramo ijambo ry'ibanga rya {{name}}?",
       "resetDesc": "Banza ugenzure usaba uwo ari we. Iyi konti irasohorwa hose, igahabwa ijambo ry'ibanga ry'agateganyo, uryerekwa rimwe gusa.",
-      "resetOnce": "Ijambo ry'ibanga ry'agateganyo rya {{name}}, ryerekanwa rimwe gusa. Rigomba guhindurwa yongeye kwinjira."
+      "resetOnce": "Ijambo ry'ibanga ry'agateganyo rya {{name}}, ryerekanwa rimwe gusa. Rigomba guhindurwa yongeye kwinjira.",
+      "edit": "Hindura",
+      "editTitle": "Hindura ikigo",
+      "active": "Kirakora"
     },
     "audit": {
       "action": "Igikorwa",

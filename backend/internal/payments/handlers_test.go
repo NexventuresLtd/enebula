@@ -470,7 +470,7 @@ func TestConfigHTTP_PublicMinTopup(t *testing.T) {
 	assert.EqualValues(t, 7000, r.data()["min_topup_rwf"], "the payments service's own minimum")
 	assert.Equal(t, "RWF", r.data()["currency"])
 	assert.Equal(t, "public, max-age=300", r.header.Get("Cache-Control"))
-	assert.Equal(t, map[string]any{"password": true, "otp": true}, r.data()["auth"], "an SMS sender is configured")
+	assert.Equal(t, map[string]any{"password": true, "otp": true, "email": false, "passkey": false}, r.data()["auth"], "an SMS sender is configured")
 	assert.Len(t, r.data(), 3, "nothing else is exposed")
 }
 
@@ -486,7 +486,7 @@ func TestConfigHTTP_AuthModesWithoutSMS(t *testing.T) {
 		identity.Mount(ids), payments.Mount(a.svc))
 	r := a.do(http.MethodGet, "/api/v1/config", "", "", nil)
 	require.Equal(t, http.StatusOK, r.status, "%s", r.raw)
-	assert.Equal(t, map[string]any{"password": true, "otp": false}, r.data()["auth"])
+	assert.Equal(t, map[string]any{"password": true, "otp": false, "email": false, "passkey": false}, r.data()["auth"])
 	r = a.do(http.MethodPost, "/api/v1/auth/otp/request", "", "", map[string]string{"phone": phoneMTN})
 	assert.Equal(t, http.StatusServiceUnavailable, r.status)
 	assert.Equal(t, "otp_unavailable", r.code())
@@ -500,7 +500,7 @@ func TestConfigHTTP_UnavailablePaymentsStillAnswer(t *testing.T) {
 	require.NoError(t, err)
 	b, _ := io.ReadAll(res.Body)
 	assert.Equal(t, http.StatusOK, res.StatusCode, "%s", b)
-	assert.JSONEq(t, `{"data":{"min_topup_rwf":5000,"currency":"RWF","auth":{"password":false,"otp":false}}}`, string(b),
+	assert.JSONEq(t, `{"data":{"min_topup_rwf":5000,"currency":"RWF","auth":{"password":false,"otp":false,"email":false,"passkey":false}}}`, string(b),
 		"no identity service mounted: no sign-in method")
 }
 

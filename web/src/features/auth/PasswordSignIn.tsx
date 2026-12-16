@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/Button'
 import { Field, TextInput } from '../../components/Field'
@@ -12,7 +12,9 @@ import { PASSWORD_MIN_CHARS, passwordLogin, registerAccount, safeNext } from '..
 import { errorMessage } from '../../lib/errors'
 import { DEFAULT_DIAL_CODE, toInternational } from '../../lib/phone'
 import { AuthLayout } from './AuthLayout'
+import { PasskeyButton } from './PasskeyButton'
 import { useSignInChrome } from './signInChrome'
+import { useConfig } from '../../lib/config'
 
 type ErrorField = 'phone' | 'name' | 'password' | 'form'
 interface Failure {
@@ -60,6 +62,8 @@ export default function PasswordSignIn({
     password: useRef<HTMLInputElement>(null),
   }
   const { notice, footer } = useSignInChrome()
+  const { config } = useConfig()
+  const search = params.size ? `?${params}` : ''
 
   // The first error gets the focus: its own field, or the password field for a message about the form.
   useEffect(() => {
@@ -140,7 +144,18 @@ export default function PasswordSignIn({
         <Button type="submit" block busy={busy}>
           {register ? (busy ? t('auth.creatingAccount') : t('auth.createAccount')) : busy ? t('auth.signingIn') : t('auth.signIn')}
         </Button>
-        {!register && <p className="mt-3 text-xs leading-5 text-slate-600">{t('auth.forgotPassword')}</p>}
+        {!register && !config.auth.email && <p className="mt-3 text-xs leading-5 text-slate-600">{t('auth.forgotPassword')}</p>}
+        {!register && config.auth.email && (
+          <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
+            <Link to={`/forgot${search}`} className="font-semibold text-brand-800 underline underline-offset-2">
+              {t('email.forgot')}
+            </Link>
+            <Link to={`/signin/email${search}`} className="font-semibold text-brand-800 underline underline-offset-2">
+              {t('email.useCode')}
+            </Link>
+          </div>
+        )}
+        {!register && <PasskeyButton />}
         <div className="mt-3 flex flex-col items-center gap-1">
           <Button variant="ghost" size="sm" onClick={() => onSwitch(register ? 'signin' : 'register')} disabled={busy}>
             {register ? t('auth.goToSignIn') : t('auth.goToCreate')}

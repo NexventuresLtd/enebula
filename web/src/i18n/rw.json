@@ -188,7 +188,14 @@
     "invalid_current_password": "Ijambo ry'ibanga risanzwe si ryo.",
     "current_password_required": "Andika ijambo ry'ibanga risanzwe.",
     "password_unchanged": "Ijambo ry'ibanga rishya rigomba kuba rinyuranye n'irisanzwe.",
-    "password_managed": "Ijambo ry'ibanga ry'iyi konti rishyirwa mu igenamiterere rya seriveri. Saba ushinzwe seriveri kurihindura."
+    "password_managed": "Ijambo ry'ibanga ry'iyi konti rishyirwa mu igenamiterere rya seriveri. Saba ushinzwe seriveri kurihindura.",
+    "invalid_email": "Andika imeyili nyayo.",
+    "email_taken": "Iyi imeyili ni iy’indi konti.",
+    "email_unavailable": "Kode zoherezwa kuri imeyili ntiziboneka ubu.",
+    "passkey_failed": "Passkey ntiyashoboye kwemezwa. Ongera ugerageze cyangwa ukoreshe ijambobanga.",
+    "passkey_exists": "Iyi passkey isanzwe yanditse.",
+    "passkey_limit": "Siba passkey imwe mbere yo kongeraho indi.",
+    "passkey_unavailable": "Passkey ntiziboneka ubu."
   },
   "states": {
     "loadFailed": "Ntibyashobotse kuboneka.",
@@ -231,5 +238,43 @@
     "morning": "Mwaramutse",
     "afternoon": "Mwiriwe",
     "evening": "Mwiriwe"
+  },
+  "passkey": {
+    "signIn": "Injira ukoresheje passkey",
+    "title": "Passkey",
+    "body": "Injira ukoresheje igikumwe, mu maso cyangwa gufunga ekara aho gukoresha ijambobanga.",
+    "name": "Izina ry'iki gikoresho",
+    "add": "Ongeraho passkey",
+    "unnamed": "Passkey",
+    "added": "Yongewemo ku wa {{date}}",
+    "used": "iheruka gukoreshwa ku wa {{date}}",
+    "remove": "Siba",
+    "removeNamed": "Siba {{name}}",
+    "removeTitle": "Gusiba iyi passkey?",
+    "removeBody": "Icyo gikoresho ntikizongera kuyikoresha kwinjira."
+  },
+  "email": {
+    "forgot": "Wibagiwe ijambobanga?",
+    "useCode": "Nyoherereza kode kuri imeyili",
+    "loginTitle": "Injira ukoresheje imeyili",
+    "loginSubtitle": "Twohereza kode y'imibare 6 kuri imeyili ya konti yawe.",
+    "resetTitle": "Hindura ijambobanga",
+    "resetSubtitle": "Twohereza kode y'imibare 6 kuri imeyili ya konti yawe.",
+    "sentTo": "Niba {{email}} ifite konti, kode y'imibare 6 iri mu nzira.",
+    "badCode": "Iyo kode si yo cyangwa yarangiye.",
+    "change": "Hindura imeyili",
+    "back": "Subira ku kwinjira",
+    "section": "Imeyili",
+    "current": "Imeyili yawe ni {{email}}. Inyemezabwishyu na kode byoherezwayo.",
+    "none": "Ongeraho imeyili ubone inyemezabwishyu, winjire ukoresheje kode kandi uhindure ijambobanga.",
+    "newAddress": "Imeyili nshya",
+    "confirm": "Emeza imeyili",
+    "saved": "Imeyili yabitswe."
+  },
+  "switchAccount": {
+    "title": "Injira nk’umukiriya kugira ngo usharije",
+    "body": "Winjiye ukoresheje {{account}}, konti y'umukozi cyangwa umufatanyabikorwa. Gusharija byishyurwa mu ikofi y'umukiriya.",
+    "signIn": "Hindura konti",
+    "back": "Subira ku ikarita"
   }
 }

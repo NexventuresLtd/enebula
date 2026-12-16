@@ -10,6 +10,7 @@ import { Logo } from '../../components/Logo'
 import { PoweredBy } from '../../components/PoweredBy'
 import { SkipLink } from '../../components/SkipLink'
 import { cn } from '../../lib/cn'
+import { HeroSlides } from './HeroSlides'
 
 const HERO = {
   customer: { title: 'auth.hero.customerTitle', points: [[MapPinned, 'auth.hero.customer1'], [Wallet, 'auth.hero.customer2'], [Activity, 'auth.hero.customer3']] },
@@ -51,7 +52,8 @@ export function AuthLayout({ title, subtitle, notice, children, footer, hero = '
             <p className="sr-only">{t('app.name')}</p>
           </footer>
         </div>
-        <aside className="brand-panel relative hidden flex-col justify-between gap-8 overflow-hidden rounded-[1.75rem] p-10 text-white lg:flex xl:p-14">
+        <aside className="brand-panel relative isolate hidden flex-col justify-between gap-8 overflow-hidden rounded-[1.75rem] p-10 text-white lg:flex xl:p-14">
+          <HeroSlides />
           <p className="animate-rise font-display text-5xl leading-[1.08] font-semibold tracking-tight text-balance xl:text-6xl">{t(HERO[hero].title)}</p>
           <Cable className="-mx-14 w-[calc(100%+7rem)]" />
           <ul className="stagger grid gap-3">

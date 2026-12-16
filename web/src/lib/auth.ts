@@ -65,3 +65,22 @@ export function safeNext(next: string | null): string | null {
   if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return null
   return next
 }
+
+/** POST /auth/email/request (sign-in) or /auth/password/forgot (reset): the answer never says whether the account exists. */
+export function requestEmailCode(purpose: 'login' | 'reset', email: string, lang: string): Promise<OtpRequestReply> {
+  return api.post<OtpRequestReply>(purpose === 'login' ? '/auth/email/request' : '/auth/password/forgot', { email, lang })
+}
+
+/** POST /auth/email/verify; stores the session on success. */
+export async function emailLogin(email: string, code: string): Promise<SessionReply> {
+  const s = await api.post<SessionReply>('/auth/email/verify', { email, code })
+  useAuth.getState().setSession(s)
+  return s
+}
+
+/** POST /auth/password/reset; every other session ends and a new one starts. */
+export async function resetPassword(email: string, code: string, newPassword: string): Promise<SessionReply> {
+  const s = await api.post<SessionReply>('/auth/password/reset', { email, code, new_password: newPassword })
+  useAuth.getState().setSession(s)
+  return s
+}

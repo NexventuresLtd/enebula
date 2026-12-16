@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Ban, Building2, FileText, Handshake, KeyRound, Undo2, UserPlus, Users } from 'lucide-react'
+import { Ban, Building2, FileText, Handshake, KeyRound, Pencil, Undo2, UserPlus, Users } from 'lucide-react'
 import { useAuth } from '../../app/auth.store'
 import { Avatar } from '../../components/Avatar'
 import { Badge } from '../../components/Badge'
@@ -17,6 +17,7 @@ import { api } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { Agreements } from './Agreements'
 import { adminError, useTranslation } from './i18n'
+import { EditOrganizationDialog } from './OrganizationForm'
 import { SecretCard } from './SecretCard'
 import type { Member, Organization } from './types'
 import { usePaged } from './usePaged'
@@ -187,6 +188,7 @@ export default function Organizations() {
   const orgId = params.get('org')
   const paged = usePaged<Organization>('orgs', '/admin/organizations')
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<Organization | null>(null)
   const [form, setForm] = useState({ name: '', kind: 'partner', city: '' })
   const create = useMutation({
     mutationFn: () => api.post('/admin/organizations', { name: form.name.trim(), kind: form.kind, ...(form.city.trim() ? { city: form.city.trim() } : {}) }),
@@ -217,8 +219,16 @@ export default function Organizations() {
                   </div>
                   <h2 className="mt-4 text-xl font-semibold tracking-tight text-navy-900">{r.name}</h2>
                   <p className="mt-0.5 text-sm text-slate-600">{[t(`admin.org.kinds.${r.kind}`, { defaultValue: r.kind }), r.city].filter(Boolean).join(' · ')}</p>
-                  {r.kind === 'partner' && (
+                  {(canOrgs || r.kind === 'partner') && (
                     <div className="mt-auto flex flex-wrap gap-2 pt-6">
+                      {canOrgs && (
+                        <Button size="sm" variant="outline" onClick={() => setEditing(r)}>
+                          <Pencil aria-hidden="true" />
+                          {t('admin.org.edit')}
+                        </Button>
+                      )}
+                      {r.kind === 'partner' && (
+                        <>
                       <Button size="sm" variant="secondary" onClick={() => setParams({ org: r.id, view: 'agreements' })}>
                         <FileText aria-hidden="true" />
                         {t('admin.agreement.open')}
@@ -229,6 +239,8 @@ export default function Organizations() {
                           {t('admin.org.members')}
                         </Button>
                       )}
+                        </>
+                      )}
                     </div>
                   )}
                 </Card>
@@ -237,6 +249,7 @@ export default function Organizations() {
           </ul>
         )}
       </PagedView>
+      {editing && <EditOrganizationDialog key={editing.id} organization={editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={open}
         title={t('admin.org.add')}

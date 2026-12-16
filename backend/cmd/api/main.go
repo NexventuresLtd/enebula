@@ -24,6 +24,8 @@ import (
 	"github.com/enebula/charge/internal/db"
 	"github.com/enebula/charge/internal/geo"
 	"github.com/enebula/charge/internal/identity"
+	"github.com/enebula/charge/internal/mail"
+	"github.com/enebula/charge/internal/notify"
 	"github.com/enebula/charge/internal/ocpp"
 	"github.com/enebula/charge/internal/partner"
 	"github.com/enebula/charge/internal/payments"
@@ -117,6 +119,17 @@ func run() error {
 			return err
 		}
 		mods := modules{identity: svc}
+
+		if sender := mailSender(cfg, logger); sender != nil {
+			// Stops, and is waited for, before the pool closes.
+			mailCtx, stopMail := context.WithCancel(ctx)
+			var mailWG sync.WaitGroup
+			defer mailWG.Wait()
+			defer stopMail()
+			worker := &notify.Worker{Pool: pool, Mail: sender, BaseURL: cfg.PublicBaseURL, Ops: cfg.OpsAdminEmail, Log: logger}
+			mailWG.Go(func() { worker.Run(mailCtx) })
+			defer svc.WaitMail()
+		}
 
 		walletSvc, err := wallet.NewService(wallet.Options{Pool: pool, Clock: clock.Real})
 		if err != nil {
@@ -473,6 +486,21 @@ func redisClient(cfg config.Config, logger zerolog.Logger) (*redis.Client, error
 	return redis.NewClient(opts), nil
 }
 
+// mailSender is the SMTP sender, or nil when SMTP is not configured (or is
+// configured wrongly, which is logged and leaves e-mail off).
+func mailSender(cfg config.Config, logger zerolog.Logger) mail.Sender {
+	mc := mail.Config(cfg.SMTP)
+	if !mc.Configured() {
+		return nil
+	}
+	s, err := mail.NewSMTP(mc)
+	if err != nil {
+		logger.Error().Err(err).Msg("e-mail is off: check the SMTP settings")
+		return nil
+	}
+	return s
+}
+
 // bootstrapIdentity builds the identity service and ensures the ops admin.
 // An error (for example OPS_ADMIN_EMAIL owned by a non-admin account) stops
 // the boot. There is no SMS provider (R107(3)): customers sign in with phone
@@ -487,6 +515,7 @@ func bootstrapIdentity(ctx context.Context, cfg config.Config, pool *pgxpool.Poo
 	}
 	svc, err := identity.NewService(identity.Options{
 		Cfg: cfg, Pool: pool, Redis: rdb, Clock: clock.Real, Sender: sender, Logger: &logger,
+		Mail: mailSender(cfg, logger),
 	})
 	if err != nil {
 		return nil, err

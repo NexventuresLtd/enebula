@@ -446,7 +446,7 @@ func TestOTPUnavailableWithoutSender(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, r.status)
 	assert.Equal(t, "otp_unavailable", r.errCode())
 	r = h.do(http.MethodGet, "/api/v1/test/authmodes", nil)
-	assert.Equal(t, map[string]any{"password": true, "otp": false}, r.data())
+	assert.Equal(t, map[string]any{"password": true, "otp": false, "email": false, "passkey": false}, r.data())
 
 	// Passwords still work.
 	require.Equal(t, http.StatusOK, h.register(pwPhone, pwGood).status)
@@ -460,7 +460,7 @@ func TestOTPUnavailableWithoutSender(t *testing.T) {
 	h = newHarness(t, cfg, func(o *identity.Options) { o.Sender = identity.LogSender{Logger: quiet} })
 	assert.True(t, h.svc.OTPAvailable())
 	r = h.do(http.MethodGet, "/api/v1/test/authmodes", nil)
-	assert.Equal(t, map[string]any{"password": true, "otp": true}, r.data())
+	assert.Equal(t, map[string]any{"password": true, "otp": true, "email": true, "passkey": false}, r.data())
 
 	// A real sender.
 	h = newHarness(t, devCfg())

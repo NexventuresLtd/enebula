@@ -86,6 +86,8 @@ var (
 type AuthModes struct {
 	Password bool `json:"password"`
 	OTP      bool `json:"otp"`
+	Email    bool `json:"email"`
+	Passkey  bool `json:"passkey"`
 }
 
 // AuthModesFrom reports the sign-in methods of the identity service mounted
@@ -95,7 +97,7 @@ func AuthModesFrom(c fiber.Ctx) AuthModes {
 	if !ok || s == nil {
 		return AuthModes{}
 	}
-	return AuthModes{Password: true, OTP: s.OTPAvailable()}
+	return AuthModes{Password: true, OTP: s.OTPAvailable(), Email: s.EmailAvailable(), Passkey: s.webauthn != nil}
 }
 
 // OTPAvailable reports whether one-time codes can be used: a real SMS sender
@@ -523,6 +525,10 @@ func SetTemporaryPassword(ctx context.Context, tx pgx.Tx, userID uuid.UUID, hash
 		UPDATE users SET password_hash = $2, password_changed_at = $3, must_change_password = true,
 		       password_failed_attempts = 0, password_locked_until = NULL
 		WHERE id = $1`, userID, hash, now); err != nil {
+		return 0, err
+	}
+	// A recovered account must not stay open to a passkey someone else added.
+	if _, err := tx.Exec(ctx, `DELETE FROM passkeys WHERE user_id = $1`, userID); err != nil {
 		return 0, err
 	}
 	return revokeSessions(ctx, tx, userID, now)

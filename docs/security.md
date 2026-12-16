@@ -84,3 +84,15 @@ An independent security review has **not** been done.
 - The development helper (`scripts/dev.sh`) writes its throwaway passwords to `.env.local` (mode 600) and its
   fake-payment keys to `.dev/`. They are for local use only.
 - The configuration prints itself with secrets hidden. Do not paste `.env` files into tickets or chat.
+
+## Email codes and passkeys
+
+- A six-digit code sent by email signs a customer in, resets a password (customers and staff, not the
+  `OPS_ADMIN_EMAIL` account) or proves an address before it is put on an account. Codes are stored hashed, last five
+  minutes, allow five wrong tries and are rate limited per address and per IP. A request never says whether an address
+  has an account.
+- A passkey (WebAuthn, user verification required) signs in customers and staff. Adding one needs the current password.
+  Resetting a password by email, or by an administrator, removes the account's passkeys. The relying party is the host
+  of `PUBLIC_BASE_URL`: changing that domain invalidates every passkey.
+- Mail is sent only over TLS (port 465) or after STARTTLS; settings are the `EMAIL_*` variables in
+  `backend/.env.p.example`.

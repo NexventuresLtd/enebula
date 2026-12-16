@@ -4,7 +4,7 @@
 // reviewed by counsel before launch; retention periods are still open.
 
 /** Date shown as "Last updated" on both legal pages. Change it with the text. */
-export const LEGAL_LAST_UPDATED = '2026-12-15'
+export const LEGAL_LAST_UPDATED = '2026-12-16'
 
 /** Contact address named in both texts. */
 export const LEGAL_CONTACT_EMAIL = 'info@enebularw.com'

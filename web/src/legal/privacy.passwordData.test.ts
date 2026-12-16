@@ -12,7 +12,7 @@ const COVERAGE: Record<'en' | 'rw' | 'fr', [string, RegExp][]> = {
     ['failed sign-ins and temporary lock', /failed sign-ins[^.]*temporary lock/i],
     ['sign-in version number', /sign-in version number/i],
     ['staff never see password or hash', /nobody, including Enebula staff, can see your password or its hash/i],
-    ['no SMS or e-mail recovery', /no recovery by SMS or e-mail[\s\S]*?support resets it after checking your identity/i],
+    ['recovery by email, else by support', /reset your password yourself with a code[\s\S]*?no recovery by SMS[\s\S]*?support resets it after checking your identity/i],
     ['paying from own number verifies it', /own number is what verifies it/i],
   ],
   fr: [
@@ -22,7 +22,7 @@ const COVERAGE: Record<'en' | 'rw' | 'fr', [string, RegExp][]> = {
     ['failed sign-ins and temporary lock', /connexions échouées[^.]*verrouillage temporaire/i],
     ['sign-in version number', /numéro de version de connexion/i],
     ['staff never see password or hash', /personne, y compris le personnel d'Enebula, ne peut voir votre mot de passe ni son empreinte/i],
-    ['no SMS or e-mail recovery', /aucune récupération par SMS ou par e-mail[\s\S]*?support le réinitialise après avoir vérifié votre identité/i],
+    ['recovery by email, else by support', /réinitialiser vous-même votre mot de passe[\s\S]*?aucune récupération par SMS[\s\S]*?support le réinitialise après avoir vérifié votre identité/i],
     ['paying from own number verifies it', /numéro propre au compte est ce qui le vérifie/i],
   ],
   rw: [
@@ -32,7 +32,7 @@ const COVERAGE: Record<'en' | 'rw' | 'fr', [string, RegExp][]> = {
     ['failed sign-ins and temporary lock', /ibigeragezo byo kwinjira byanze[^.]*by'agateganyo/i],
     ['sign-in version number', /Nomero y'ubwoko bwo kwinjira/i],
     ['staff never see password or hash', /harimo n'abakozi ba Enebula, ushobora kubona ijambobanga ryawe cyangwa ishusho yaryo/i],
-    ['no SMS or e-mail recovery', /Nta kugarura konti hakoreshejwe SMS cyangwa imeri[\s\S]*?kugenzura uwo uri we/i],
+    ['recovery by email, else by support', /kwihindurira ijambobanga[\s\S]*?Nta kugarura konti hakoreshejwe SMS[\s\S]*?kugenzura uwo uri we/i],
     ['paying from own number verifies it', /kwishyura kuri konti ukoresheje nimero ya konti ubwayo ni cyo kiyemeza/i],
   ],
 }
