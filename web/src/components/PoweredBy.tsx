@@ -14,7 +14,7 @@ export function PoweredBy({ className, inverse }: { className?: string; inverse?
         rel="noopener noreferrer"
         className={cn('rounded font-semibold underline-offset-4 hover:underline', inverse ? 'text-white' : 'text-brand-800', focusRing)}
       >
-        nexventures.net
+        NexVentures Ltd
       </a>
     </p>
   )
